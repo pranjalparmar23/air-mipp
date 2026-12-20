@@ -1,0 +1,391 @@
+# Role-family and seniority registry (Phase 9, task 1).
+#
+# This file is the single list of role families and seniority levels the app knows.
+# To add a family, add one entry under `families`. No code change is needed. The
+# loader in roles.py checks every entry and refuses to start on a mistake.
+#
+# A family's `id` is also the knowledge-layer `domain` slug, so it matches the
+# `domain` tag on stored chunks. Its `track` is the knowledge-layer `role_family`
+# value (technical or non_technical). A level's `knowledge_level` is the knowledge-layer
+# `level` value (entry, mid or senior). See docs/architecture/universal-interviews.md.
+#
+# Matching is by whole words after lowercasing and removing punctuation, so "FP&A"
+# is written "fp&a" and matches the text "FP&A analyst". The longest matching phrase
+# wins. A phrase may belong to only one family, and an alias to only one level.
+
+families:
+  - id: software-engineering
+    label: Software engineering
+    track: technical
+    description: Building, testing and running software, from web and mobile apps to infrastructure.
+    example_roles:
+      - Backend Engineer
+      - Frontend Engineer
+      - Full-Stack Developer
+      - Mobile Developer
+      - DevOps Engineer
+      - Site Reliability Engineer
+      - QA Engineer
+    keywords:
+      - software engineer
+      - software developer
+      - developer
+      - programmer
+      - backend
+      - frontend
+      - front end
+      - full stack
+      - fullstack
+      - web developer
+      - mobile developer
+      - android developer
+      - ios developer
+      - devops
+      - sre
+      - qa engineer
+      - test engineer
+
+  - id: data
+    label: Data and AI
+    track: technical
+    description: Analysing data and building models, pipelines and dashboards.
+    example_roles:
+      - Data Analyst
+      - Data Scientist
+      - Data Engineer
+      - Machine Learning Engineer
+      - Business Intelligence Analyst
+    keywords:
+      - data analyst
+      - data scientist
+      - data engineer
+      - data science
+      - machine learning
+      - ml engineer
+      - ai engineer
+      - analytics
+      - business intelligence
+      - bi analyst
+      - statistician
+
+  - id: product
+    label: Product management
+    track: non_technical
+    description: Deciding what to build and why, and guiding it from idea to launch.
+    example_roles:
+      - Product Manager
+      - Associate Product Manager
+      - Product Owner
+      - Product Analyst
+    keywords:
+      - product manager
+      - product management
+      - product owner
+      - product analyst
+      - apm
+
+  - id: design
+    label: Design
+    track: non_technical
+    description: Shaping how products, brands and content look and feel.
+    example_roles:
+      - UX Designer
+      - UI Designer
+      - Product Designer
+      - Graphic Designer
+      - UX Researcher
+    keywords:
+      - ux designer
+      - ui designer
+      - product designer
+      - graphic designer
+      - visual designer
+      - interaction designer
+      - ux researcher
+      - user experience
+      - designer
+      - design
+
+  - id: marketing
+    label: Marketing
+    track: non_technical
+    description: Reaching and growing an audience through brand, content, digital and campaigns.
+    example_roles:
+      - Marketing Manager
+      - Digital Marketing Specialist
+      - Content Writer
+      - SEO Specialist
+      - Social Media Manager
+      - Brand Manager
+    keywords:
+      - marketing manager
+      - digital marketing
+      - content marketing
+      - growth marketing
+      - product marketing
+      - brand manager
+      - social media
+      - seo
+      - copywriter
+      - content writer
+      - marketing
+
+  - id: sales
+    label: Sales and business development
+    track: non_technical
+    description: Finding customers, selling and growing accounts.
+    example_roles:
+      - Sales Executive
+      - Account Executive
+      - Business Development Representative
+      - Account Manager
+      - Inside Sales Representative
+    keywords:
+      - sales executive
+      - sales manager
+      - sales representative
+      - account executive
+      - account manager
+      - business development
+      - inside sales
+      - bdr
+      - sdr
+      - sales
+
+  - id: finance
+    label: Finance and accounting
+    track: non_technical
+    description: Managing money, reporting, audit, tax and financial risk.
+    example_roles:
+      - Financial Analyst
+      - Accountant
+      - Auditor
+      - Investment Banking Analyst
+      - Credit Analyst
+    keywords:
+      - financial analyst
+      - finance manager
+      - accountant
+      - accounting
+      - chartered accountant
+      - auditor
+      - audit
+      - investment banking
+      - banker
+      - credit analyst
+      - risk analyst
+      - fp&a
+      - treasury
+      - tax
+      - finance
+
+  - id: hr
+    label: Human resources
+    track: non_technical
+    description: Hiring, developing and supporting people at work.
+    example_roles:
+      - HR Manager
+      - HR Business Partner
+      - Talent Acquisition Specialist
+      - Recruiter
+      - Learning and Development Specialist
+    keywords:
+      - hr manager
+      - hr business partner
+      - hrbp
+      - human resources
+      - talent acquisition
+      - recruiter
+      - recruitment
+      - people operations
+      - learning and development
+      - payroll
+      - hr
+
+  - id: operations
+    label: Operations and supply chain
+    track: non_technical
+    description: Running day-to-day business processes, projects, logistics and procurement.
+    example_roles:
+      - Operations Manager
+      - Project Manager
+      - Program Manager
+      - Supply Chain Analyst
+      - Logistics Coordinator
+      - Procurement Specialist
+    keywords:
+      - operations manager
+      - operations analyst
+      - operations executive
+      - business operations
+      - project manager
+      - program manager
+      - supply chain
+      - logistics
+      - procurement
+      - warehouse
+      - operations
+
+  - id: support
+    label: Customer support and success
+    track: non_technical
+    description: Helping customers solve problems and get value from a product or service.
+    example_roles:
+      - Customer Support Specialist
+      - Customer Success Manager
+      - Customer Service Representative
+      - Technical Support Specialist
+      - Help Desk Agent
+    keywords:
+      - customer support
+      - customer service
+      - customer success
+      - customer experience
+      - technical support
+      - client support
+      - support specialist
+      - support agent
+      - help desk
+      - service desk
+      - call center
+      - contact center
+
+  - id: healthcare
+    label: Healthcare
+    track: non_technical
+    description: Caring for patients and supporting clinical and health services.
+    example_roles:
+      - Staff Nurse
+      - Physician
+      - Pharmacist
+      - Physiotherapist
+      - Medical Laboratory Technician
+    keywords:
+      - nurse
+      - nursing
+      - doctor
+      - physician
+      - pharmacist
+      - physiotherapist
+      - dentist
+      - clinical
+      - medical
+      - healthcare
+      - health care
+      - lab technician
+
+  - id: education
+    label: Education and training
+    track: non_technical
+    description: Teaching, tutoring and designing learning for students and adults.
+    example_roles:
+      - School Teacher
+      - Lecturer
+      - Professor
+      - Tutor
+      - Instructional Designer
+    keywords:
+      - teacher
+      - teaching
+      - lecturer
+      - professor
+      - tutor
+      - instructor
+      - instructional designer
+      - curriculum
+      - educator
+      - education
+      - academic
+      - faculty
+
+  # The fallback for "no specific domain". It is never offered in a list or matched
+  # from text. The retriever treats a chunk tagged `general` as fitting any request.
+  - id: general
+    label: General
+    track: all
+    description: Any role. Used when no specific family is chosen.
+    selectable: false
+    example_roles:
+      - Any role
+    keywords: []
+
+# The ladder, from the lowest level to the highest. `knowledge_level` is the value
+# used to filter stored knowledge, so several levels can share one value.
+# `years_min` and `years_max` are typical years of experience, for prompts and
+# display only. Leave `years_max` empty for "and above".
+levels:
+  - id: intern
+    label: Intern or trainee
+    knowledge_level: entry
+    years_min: 0
+    years_max: 0
+    aliases:
+      - intern
+      - internship
+      - trainee
+      - apprentice
+      - student
+
+  - id: entry
+    label: Entry level (fresher)
+    knowledge_level: entry
+    years_min: 0
+    years_max: 2
+    aliases:
+      - entry
+      - entry level
+      - fresher
+      - freshers
+      - graduate
+      - fresh graduate
+      - new grad
+      - campus
+      - junior
+      - jr
+
+  - id: mid
+    label: Mid level
+    knowledge_level: mid
+    years_min: 2
+    years_max: 5
+    aliases:
+      - mid
+      - mid level
+      - intermediate
+
+  - id: senior
+    label: Senior
+    knowledge_level: senior
+    years_min: 5
+    years_max: 8
+    aliases:
+      - senior
+      - senior level
+      - sr
+
+  - id: lead
+    label: Lead or staff
+    knowledge_level: senior
+    years_min: 8
+    years_max: 12
+    aliases:
+      - lead
+      - team lead
+      - tech lead
+      - staff
+      - principal
+
+  - id: executive
+    label: Director or executive
+    knowledge_level: senior
+    years_min: 10
+    years_max:
+    aliases:
+      - director
+      - vice president
+      - vp
+      - head of
+      - executive
+      - c level
+      - cxo
+      - chief

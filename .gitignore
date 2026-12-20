@@ -152,6 +152,8 @@ data/eval/results
 # Recordings of a person's voice for the voice evaluation set: never committed
 data/eval/audio/
 data/snapshots/
+# Raw ESCO and O*NET downloads for the skills taxonomy: only the compact extract is committed
+data/taxonomy/raw/
 
 
 # ------------------------------------------------------------

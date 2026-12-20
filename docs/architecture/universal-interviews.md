@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Tasks 2 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is decided (Decision 2) and is being built in four steps. Tasks 3 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -10,6 +10,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Role families and seniority | **One data file, `backend/app/registry/roles.yaml`.** 12 families and 6 levels. A family id is the knowledge `domain`, its track is the knowledge `role_family`, and a level maps to the knowledge `level`. Adding a family needs no code change. |
+| 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Technology Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -120,11 +121,46 @@ The setup screen is the first thing that needs the lists (Task 8), and the inter
 - every family and level pair gives filters the retriever's own checks accept;
 - each load rule above has a test that breaks the data on purpose and expects the message.
 
+## Decision 2: the skills taxonomy (Task 2)
+
+**Status:** decided 2026-12-20, step 1 of 4 (the paper trail). The data and the code arrive in steps 2 to 4; until then nothing in this section is built.
+
+### The problem
+
+Skill matching compares text, and the rules are small and technical. The matching agent (`matching_agent.py`) lowercases a skill, removes brackets, applies **16 hand-written aliases** (all technical: `k8s`, `js`, `postgres`, `golang`, `gcp` and similar), makes a naive singular, and then counts a JD skill as met if a resume skill is equal to it or is a more specific form of it. Nothing in the list covers a non-technical skill, and a name that is not in the list, such as `MS Excel` for `Microsoft Excel`, is not matched. The skill-gap agent asks the LLM to compare the two lists, which handles synonyms but gives a different answer on a different run and costs tokens. The two agents therefore have no shared idea of what "the same skill" means, and the knowledge layer separately lists short names as an open item for retrieval queries (`k8s` finds no Kubernetes page). A shared, sourced list of names that points to one id fixes all three, and it covers the non-technical roles Phase 9 adds.
+
+### Choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Live APIs or downloaded files? | **Downloaded files, read offline.** | A resume or JD has dozens of skills, so a live API means dozens of calls per upload: delay, failure, and the user's skill text sent to a third party. Skill mapping feeds scoring, so the same input must always give the same result. The licences are also friendlier for files: O*NET Database is CC BY 4.0, and ESCO is covered by the Commission's reuse decision. The live O*NET Web Services conditions (no storage, unaltered data, permission) do not apply to the database files. Lightcast Open Skills was not considered further: its free API is limited to approved nonprofit use. |
+| b | Which canonical id? | **The ESCO skill concept** (`esco:<id>`), with O*NET Technology Skills as extra labels for tools ESCO does not list. | ESCO covers about 13,900 skills, including many soft skills, with many alternative labels, and its concept ids stay the same between versions and across languages (useful for the language pilot in Task 12). O*NET's own skill and knowledge lists are short and general, so they are not used as ids. |
+| c | Which languages? | **English only**, as in Decision 3 of the knowledge layer. | The embedding model is English only. Adding a language later means adding labels to the same ids. |
+| d | How does matching decide? | **Exact and conservative.** A normalised label, an alternative label, or an alias from `aliases.yaml` (for example `k8s`, `js`, `ms excel`). If nothing matches, or two skills match equally well, the result is `None`. | A wrong id is worse than no id. No fuzzy or embedding guess is made in this task. |
+| e | Does it change the agents? | **No.** | Task 2 builds the module and the data. The matching agent keeps its own 16 aliases and the skill-gap agent keeps its LLM comparison until the roadmap and matching work in Tasks 9 and 11, so no score changes before those tasks are tested. The prompts are audited in Task 3. |
+
+### What the extract keeps
+
+Only what mapping needs: the id, the preferred label, the alternative labels, the skill type and the reuse level (so transversal skills such as communication can be told apart from sector skills). ESCO's labels are never changed. Matching normalises text in code, and our own aliases live in a separate file marked as ours. The extract says that it is adapted.
+
+### Credit
+
+ESCO's credit line, the O*NET credit and its modification notice, and the trademark rule are in `docs/attribution.md`. The verdicts are in `docs/mcp/vetting-log.md` (2026-12-20). The raw downloads stay in `data/taxonomy/raw/`, which is git-ignored. Only the compact extract is committed.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 4 | The paper trail: vetting-log records, attribution entries, `.gitignore`, this decision |
+| 2 of 4 | The offline builder `backend/scripts/build_skills_taxonomy.py` and its tests, on small invented fixtures |
+| 3 of 4 | The extract built from the real downloads, then `backend/app/skills/` (loader, lookups, `aliases.yaml`) and its tests |
+| 4 of 4 | Measured numbers (how many typical skills resolve, per family), open items, the tracker note |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
 |---|---|---|
-| 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family |
+| 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family. Decision 2: downloaded files, built in four steps |
 | 3 | Audit Phase 3 and 5 prompts for tech-only wording | family hints in the prompts |
 | 4 | Interview-type registry | which types fit which family |
 | 5 | `InterviewConfig` schema and service changes | `role_family` and `level` fields, checked here |
@@ -142,9 +178,14 @@ The setup screen is the first thing that needs the lists (Task 8), and the inter
 | P9-3 | **`support`, `healthcare` and `education` have no stored content yet.** Until ingestion adds some, retrieval for them returns only `general` chunks. | Task 15 (coverage matrix) |
 | P9-4 | **`DOMAINS_STARTER` in `ingest/schema.py` is a separate list.** A test keeps it inside the registry, but it could be read from the registry instead. Left alone so the ingestion code stays untouched in this task. | Any time |
 | P9-5 | **The business analyst case is open.** "Business analyst" matches no family on purpose, because it fits finance, data or product depending on the job. | Task 8 |
+| P9-6 | **Closed 2026-12-20: the ESCO licence was read on the official FAQ.** ESCO can be downloaded, used, reproduced and reused for any purpose free of charge, under Commission Decision 2011/833/EU. Conditions: show the credit line, and mark any modified or adapted version as such. Both are in `docs/attribution.md`. | Done |
+| P9-7 | **Mapping has no fuzzy or semantic fallback.** A misspelling or an unusual phrase returns `None`. A live ESCO lookup through the MCP gateway (cached and rate-limited) could be an optional fallback later. It is not built, and each use needs its own review. | After the first measured numbers (step 4 of task 2) |
+| P9-8 | **Two small things were not read in full.** The O*NET licence page wording (compare the credit line with it when the files are downloaded), and the ESCO FAQ entry "Can implementers change the ESCO concepts in their use case?" (we keep ESCO's labels unchanged, so it should not matter). | Step 3 of task 2 |
 
 ## Changelog
 
 | Date | Change |
 |---|---|
 | 2026-12-20 | First version: Decision 1 (the role-family and seniority registry, Task 1), the tests, the map of the remaining tasks and five open items |
+| 2026-12-20 | Added Decision 2 (the skills taxonomy, Task 2, step 1 of 4): downloaded files instead of live APIs, ESCO ids, English only, exact matching. Added open items P9-6 and P9-7 |
+| 2026-12-20 | Task 2, step 1 of 4 (follow-up): the ESCO licence was read on the official FAQ and open item P9-6 is closed. The download steps and file choices were checked on the ESCO and O*NET pages. Added open item P9-8 |

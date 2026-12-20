@@ -1,8 +1,8 @@
 # Attribution and third-party content
 
-Credits and licence notices for outside material used by the AIR-MIPP knowledge layer (Phase 7).
+Credits and licence notices for outside material used by the AIR-MIPP knowledge layer (Phase 7) and the skills taxonomy (Phase 9).
 
-**Tracker:** Phase 7, tasks 6, 7, 10 and 12. **Last updated:** 2026-11-19.
+**Tracker:** Phase 7, tasks 6, 7, 10 and 12; Phase 9, task 2. **Last updated:** 2026-12-20.
 **Related:** `docs/mcp/vetting-log.md` (why each source got its verdict), `docs/architecture/knowledge-layer.md` (how credit is stored).
 
 This is a record of what we use and how we credit it, not legal advice.
@@ -113,6 +113,44 @@ The names of tools, products and companies in the list belong to their owners. A
 ### system-design-primer
 
 Approved for link-only use, and **nothing from it is stored yet**. Its licence is not confirmed (the vetting log notes a possible CC-BY-SA share-alike licence). It stays link-only until the licence file is read and the effect on our corpus is decided.
+
+---
+
+## Skills taxonomy sources (Phase 9, task 2)
+
+The taxonomy maps the skills in a resume or JD to one canonical id (for example "k8s" and "Kubernetes" become the same skill). It is built once, offline, from two downloaded files. Nothing is requested from either service at run time. **Status 2026-12-20:** approved (see `docs/mcp/vetting-log.md`); the ESCO licence was read on the official FAQ the same day; no data is stored yet. The extract is added in step 3 of task 2, and the version numbers below are confirmed then.
+
+### ESCO (European Commission)
+
+| | |
+|---|---|
+| Source | https://esco.ec.europa.eu, dataset v1.2.1 (last update 10 December 2025), English CSV |
+| Licence | Commission Decision 2011/833/EU on the reuse of Commission documents. Read on the official ESCO FAQ on 2026-12-20: ESCO may be downloaded, used, reproduced and reused for any purpose, free of charge. Conditions: show the credit line, and mark any modified or adapted version as such. |
+| Credit line | This service uses the ESCO classification of the European Commission. |
+| What we use | Skill and knowledge concepts: the concept URI (our canonical id), the preferred label, the alternative labels, the skill type and the reuse level |
+| What we do not use | Occupations, qualifications, descriptions, and every language except English |
+| Changes we make | None to ESCO's labels. Matching normalises text in code and never replaces a label. We add a short list of our own aliases (for example "k8s" for Kubernetes) that is kept in a separate file and marked as ours. |
+| Re-review by | 2027-03-20 |
+
+**Adaptation notice.** The extract is an adapted, compact version of ESCO and is shown as such. It is not the official ESCO classification.
+
+### O*NET Database (US Department of Labor)
+
+| | |
+|---|---|
+| Source | https://www.onetcenter.org/database.html, O*NET 31.1 Database (the version is recorded in the extract) |
+| Licence | Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ |
+| Credit line | This product includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the CC BY 4.0 license. O*NET® is a trademark of USDOL/ETA. |
+| What we use | The Technology Skills file (tool and software names), as extra labels for skills that ESCO does not list |
+| What we do not use | The Career Exploration Tools and other site content, which have different licences |
+| Changes we make | Names are cleaned and de-duplicated, and a compact extract is stored. |
+| Re-review by | 2027-03-20 |
+
+**Modification notice.** Wherever O*NET-derived data is shown, the credit line is followed by: "AIR-MIPP has modified this information. USDOL/ETA has not approved, endorsed, or tested these modifications." The credit wording follows the pattern on O*NET's other sites. Check it against the licence page when downloading, and use the exact version number that was downloaded. "O*NET" is a trademark: it is always used as an adjective ("O*NET Database"), never in the possessive or plural, and nothing here suggests that USDOL/ETA endorses AIR-MIPP.
+
+**Where the credit appears.** Wherever a screen shows a mapped skill (task 8 and later), the credit is shown the same way as for knowledge sources. Until then no screen shows taxonomy data, because task 2 changes no screen.
+
+The raw downloads stay out of git (`data/taxonomy/raw/`). Only the compact extract is committed.
 
 ---
 

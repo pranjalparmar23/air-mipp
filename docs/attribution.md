@@ -118,7 +118,7 @@ Approved for link-only use, and **nothing from it is stored yet**. Its licence i
 
 ## Skills taxonomy sources (Phase 9, task 2)
 
-The taxonomy maps the skills in a resume or JD to one canonical id (for example "k8s" and "Kubernetes" become the same skill). It is built once, offline, from two downloaded files. Nothing is requested from either service at run time. **Status 2026-12-20:** approved (see `docs/mcp/vetting-log.md`); the ESCO licence was read on the official FAQ the same day; no data is stored yet. The extract is added in step 3 of task 2, and the version numbers below are confirmed then.
+The taxonomy maps the skills in a resume or JD to one canonical id (for example "k8s" and "Kubernetes" become the same skill). It is built once, offline, from two downloaded files. Nothing is requested from either service at run time. **Status 2026-12-20:** approved (see `docs/mcp/vetting-log.md`); the ESCO licence was read on the official FAQ the same day; the extract is stored in `backend/app/skills/data/skills.v1.json`, built on 2026-12-20 from ESCO v1.2.1 (English) and the O*NET 31.1 Database, and the versions below are the ones used. The aliases in `backend/app/skills/aliases.yaml` are ours, not ESCO or O*NET data.
 
 ### ESCO (European Commission)
 

@@ -778,8 +778,8 @@ class TestCommandLine:
         assert not out.exists() and not out.parent.exists()
         assert "Dry run: nothing was written" in capsys.readouterr().out
 
-    def test_default_output_is_the_gzipped_file_inside_the_package(self):
-        assert bt.DEFAULT_OUTPUT.name == "skills.v1.json.gz"
+    def test_default_output_is_the_plain_json_file_inside_the_package(self):
+        assert bt.DEFAULT_OUTPUT.name == "skills.v1.json"
         assert bt.DEFAULT_OUTPUT.parent == bt.BACKEND_ROOT / "app" / "skills" / "data"
 
     def test_default_raw_folder_is_git_ignored_one(self):

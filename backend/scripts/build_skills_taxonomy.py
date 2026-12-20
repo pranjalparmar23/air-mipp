@@ -4,10 +4,10 @@ Phase 9, task 2 (skills taxonomy). This script runs offline, by a person, when a
 ESCO or O*NET release is adopted. It reads two downloads that stay out of git
 (`data/taxonomy/raw/`) and writes one small JSON file that is committed:
 
-    backend/app/skills/data/skills.v1.json.gz
+    backend/app/skills/data/skills.v1.json
 
-The file is gzipped JSON (about 1.4 MB; the plain JSON is about 7 MB). Pass an `--out`
-that ends in `.json` to get plain text instead, for reading it by eye.
+The file is plain JSON, about 7 MB, with the meta block indented and one skill per
+line. An `--out` that ends in `.gz` writes it gzipped instead (about 1.4 MB).
 
 Nothing is requested from ESCO or O*NET over the network, and the app never reads the
 raw downloads. See docs/architecture/universal-interviews.md (Decision 2) and
@@ -66,7 +66,7 @@ from app.skills.normalise import NORMALISE_VERSION, normalise_label
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
 DEFAULT_RAW_DIR = REPO_ROOT / "data" / "taxonomy" / "raw"
-DEFAULT_OUTPUT = BACKEND_ROOT / "app" / "skills" / "data" / "skills.v1.json.gz"
+DEFAULT_OUTPUT = BACKEND_ROOT / "app" / "skills" / "data" / "skills.v1.json"
 
 FORMAT_VERSION = 1
 

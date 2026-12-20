@@ -1,0 +1,119 @@
+# Skill aliases: OUR reviewed list, not ESCO or O*NET data (Phase 9, task 2).
+#
+# Each line maps a phrase that people write ("k8s", "SEO", "budgeting") to one skill
+# in the extract. An alias is checked before every label, so it can also settle a
+# phrase that ESCO or O*NET leave unclear.
+#
+# The target is either
+#   - the exact PREFERRED label of one skill, as it is in the extract, or
+#   - a skill id ("esco:..." or "onet:...") when several skills share that label.
+# The app refuses to start if a target is missing or not unique, so a typo is caught
+# at once, and `tests/unit/skills/test_taxonomy_real.py` checks the whole list against
+# the real extract.
+#
+# Rules for adding a line
+#   1. Add only a phrase you are sure about. If it could mean two things, leave it out.
+#      "tf" (Terraform or TensorFlow) is left out on purpose.
+#   2. Point at the closest concept that exists. A phrase may point at a slightly
+#      broader concept, never at a different one.
+#   3. Do not add a phrase that already resolves to the same skill without help: a test
+#      reports such a line as redundant.
+#   4. Plurals and spelling variants are NOT matched by magic. If "databases" matters,
+#      add it here.
+#   5. After a new ESCO or O*NET release, rebuild the extract and run the tests: a
+#      renamed target fails loudly.
+#
+# Targets that are O*NET tool names (for example "Kubernetes") are the names used in
+# the O*NET Database 31.1. Credit and modification notice: docs/attribution.md.
+
+version: 1
+
+aliases:
+  # --- software engineering ---
+  "k8s": "Kubernetes"
+  "js": "JavaScript"
+  "ts": "TypeScript"
+  "psql": "PostgreSQL"
+  "golang": "Go"
+  "nodejs": "Node.js"
+  "node": "Node.js"
+  "reactjs": "React"
+  "react.js": "React"
+  "vuejs": "Vue.js"
+  "mongo": "MongoDB"
+  "terraform": "IBM Terraform"
+  "aws": "Amazon Web Services AWS software"
+  "amazon web services": "Amazon Web Services AWS software"
+  "gcp": "Google Cloud software"
+  "google cloud": "Google Cloud software"
+  "google cloud platform": "Google Cloud software"
+  "ci/cd": "Continuous integration software"
+  "continuous integration": "Continuous integration software"
+  "unit testing": "perform software unit testing"
+  "rest api": "RESTful API"
+  "rest apis": "RESTful API"
+  "restful apis": "RESTful API"
+  "cpp": "C++"
+  "c plus plus": "C++"
+
+  # --- data ---
+  "ml": "machine learning"
+  "excel": "Microsoft Excel"
+  "ms excel": "Microsoft Excel"
+  "power bi": "Microsoft Power BI"
+  "powerbi": "Microsoft Power BI"
+
+  # --- product ---
+  "jira": "Atlassian JIRA"
+  "stakeholder management": "manage relationships with stakeholders"
+
+  # --- design ---
+  "photoshop": "Adobe Photoshop"
+  "illustrator": "Adobe Illustrator"
+
+  # --- marketing ---
+  "seo": "search engine optimisation"
+  "content marketing": "content marketing strategy"
+  "social media marketing": "social media marketing techniques"
+  "email marketing": "execute email marketing"
+  "copywriting": "perform copywriting"
+  "hubspot": "HubSpot software"
+
+  # --- sales ---
+  "salesforce": "Salesforce software"
+  "lead generation": "prospect new customers"
+  "prospecting": "prospect new customers"
+
+  # --- finance ---
+  "budgeting": "manage budgets"
+
+  # --- hr ---
+  "recruitment": "recruit employees"
+  "recruiting": "recruit employees"
+  "payroll": "manage payroll"
+
+  # --- operations ---
+  "inventory management": "manage inventory"
+  "six sigma": "six sigma methods"
+
+  # --- support ---
+  "empathy": "show empathy"
+  "ticketing system": "use ICT ticketing system"
+  "ticketing systems": "use ICT ticketing system"
+  "help desk": "handle helpdesk problems"
+  "helpdesk": "handle helpdesk problems"
+
+  # --- healthcare ---
+  "electronic health records": "Electronic health record EHR software"
+  "electronic health record": "Electronic health record EHR software"
+  "ehr": "Electronic health record EHR software"
+  "emr": "Electronic health record EHR software"
+  "electronic medical records": "Electronic health record EHR software"
+
+  # --- education ---
+  "classroom management": "perform classroom management"
+
+  # --- all roles ---
+  "teamwork": "teamwork principles"
+  "team work": "teamwork principles"
+  "problem solving": "create solutions to problems"

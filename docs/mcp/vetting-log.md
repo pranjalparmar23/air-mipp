@@ -6,6 +6,7 @@ Verdicts for external MCP servers and content sources, following `docs/mcp/vetti
 - **Status:** these are **proposed** verdicts. Nothing is enabled. Approval means, at most, a disabled entry in `backend/app/mcp/mcp_servers.yaml`.
 - **Update 2026-11-19:** the live web search plan (Phase 7, task 10) was dropped. Brave Search and Tavily are now marked **not adopted**. Their records stay below as research, in case the idea comes back. When retrieval finds nothing, the app answers from the model's own knowledge instead (`docs/architecture/knowledge-layer.md`, Decision 7).
 - **Update 2026-11-19 (Phase 7, task 12):** two link-only lists were added: `official-docs` (front pages of documentation published by the makers of each tool) and `freecodecamp` (courses, the YouTube channel and news topic pages). A link-health check now runs on every link-only ingest. The real runs on 2026-11-19 ended with all 108 links answering (41 roadmap.sh, 44 official docs, 23 freeCodeCamp). The first run had found one moved address and one false "broken", and both were fixed (see the records below).
+- **Update 2026-12-20 (Phase 9, task 2):** the skills taxonomy will be built from **downloaded files**, not from the live APIs. Two new records were added: the O*NET Database download (CC BY 4.0, database 31.1) and the ESCO dataset download (v1.2.1, Commission reuse decision 2011/833/EU). The live O*NET Web Services and ESCO web API records below stay as research and are not used by task 2. The conditions that made O*NET Web Services "live-only" (no storage, unaltered data, permission) belong to that service and do not apply to the database files. **Later the same day** the ESCO licence was read on the official FAQ (primary evidence), and the O*NET database page was read: it names release 31.1, says the database is available under a Creative Commons licence, and links the Excel ZIP.
 - **Tracker:** Phase 6, task 9. Rows refer to the "🔌 Tools & Sources" sheet.
 - **Evidence quality:** *primary* means the project, registry or vendor page itself. *Index* means a third-party aggregator, so confirm at the source before relying on it. *Unverified* means the page could not be read, and nothing was assumed.
 - This is a due-diligence record, not legal advice.
@@ -31,8 +32,10 @@ Verdicts for external MCP servers and content sources, following `docs/mcp/vetti
 | 14 | freeCodeCamp | 7 | **approve-link-only** (23 links added 2026-11-19: course pages and news topics) |
 | 14 | freeCodeCamp YouTube channel | 7 | **approve-link-only** (channel and playlist pages only; added 2026-11-19) |
 | 14 | Official documentation front pages (curated list) | 7 | **approve-link-only** (44 links; added 2026-11-19) |
-| 15 | O*NET Web Services | 9 | **approve-live-only**, with conditions (permission needed) |
-| 16 | ESCO web service API | 9 | **reject** (for now; no data licence found) |
+| 15 | O*NET Web Services | 9 | **approve-live-only**, with conditions (permission needed). *2026-12-20: not used by task 2; the downloaded database is used instead (next row)* |
+| 15 | O*NET Database (downloadable files) | 9 | **approve-ingest** (CC BY 4.0, database 31.1; added 2026-12-20) |
+| 16 | ESCO web service API | 9 | **not adopted** (2026-12-20: task 2 uses the downloaded dataset; the open web API may come back as an optional fallback) |
+| 16 | ESCO dataset (downloadable files) | 9 | **approve-ingest**, with conditions (Commission reuse decision, licence read on the official FAQ on 2026-12-20; credit and "mark modified" conditions; added 2026-12-20) |
 | 17 | Third-party O*NET/ESCO wrappers | 9 | **reject** (use the official APIs) |
 
 Not covered here: rows 1–3 and 5 (decided or not MCP) and rows 18–25 (later phases). They get their own review when their phase starts.
@@ -41,9 +44,9 @@ Not covered here: rows 1–3 and 5 (decided or not MCP) and rows 18–25 (later 
 
 1. **The official `mcp` package is now at 2.3.0** (released 2026-10-02). We pin `mcp==1.12.4`. Do not upgrade casually: read the v2 migration notes first, then decide in a separate change. The gateway tests will tell us what breaks.
 2. **Brave does not allow retaining results on its search plans.** *Update 2026-11-19: no longer needed, because Brave is not adopted.* If a future source forbids keeping its results, the registry would need a `cache: false` option so the gateway never stores them. That option was built on 2026-11-19 and removed the same day because nothing used it. The gateway cache keeps results in memory, and `cache_ttl_seconds: 0` plus `stale_ttl_seconds: 0` only makes an entry expire at once, since the gateway still writes it and removes it on the next lookup.
-3. **O*NET terms say registration-required apps need the Center's permission** unless a free, public version exists. AIR-MIPP has logins. Ask for permission, or confirm that a public view covers it, before enabling.
+3. **O*NET terms say registration-required apps need the Center's permission** unless a free, public version exists. AIR-MIPP has logins. Ask for permission, or confirm that a public view covers it, before enabling. *Update 2026-12-20: this applies to the Web Services only. Task 2 uses the downloadable database, which is under CC BY 4.0 and needs no permission (see its record).*
 4. **Production needs HTTP.** The gateway refuses `stdio` in production. Fetch and GitHub are shown above with stdio-style packages. Whether each ships a streamable-HTTP mode was not verified. Plan to run them as self-hosted containers (`internal: true`) or use a hosted endpoint.
-5. **Things this session could not read** (marked *unverified* below): LeetCode terms, Wikimedia reuse terms, GitHub API rate limits, Firecrawl robots.txt behaviour, Context7 request limits, the ESCO data licence, the LICENSE files of the content repos, and the terms of the freeCodeCamp site, its YouTube channel and its news articles. The Tech Interview Handbook and roadmap.sh licence files were read on 2026-11-18 (see their records); the others are still unread.
+5. **Things this session could not read** (marked *unverified* below): LeetCode terms, Wikimedia reuse terms, GitHub API rate limits, Firecrawl robots.txt behaviour, Context7 request limits, the ESCO data licence (*update 2026-12-20: read on the official ESCO FAQ; see the ESCO dataset record*), the LICENSE files of the content repos, and the terms of the freeCodeCamp site, its YouTube channel and its news articles. The Tech Interview Handbook and roadmap.sh licence files were read on 2026-11-18 (see their records); the others are still unread.
 6. **Link health is checked by hand for now.** `python -m app.ingest.run --source <name> --dry-run` asks each site about every link in a link-only list and reports the broken ones without changing anything. It sends `HEAD`, and confirms a 404 or 410 with a one-byte `GET`, because some sites (support.google.com was the first) answer `HEAD` with 404 for a page that exists. Without `--dry-run` it drops the broken links and removes their stored copies. Only 404 and 410 count as broken. A timeout, a block (403, 429) or a redirect to another site counts as unknown and the link is kept, so a site that blocks bots can hide a dead link. The check cannot see a page that still answers 200 but no longer says what our description says. Running it on a schedule is a later CI task.
 
 ---
@@ -336,6 +339,36 @@ Not covered here: rows 1–3 and 5 (decided or not MCP) and rows 18–25 (later 
 - Verdict: reject (for now, evidence missing)
 - Conditions: when Phase 9 starts, read the "Download ESCO" and ESCO terms pages, then re-run this review. The downloadable local API is an option if the web service is restricted.
 - Re-review by: 2027-02-09
+
+### O*NET Database (downloadable files, US Dept. of Labor) — 2026-12-20
+- Type: data source (files, read offline)
+- Offers: occupations, the technology skills and tools used in each, skills, knowledge and abilities. Covers technical and non-technical occupations.
+- Links (accessed 2026-12-20): [O*NET Database licence](https://onetcenter.org/license_db.html); [O*NET Database downloads](https://www.onetcenter.org/database.html)
+- Rights (index: the licence page was read through a page summary, so confirm the wording on the page when downloading): O*NET 31.1 Database content licence, which applies **CC BY 4.0**. We must credit the database version and USDOL/ETA, link the CC BY 4.0 licence, and **indicate where we changed the original**. If we edit the data, the notice must say that we modified it and that USDOL/ETA "has not approved, endorsed, or tested these modifications". "O*NET" is a trademark: use it as an adjective followed by a generic name, never in the possessive or plural. Developer registration is optional. The licence covers only the downloadable files on the Database pages, not the Career Exploration Tools or other site content.
+- Maintenance: US Department of Labor programme. New releases appear regularly (versions 29.2, 30.1 and 31.1 were seen); the cited version number must be the one we use.
+- Tools: n/a (files).
+- Data sent / auth: none. Nothing is sent at run time. No key or registration.
+- Limits and cost: free. No request limits, because nothing is requested.
+- Quality and coverage: broad, including non-technical occupations. The "Software Skills" file (called "Technology Skills" before release 31.1; checked in the 31.1 download on 2026-12-20) lists concrete tools and software, with one row per tool per occupation (useful for names ESCO lacks). The "Skills" and "Knowledge" files are short general lists, not tool names.
+- Risks found: the credit and the "modified" notice must be shown where the data is shown (task 8 and later screens). A new release changes ids and labels, so the build records the version it used.
+- Verdict: approve-ingest
+- Conditions: store only a compact extract built by `backend/scripts/build_skills_taxonomy.py`; record the database version in the extract; show the credit and the modification notice in `docs/attribution.md` and in the app wherever mapped skills are shown; never use the name O*NET in a way that suggests endorsement. The raw download stays out of git (`data/taxonomy/raw/`).
+- Re-review by: 2027-03-20
+
+### ESCO dataset (downloadable files, European Commission) — 2026-12-20
+- Type: data source (files, read offline)
+- Offers: v1.2.1 (last update 10 December 2025): about 13,900 skills and about 3,000 occupations, with preferred and alternative labels in 28 languages. A per-language CSV package holds the skills, the occupations and the skill-to-occupation relations.
+- Links (accessed 2026-12-20): [Download ESCO](https://esco.ec.europa.eu/en/use-esco/download); [ESCO FAQ](https://esco.ec.europa.eu/en/about-esco/faq)
+- Rights (**primary evidence, read on 2026-12-20**): the official FAQ entry "I want to use, or I am using ESCO in concrete projects/IT applications or research studies. What license agreement am I bound to…" says that under Commission Decision 2011/833/EU on the reuse of Commission documents, ESCO "can be downloaded, used, reproduced and reused for any purpose and by any interested party free of charge", and may be linked with existing taxonomies or classifications for supplementing and mapping purposes. There are two conditions. (1) The use must be acknowledged: for services, tools and applications, "This service uses the ESCO classification of the European Commission."; for studies, analyses or reports, "This publication uses the ESCO classification of the European Commission." (2) Any modified or adapted version of ESCO must be clearly indicated as such. The download page itself states no licence. It lists a Content choice (Classification, Delta, Local API), and the download asks for an email address and acceptance of a privacy statement. A separate FAQ entry, "Can implementers change the ESCO concepts in their use case?", is the source of an earlier note that ESCO advises against changing preferred terms and descriptions. It was not read in full on 2026-12-20, and we do not change them anyway.
+- Maintenance: European Commission, DG Employment, Social Affairs and Inclusion. Minor and major versions with change files.
+- Tools: n/a (files).
+- Data sent / auth: none at run time. The **download** asks for an email address and acceptance of a privacy statement, so a person does it once.
+- Limits and cost: free of charge.
+- Quality and coverage: concrete skills and knowledge, many soft and transversal skills, and many alternative labels, which suits matching text from resumes and JDs. Skill concept URIs do not change between versions. Not every software tool is listed.
+- Risks found: our extract is an adaptation, so it must say so. The FAQ entry on changing concepts was not read in full (see Rights).
+- Verdict: approve-ingest, with conditions
+- Conditions: show the credit line wherever mapped skills are shown (the FAQ entry on the licence was read on 2026-12-20, so no separate confirmation is needed); the extract keeps ESCO's preferred labels and alternative labels as published (normalising for matching is done in code and never replaces a label); the extract and the screens say it is adapted; English only for now; the raw download stays out of git (`data/taxonomy/raw/`).
+- Re-review by: 2027-03-20
 
 ### Third-party O*NET/ESCO wrappers (e.g. "jobspipe") — 2026-11-09
 - Type: MCP server (community / commercial)

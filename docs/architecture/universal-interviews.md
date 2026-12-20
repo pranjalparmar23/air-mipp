@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Tasks 2 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is decided (Decision 2); steps 1 to 3 of 4 are built (paper trail, builder, extract and lookups). Tasks 3 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -10,6 +10,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Role families and seniority | **One data file, `backend/app/registry/roles.yaml`.** 12 families and 6 levels. A family id is the knowledge `domain`, its track is the knowledge `role_family`, and a level maps to the knowledge `level`. Adding a family needs no code change. |
+| 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -120,11 +121,124 @@ The setup screen is the first thing that needs the lists (Task 8), and the inter
 - every family and level pair gives filters the retriever's own checks accept;
 - each load rule above has a test that breaks the data on purpose and expects the message.
 
+## Decision 2: the skills taxonomy (Task 2)
+
+**Status:** done 2026-12-20, all 4 steps: the paper trail, the offline builder, the extract with its lookups, and the measurement below.
+
+### The problem
+
+Skill matching compares text, and the rules are small and technical. The matching agent (`matching_agent.py`) lowercases a skill, removes brackets, applies **16 hand-written aliases** (all technical: `k8s`, `js`, `postgres`, `golang`, `gcp` and similar), makes a naive singular, and then counts a JD skill as met if a resume skill is equal to it or is a more specific form of it. Nothing in the list covers a non-technical skill, and a name that is not in the list, such as `MS Excel` for `Microsoft Excel`, is not matched. The skill-gap agent asks the LLM to compare the two lists, which handles synonyms but gives a different answer on a different run and costs tokens. The two agents therefore have no shared idea of what "the same skill" means, and the knowledge layer separately lists short names as an open item for retrieval queries (`k8s` finds no Kubernetes page). A shared, sourced list of names that points to one id fixes all three, and it covers the non-technical roles Phase 9 adds.
+
+### Choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Live APIs or downloaded files? | **Downloaded files, read offline.** | A resume or JD has dozens of skills, so a live API means dozens of calls per upload: delay, failure, and the user's skill text sent to a third party. Skill mapping feeds scoring, so the same input must always give the same result. The licences are also friendlier for files: O*NET Database is CC BY 4.0, and ESCO is covered by the Commission's reuse decision. The live O*NET Web Services conditions (no storage, unaltered data, permission) do not apply to the database files. Lightcast Open Skills was not considered further: its free API is limited to approved nonprofit use. |
+| b | Which canonical id? | **The ESCO skill concept** (`esco:<id>`), with the O*NET Software Skills file (called Technology Skills before release 31.1) as extra entries for tools ESCO does not list. | ESCO covers about 13,900 skills, including many soft skills, with many alternative labels, and its concept ids stay the same between versions and across languages (useful for the language pilot in Task 12). O*NET's own skill and knowledge lists are short and general, so they are not used as ids. |
+| c | Which languages? | **English only**, as in Decision 3 of the knowledge layer. | The embedding model is English only. Adding a language later means adding labels to the same ids. |
+| d | How does matching decide? | **Exact and conservative.** A normalised label, an alternative label, or an alias from `aliases.yaml` (for example `k8s`, `js`, `ms excel`). If nothing matches, or two skills match equally well, the result is `None`. | A wrong id is worse than no id. No fuzzy or embedding guess is made in this task. |
+| e | Does it change the agents? | **No.** | Task 2 builds the module and the data. The matching agent keeps its own 16 aliases and the skill-gap agent keeps its LLM comparison until the roadmap and matching work in Tasks 9 and 11, so no score changes before those tasks are tested. The prompts are audited in Task 3. |
+
+### What the extract keeps
+
+Only what mapping needs: the id, the preferred label, the alternative labels, the skill type and the reuse level (so transversal skills such as communication can be told apart from sector skills). ESCO's labels are never changed. Matching normalises text in code, and our own aliases live in a separate file marked as ours. The extract says that it is adapted.
+
+### How the builder works (step 2)
+
+`backend/scripts/build_skills_taxonomy.py` reads ESCO `skills_en.csv` and the O*NET Software Skills file from `data/taxonomy/raw/` and writes one plain JSON file, `backend/app/skills/data/skills.v1.json` (about 7 MB, one skill per line; an `--out` ending in `.gz` writes it gzipped, about 1.4 MB). Run it from `backend/` with `python -m scripts.build_skills_taxonomy`; `--dry-run` reads and reports without writing. Building twice from the same downloads gives the same bytes, because the file holds no build time and no path.
+
+| Rule | Why |
+|---|---|
+| An ESCO concept keeps its address as the id (`esco:<uuid>`). | ESCO keeps these stable between versions. |
+| A concept that ESCO lists twice keeps its newest row (by modified date). | ESCO 1.2.1 lists 21 concepts twice with the same label; stopping the build would block every release. The count is in the report. |
+| Hidden labels are not kept. | They are search hints, not published names. 153 skills have them. |
+| An O*NET tool name is added as `onet:<slug>` only if ESCO has no skill with that name. | One meaning, one id. The slug comes from the name, so it does not change when O*NET renumbers its categories. |
+| An O*NET name that fits several ESCO skills is left out. | It would be a guess. |
+| Normalising text for matching lives in `app/skills/normalise.py` and is not applied to the stored labels. | The builder and the run-time lookup must use one rule. The extract records `normalise_version`, so a stale extract can be detected. |
+| The O*NET file is read with the standard library. | An `.xlsx` is a zip of XML files, so the backend needs no spreadsheet package. The reader was checked against `openpyxl` on the real 31.1 file (all 31,822 rows identical). |
+
+**The committed extract (built 2026-12-20):** 13,960 ESCO rows give 13,939 skills (21 repeats dropped), and 8,753 distinct O*NET names give 100 already in ESCO, 2 left out as ambiguous and 8,651 added: 22,590 skills in all. 693 labels are shared by several ESCO skills. Of those, 216 have one skill that owns the label as its preferred label and are settled by rule 2 below; the rest return no answer. The final numbers are measured in step 4.
+
+### Credit
+
+ESCO's credit line, the O*NET credit and its modification notice, and the trademark rule are in `docs/attribution.md`. The verdicts are in `docs/mcp/vetting-log.md` (2026-12-20). The raw downloads stay in `data/taxonomy/raw/`, which is git-ignored. Only the compact extract is committed.
+
+### How a phrase is mapped (step 3)
+
+`app/skills/taxonomy.py` loads the extract and `aliases.yaml` once (about a second, then cached) and answers `lookup_skill(text)`, `resolve_skill(text)` and `map_skills(list)`. `resolve_skill` also says **how** it answered, so measurements can tell an alias from a label. It never calls a network service.
+
+| Order | Rule | Why |
+|---|---|---|
+| 0 | The phrase becomes a key (`normalise_label`): case, accents, dashes, slashes and apostrophes do not matter. Plurals do. | Differences with no meaning disappear; nothing is stemmed or guessed. |
+| 1 | An alias from `aliases.yaml` wins. | The list is reviewed by a person, and it can settle a phrase that ESCO leaves unclear. |
+| 2 | Otherwise, exactly one skill with that **preferred** label wins. | A preferred label is the name ESCO gives that concept itself ("ethics"). Another skill's alternative label ("morality" lists "ethics") should not outvote it. |
+| 3 | Otherwise, exactly one skill with that **alternative** label wins. | ESCO's own list of other ways to say it. |
+| 4 | If two or more skills tie at the same step, there is no answer (`ambiguous`). | A tie is never broken by guessing. |
+| 5 | If nothing matched and the phrase has a bracketed part, the lookup is tried once more without it. | "React (JavaScript library)" is common in resumes. The existing matching agent does the same. |
+
+Anything else (a misspelling, a plural, an unusual phrase) returns no skill. That is the designed behaviour for this task.
+
+**The alias list** (`aliases.yaml`, 63 lines) holds the shorthand people write ("k8s", "SEO", "EHR") and plain nouns that ESCO words as verbs ("budgeting" for "manage budgets", "payroll" for "manage payroll"). It includes 15 of the 16 aliases of `matching_agent.py`; `tf` is left out on purpose because it could mean Terraform or TensorFlow. The app refuses to load the file if a target is missing, not unique (then the skill id is used) or repeated, and a test fails on a line that already resolves without help. The matching and skill-gap agents are still unchanged.
+
+**Checks.** `tests/unit/skills/test_taxonomy_real.py` runs 55 phrases across all 12 role families and the fallback, each checked by hand on 2026-12-20. A phrase that came back wrong, or only by accident, was left out of the test, not forced in.
+
+### How well it maps (step 4)
+
+**What was measured.** `backend/evals/datasets/skills/mapping.v1.jsonl` has 156 invented skill phrases, the way a resume or job post would write them: 12 for each of the 12 role families and 12 that every role writes ("general"). Each phrase has the skills a careful person would accept, or none (34 phrases have no fitting skill, so "no match" is the right answer). The labels were chosen by hand from the taxonomy's own concept list **before** the mapper ran on them. After the first run, 7 labels were corrected because a concept existed that my first search had missed; the changelog in the dataset README lists each one and says why. One of the 7 lowered the score.
+
+`python -m evals.run_skills` runs it offline in about a second (no model, no network). The dataset README explains the format, the metrics and how to compare a later run with `mapping.v1.baseline.json`.
+
+**Result, on ESCO 1.2.1, O*NET 31.1 and 63 aliases:**
+
+| | Cases | Right skill found (recall) | Answers that were right (precision) | Answered |
+|---|---|---|---|---|
+| All | 156 | **0.52** | **0.95** | 0.42 |
+| `dev` split | 117 | 0.59 | 0.97 | 0.50 |
+| `test` split | 39 | 0.26 | 0.88 | 0.21 |
+| Technical families (2) | 24 | 0.48 | 0.92 | 0.50 |
+| Non-technical families (10) | 120 | 0.54 | 0.96 | 0.42 |
+| General | 12 | 0.38 | 1.00 | 0.25 |
+| Named tools and products | 25 | 0.67 | 1.00 | 0.64 |
+| Domain concepts | 120 | 0.48 | 0.94 | 0.39 |
+| Soft skills | 11 | 0.43 | 1.00 | 0.27 |
+
+In counts: **63 right, 3 wrong, 56 no answer where a skill exists, 34 right "no match", 0 false answers, 0 ties.** Of the 63 right answers, 28 matched a preferred label, 11 an alternative label and 24 an alias. Without the alias list the same run gives recall 0.32 and precision 0.93 (39 right), so the list adds 24 right answers and costs nothing.
+
+By role family (12 phrases each, so one phrase moves a family number by about 0.08, and the 12 include the "no match" phrases):
+
+| Family | Recall | Precision | | Family | Recall | Precision |
+|---|---|---|---|---|---|---|
+| marketing | 0.78 | 1.00 | | sales | 0.45 | 1.00 |
+| healthcare | 0.64 | 1.00 | | general | 0.38 | 1.00 |
+| operations | 0.64 | 1.00 | | hr | 0.38 | 1.00 |
+| design | 0.62 | 1.00 | | finance | 0.36 | 1.00 |
+| support | 0.62 | 1.00 | | data | 0.36 | 0.80 |
+| product | 0.60 | 0.75 | | education | 0.33 | 0.75 |
+| software-engineering | 0.58 | 1.00 | | | | |
+
+**What the numbers say.**
+
+- **It is safe, but it covers about half.** Of the answers it gives, 95 in 100 are right, and on the 34 phrases that have no fitting skill it never invented one. The other half gets no skill at all. That is the designed behaviour (a wrong id is worse than none), but a caller must treat "no skill" as normal. **A phrase with no skill stays in the list as plain text; it is never dropped.** Tasks 9 and 11 must keep that.
+- **The weak spot is not the track.** Non-technical phrases (0.54) did no worse than technical ones (0.48), though the technical sample is only 24 phrases. The weak spots are the *kind* of phrase: a tool with an extra word ("Docker containers", "SQL databases", "Tableau dashboards"), a skill that O*NET lists as software ("financial reporting" is "Financial reporting software"), and general skills worded as verbs ("time management" is "manage time"). Of the 56 phrases with no answer, 28 differ from the accepted skill only by whole words added or left out; the other 28 share no wording.
+- **The split gap is mostly the draw.** Dev 0.59 and test 0.26 look far apart, but the test split is 39 phrases and nothing was tuned on either split. Read the overall 0.52, and use `test` only to confirm a later change.
+- **The 3 wrong answers** are loose ESCO alternative labels, used as ESCO publishes them: "data analysis" gives "statistics", "agile" gives "ICT project management methodologies", "tutoring" gives "instruct others". This is open item P9-10.
+
+**Limits.** 156 phrases is a small sample. The aliases were written earlier by the same author and were not tuned to this set, but they are not an independent test either. Only exact matching is measured (nothing fuzzy exists to measure).
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 4 | The paper trail: vetting-log records, attribution entries, `.gitignore`, this decision |
+| 2 of 4 | The offline builder `backend/scripts/build_skills_taxonomy.py`, the shared text rule `backend/app/skills/normalise.py`, and their tests on small invented fixtures. **Done 2026-12-20** |
+| 3 of 4 | The extract `backend/app/skills/data/skills.v1.json` built from the real downloads; `backend/app/skills/taxonomy.py` (loader and lookups), `aliases.yaml`, and their tests. **Done 2026-12-20** |
+| 4 of 4 | The measurement: `backend/evals/run_skills.py`, the 156-phrase set `backend/evals/datasets/skills/` with its README and baseline, their tests, the numbers above, open items, the tracker note. **Done 2026-12-20** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
 |---|---|---|
-| 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family |
+| 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family. Decision 2: downloaded files, built in four steps |
 | 3 | Audit Phase 3 and 5 prompts for tech-only wording | family hints in the prompts |
 | 4 | Interview-type registry | which types fit which family |
 | 5 | `InterviewConfig` schema and service changes | `role_family` and `level` fields, checked here |
@@ -142,9 +256,21 @@ The setup screen is the first thing that needs the lists (Task 8), and the inter
 | P9-3 | **`support`, `healthcare` and `education` have no stored content yet.** Until ingestion adds some, retrieval for them returns only `general` chunks. | Task 15 (coverage matrix) |
 | P9-4 | **`DOMAINS_STARTER` in `ingest/schema.py` is a separate list.** A test keeps it inside the registry, but it could be read from the registry instead. Left alone so the ingestion code stays untouched in this task. | Any time |
 | P9-5 | **The business analyst case is open.** "Business analyst" matches no family on purpose, because it fits finance, data or product depending on the job. | Task 8 |
+| P9-6 | **Closed 2026-12-20: the ESCO licence was read on the official FAQ.** ESCO can be downloaded, used, reproduced and reused for any purpose free of charge, under Commission Decision 2011/833/EU. Conditions: show the credit line, and mark any modified or adapted version as such. Both are in `docs/attribution.md`. | Done |
+| P9-7 | **Mapping has no fuzzy or semantic fallback.** A misspelling or an unusual phrase returns `None`. A live ESCO lookup through the MCP gateway (cached and rate-limited) could be an optional fallback later. It is not built, and each use needs its own review. **Measured 2026-12-20:** exact matching answers about 0.42 of typical phrases, so a fallback has room to help; `python -m evals.run_skills` is how to see what it adds and what it breaks (watch `false_hit` and `precision` first). | When a caller needs more coverage (Tasks 9 and 11) |
+| P9-8 | **Two small things were not read in full.** The O*NET licence page wording (compare the credit line with it when the files are downloaded), and the ESCO FAQ entry "Can implementers change the ESCO concepts in their use case?" (we keep ESCO's labels unchanged, so it should not matter). | Step 3 of task 2 |
+| P9-9 | **Plain nouns for non-technical skills often do not match.** ESCO words many skills as verbs ("manage budgets"), so "budgeting" needs an alias, and phrases such as "onboarding", "lesson planning", "leadership" or "time management" have no clear single concept and return no skill. The alias list covers common cases only. **Measured 2026-12-20:** 63 of the 122 phrases that have a skill are found (recall 0.52), and 0.54 for the non-technical families (see "How well it maps"). Finance, HR, education and the general skills are lowest. | The Task 15 coverage matrix |
+| P9-10 | **Some ESCO alternative labels point at a broader or looser concept.** For example "Git" resolves to "tools for software configuration management", and "Agile" and "Scrum" resolve to one umbrella concept. That is ESCO's data, used as published. Such phrases are not asserted in the tests. **Measured 2026-12-20:** 3 of 156 phrases got such a wrong answer ("data analysis", "agile", "tutoring"). | Review when skill matching replaces the agents' own comparison (Tasks 9 and 11) |
+| P9-11 | **Phrases with an added or missing word do not match.** "Docker containers" does not find "Docker", "financial reporting" does not find O*NET's "Financial reporting software", "R programming" does not find "R". 28 of the 56 phrases with no answer are like this. A careful rule (drop one trailing generic word such as "software", "programming" or "databases", and accept only a single match) could recover many, but it is not built: it would change answers, so it needs its own measurement, tuned on `dev` and confirmed on `test`, with `false_hit` watched. | Before Task 9 (roadmap) uses the mapping |
+| P9-12 | **The first run has no agreed tolerance.** `mapping.v1.baseline.json` is the run of 2026-12-20. The team agrees how far a later run may drop (for example no more than 0.02 in precision) from what the mapper does, not from a guess made up front. The unit test only fixes one floor: the mapper never answers for a phrase marked "no match". | After the next change to the extract, aliases or text rules |
 
 ## Changelog
 
 | Date | Change |
 |---|---|
 | 2026-12-20 | First version: Decision 1 (the role-family and seniority registry, Task 1), the tests, the map of the remaining tasks and five open items |
+| 2026-12-20 | Added Decision 2 (the skills taxonomy, Task 2, step 1 of 4): downloaded files instead of live APIs, ESCO ids, English only, exact matching. Added open items P9-6 and P9-7 |
+| 2026-12-20 | Task 2, step 1 of 4 (follow-up): the ESCO licence was read on the official FAQ and open item P9-6 is closed. The download steps and file choices were checked on the ESCO and O*NET pages. Added open item P9-8 |
+| 2026-12-20 | Task 2, step 2 of 4: the offline builder and the shared normaliser, with tests. Fixed the O*NET file name (Software Skills; Technology Skills before 31.1) in the three docs |
+| 2026-12-20 | Task 2, step 3 of 4: the extract built from the real downloads, `app/skills/taxonomy.py` (loader and lookups), `aliases.yaml` (63 aliases) and 55 hand-checked phrases. Rules for a preferred label over an alternative label, ties, and bracketed parts recorded. Added open items P9-9 and P9-10 |
+| 2026-12-20 | Task 2, step 4 of 4: the measurement (`evals/run_skills.py`, the 156-phrase set, its README and baseline, 66 tests), the numbers per family, and open items P9-11 and P9-12. P9-7, P9-9 and P9-10 now carry the measured numbers. Task 2 is complete |

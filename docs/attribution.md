@@ -141,7 +141,7 @@ The taxonomy maps the skills in a resume or JD to one canonical id (for example 
 | Source | https://www.onetcenter.org/database.html, O*NET 31.1 Database (the version is recorded in the extract) |
 | Licence | Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ |
 | Credit line | This product includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the CC BY 4.0 license. O*NET® is a trademark of USDOL/ETA. |
-| What we use | The Technology Skills file (tool and software names), as extra labels for skills that ESCO does not list |
+| What we use | The Software Skills file (called Technology Skills before release 31.1): tool and software names, as extra entries for skills that ESCO does not list |
 | What we do not use | The Career Exploration Tools and other site content, which have different licences |
 | Changes we make | Names are cleaned and de-duplicated, and a compact extract is stored. |
 | Re-review by | 2027-03-20 |

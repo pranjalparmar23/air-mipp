@@ -10,7 +10,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Role families and seniority | **One data file, `backend/app/registry/roles.yaml`.** 12 families and 6 levels. A family id is the knowledge `domain`, its track is the knowledge `role_family`, and a level maps to the knowledge `level`. Adding a family needs no code change. |
-| 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Technology Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
+| 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -134,7 +134,7 @@ Skill matching compares text, and the rules are small and technical. The matchin
 | # | Question | Choice | Why |
 |---|---|---|---|
 | a | Live APIs or downloaded files? | **Downloaded files, read offline.** | A resume or JD has dozens of skills, so a live API means dozens of calls per upload: delay, failure, and the user's skill text sent to a third party. Skill mapping feeds scoring, so the same input must always give the same result. The licences are also friendlier for files: O*NET Database is CC BY 4.0, and ESCO is covered by the Commission's reuse decision. The live O*NET Web Services conditions (no storage, unaltered data, permission) do not apply to the database files. Lightcast Open Skills was not considered further: its free API is limited to approved nonprofit use. |
-| b | Which canonical id? | **The ESCO skill concept** (`esco:<id>`), with O*NET Technology Skills as extra labels for tools ESCO does not list. | ESCO covers about 13,900 skills, including many soft skills, with many alternative labels, and its concept ids stay the same between versions and across languages (useful for the language pilot in Task 12). O*NET's own skill and knowledge lists are short and general, so they are not used as ids. |
+| b | Which canonical id? | **The ESCO skill concept** (`esco:<id>`), with the O*NET Software Skills file (called Technology Skills before release 31.1) as extra entries for tools ESCO does not list. | ESCO covers about 13,900 skills, including many soft skills, with many alternative labels, and its concept ids stay the same between versions and across languages (useful for the language pilot in Task 12). O*NET's own skill and knowledge lists are short and general, so they are not used as ids. |
 | c | Which languages? | **English only**, as in Decision 3 of the knowledge layer. | The embedding model is English only. Adding a language later means adding labels to the same ids. |
 | d | How does matching decide? | **Exact and conservative.** A normalised label, an alternative label, or an alias from `aliases.yaml` (for example `k8s`, `js`, `ms excel`). If nothing matches, or two skills match equally well, the result is `None`. | A wrong id is worse than no id. No fuzzy or embedding guess is made in this task. |
 | e | Does it change the agents? | **No.** | Task 2 builds the module and the data. The matching agent keeps its own 16 aliases and the skill-gap agent keeps its LLM comparison until the roadmap and matching work in Tasks 9 and 11, so no score changes before those tasks are tested. The prompts are audited in Task 3. |
@@ -142,6 +142,22 @@ Skill matching compares text, and the rules are small and technical. The matchin
 ### What the extract keeps
 
 Only what mapping needs: the id, the preferred label, the alternative labels, the skill type and the reuse level (so transversal skills such as communication can be told apart from sector skills). ESCO's labels are never changed. Matching normalises text in code, and our own aliases live in a separate file marked as ours. The extract says that it is adapted.
+
+### How the builder works (step 2)
+
+`backend/scripts/build_skills_taxonomy.py` reads ESCO `skills_en.csv` and the O*NET Software Skills file from `data/taxonomy/raw/` and writes one gzipped JSON file, `backend/app/skills/data/skills.v1.json.gz` (about 1.4 MB; the plain JSON is about 7 MB). Run it from `backend/` with `python -m scripts.build_skills_taxonomy`; `--dry-run` reads and reports without writing. Building twice from the same downloads gives the same bytes, because the file holds no build time and no path.
+
+| Rule | Why |
+|---|---|
+| An ESCO concept keeps its address as the id (`esco:<uuid>`). | ESCO keeps these stable between versions. |
+| A concept that ESCO lists twice keeps its newest row (by modified date). | ESCO 1.2.1 lists 21 concepts twice with the same label; stopping the build would block every release. The count is in the report. |
+| Hidden labels are not kept. | They are search hints, not published names. 153 skills have them. |
+| An O*NET tool name is added as `onet:<slug>` only if ESCO has no skill with that name. | One meaning, one id. The slug comes from the name, so it does not change when O*NET renumbers its categories. |
+| An O*NET name that fits several ESCO skills is left out. | It would be a guess. |
+| Normalising text for matching lives in `app/skills/normalise.py` and is not applied to the stored labels. | The builder and the run-time lookup must use one rule. The extract records `normalise_version`, so a stale extract can be detected. |
+| The O*NET file is read with the standard library. | An `.xlsx` is a zip of XML files, so the backend needs no spreadsheet package. The reader was checked against `openpyxl` on the real 31.1 file (all 31,822 rows identical). |
+
+**Dry run on the real downloads (2026-12-20, not yet the committed extract):** 13,960 ESCO rows give 13,939 skills (21 repeats dropped), and 8,753 distinct O*NET names give 100 already in ESCO, 2 left out as ambiguous and 8,651 added. 693 labels are shared by several ESCO skills, so a lookup returns no answer for them. The final numbers are measured in step 4.
 
 ### Credit
 
@@ -152,7 +168,7 @@ ESCO's credit line, the O*NET credit and its modification notice, and the tradem
 | Step | What |
 |---|---|
 | 1 of 4 | The paper trail: vetting-log records, attribution entries, `.gitignore`, this decision |
-| 2 of 4 | The offline builder `backend/scripts/build_skills_taxonomy.py` and its tests, on small invented fixtures |
+| 2 of 4 | The offline builder `backend/scripts/build_skills_taxonomy.py`, the shared text rule `backend/app/skills/normalise.py`, and their tests on small invented fixtures. **Done 2026-12-20** |
 | 3 of 4 | The extract built from the real downloads, then `backend/app/skills/` (loader, lookups, `aliases.yaml`) and its tests |
 | 4 of 4 | Measured numbers (how many typical skills resolve, per family), open items, the tracker note |
 
@@ -189,3 +205,4 @@ ESCO's credit line, the O*NET credit and its modification notice, and the tradem
 | 2026-12-20 | First version: Decision 1 (the role-family and seniority registry, Task 1), the tests, the map of the remaining tasks and five open items |
 | 2026-12-20 | Added Decision 2 (the skills taxonomy, Task 2, step 1 of 4): downloaded files instead of live APIs, ESCO ids, English only, exact matching. Added open items P9-6 and P9-7 |
 | 2026-12-20 | Task 2, step 1 of 4 (follow-up): the ESCO licence was read on the official FAQ and open item P9-6 is closed. The download steps and file choices were checked on the ESCO and O*NET pages. Added open item P9-8 |
+| 2026-12-20 | Task 2, step 2 of 4: the offline builder and the shared normaliser, with tests. Fixed the O*NET file name (Software Skills; Technology Skills before 31.1) in the three docs |

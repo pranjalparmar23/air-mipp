@@ -349,7 +349,7 @@ Not covered here: rows 1–3 and 5 (decided or not MCP) and rows 18–25 (later 
 - Tools: n/a (files).
 - Data sent / auth: none. Nothing is sent at run time. No key or registration.
 - Limits and cost: free. No request limits, because nothing is requested.
-- Quality and coverage: broad, including non-technical occupations. The "Technology Skills" file lists concrete tools and software (useful for names ESCO lacks). The "Skills" and "Knowledge" files are short general lists, not tool names.
+- Quality and coverage: broad, including non-technical occupations. The "Software Skills" file (called "Technology Skills" before release 31.1; checked in the 31.1 download on 2026-12-20) lists concrete tools and software, with one row per tool per occupation (useful for names ESCO lacks). The "Skills" and "Knowledge" files are short general lists, not tool names.
 - Risks found: the credit and the "modified" notice must be shown where the data is shown (task 8 and later screens). A new release changes ids and labels, so the build records the version it used.
 - Verdict: approve-ingest
 - Conditions: store only a compact extract built by `backend/scripts/build_skills_taxonomy.py`; record the database version in the extract; show the credit and the modification notice in `docs/attribution.md` and in the app wherever mapped skills are shown; never use the name O*NET in a way that suggests endorsement. The raw download stays out of git (`data/taxonomy/raw/`).

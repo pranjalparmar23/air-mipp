@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is decided (Decision 2); steps 1 to 3 of 4 are built (paper trail, builder, extract and lookups). Tasks 3 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Tasks 4 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -11,6 +11,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 |---|---|---|
 | 1 | Role families and seniority | **One data file, `backend/app/registry/roles.yaml`.** 12 families and 6 levels. A family id is the knowledge `domain`, its track is the knowledge `role_family`, and a level maps to the knowledge `level`. Adding a family needs no code change. |
 | 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
+| 3 | Domain-neutral prompts | **Fix the wording where the audit found a tech-only assumption, and add a short role-family hint when the family is known.** The hint is built from the registry and inserted into the prompt text; each of the five agents takes an optional `role_family` on each call. With no family the agent works as before. Prompt text is pinned by tests. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -234,12 +235,70 @@ By role family (12 phrases each, so one phrase moves a family number by about 0.
 | 3 of 4 | The extract `backend/app/skills/data/skills.v1.json` built from the real downloads; `backend/app/skills/taxonomy.py` (loader and lookups), `aliases.yaml`, and their tests. **Done 2026-12-20** |
 | 4 of 4 | The measurement: `backend/evals/run_skills.py`, the 156-phrase set `backend/evals/datasets/skills/` with its README and baseline, their tests, the numbers above, open items, the tracker note. **Done 2026-12-20** |
 
+## Decision 3: domain-neutral prompts (Task 3)
+
+**Status:** done 2026-12-21, all 4 steps. The full audit, with 26 findings and what became of each, is `docs/architecture/prompt-audit-phase9.md`. This section is the decision and its consequences.
+
+### The problem
+
+The five prompts that read resumes and job descriptions (resume parser, ATS, skill gap, JD analyzer, question generator) were written with a backend engineer in mind. The JD prompt defined `skills_required` as "technical skills, tools, frameworks, languages", so a nursing or sales JD was likely to come back with no required skills. That empty list made the ATS divide by zero in its own formula and made the skill-gap agent report a 0% gap, which reads as a perfect match. The ATS also never saw the JD's duties or the resume's certifications, so a licence requirement could not be matched at all.
+
+### Choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | One prompt per role family, or one neutral prompt? | **One neutral prompt, plus a short hint when the family is known.** | Twelve prompts per agent would be twelve things to test. The hint is built from the registry (label, description, example roles, track), so it adds no second list to keep up to date. |
+| b | How does the hint get into a prompt? | **Inserted into the prompt text before it becomes a template**, in front of a line each prompt names (`HINT_BEFORE`). | The prompts take no new input variable, so the agents' calls and tests did not change. The helper refuses to run if the line is missing or appears twice. |
+| c | Constructor argument or per call? | **Per call, a keyword `role_family`, default `None`.** | The recruiter graph is cached and its agents serve every request. With no family (or `general`, or an unknown id) the agent runs the same chain as before. A family chain is built once and kept. |
+| d | Rename `tech_stack`, `github`, `role_level` values? | **No.** The prompt says what they hold now. | They are stored and used in several places. Moving `role_level` to the registry's ids is Task 5. |
+| e | Does the text change for everyone? | **Yes, where a finding needed it** (JD skills, the ATS rules, the formatting rule, the skill-gap wording). Only 18 lines of the old prompts were changed or removed; the rest is added text, mostly a second, non-technical worked example per prompt. | A fix that only applied when a family is given would leave every user without a family with the old bugs. |
+| f | Fix the 0% gap in the agent? | **No.** The cause was the JD prompt, so it is fixed there. | The result shape is already shown in the UI (D5 in the audit). |
+| g | What does the ATS receive now? | **Certifications always; the JD's duties and qualifications only when it lists no required skills.** | A licence can be the main requirement. A technical JD that lists skills keeps its JD input. |
+
+### What was built
+
+| Piece | Where |
+|---|---|
+| The hint and its insertion | `backend/app/llm/prompts/family_hint.py` (`family_hint`, `with_family_hint`) |
+| The per-family chain | `backend/app/agents/_family_chain.py` (`FamilyChainMixin`) |
+| The five prompts | `backend/app/llm/prompts/{resume,ats,skill,jd,question}_prompts.py`, each with a `HINT_BEFORE` |
+| The five agents | `resume_parser.py`, `ats_agent.py`, `skill_gap_agent.py`, `jd_analyzer.py`, `question_agent.py`: `role_family` on each call |
+
+### How it is checked
+
+271 tests, about 20 seconds with the rest of the agent tests, no network:
+
+| File | Tests | What it pins |
+|---|---|---|
+| `tests/unit/llm/test_family_hint.py` | 106 | the hint for every family, escaping, the insertion point, inputs unchanged, the worked examples valid JSON |
+| `tests/unit/agents/test_role_family_wiring.py` | 57 | no family means the original chain; a family adds the hint and skips the original chain; one chain per family; the ATS certifications and duties rules |
+| `tests/unit/llm/test_prompt_pins.py` | 46 | a fingerprint of each prompt's full text; removed tech-only phrases stay out |
+| `tests/unit/agents/test_non_technical_fixtures.py` | 62 | six invented cases through all five agents with a scripted model: what the model is shown, and how the code handles realistic replies |
+
+Each group of tests was also checked by breaking the code on purpose and confirming a test failed.
+
+### Limits
+
+- **No real model was run.** The tests show what the model is shown and that the code copes with realistic replies. Whether the real model gives good answers for a nurse or a teacher is the golden-set and judge-calibration work (Task 16).
+- **No caller passes a family yet.** The graphs, services and routes are unchanged. It is wired in with `InterviewConfig` (Task 5) and the recruiter and fresher work (Tasks 10 and 11).
+- **Token cost rose** from about 3,800 to about 5,500 tokens across the five prompts, before any hint (see the audit). Check it against the Groq free-tier limits.
+- **One regression risk is open (P9-15).** The JD prompt now lists required licences as skills, but the graph compares them with the resume's skills only, so a held licence is shown as missing.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 4 | The audit, `docs/architecture/prompt-audit-phase9.md`. **Done 2026-12-21** |
+| 2 of 4 | The five prompts rewritten where needed, the hint helper, 106 tests. **Done 2026-12-21** |
+| 3 of 4 | `role_family` on the five agents, the ATS changes, `FamilyChainMixin`, 57 tests. **Done 2026-12-21** |
+| 4 of 4 | Prompt pins, the non-technical fixtures, these docs. **Done 2026-12-21** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
 |---|---|---|
 | 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family. Decision 2: downloaded files, built in four steps |
-| 3 | Audit Phase 3 and 5 prompts for tech-only wording | family hints in the prompts |
+| 3 | Audit Phase 3 and 5 prompts for tech-only wording. **Done 2026-12-21** (Decision 3) | family hints in the prompts |
 | 4 | Interview-type registry | which types fit which family |
 | 5 | `InterviewConfig` schema and service changes | `role_family` and `level` fields, checked here |
 | 6 | Per-type rubric files and EvaluationAgent v2 | level anchors |
@@ -263,6 +322,9 @@ By role family (12 phrases each, so one phrase moves a family number by about 0.
 | P9-10 | **Some ESCO alternative labels point at a broader or looser concept.** For example "Git" resolves to "tools for software configuration management", and "Agile" and "Scrum" resolve to one umbrella concept. That is ESCO's data, used as published. Such phrases are not asserted in the tests. **Measured 2026-12-20:** 3 of 156 phrases got such a wrong answer ("data analysis", "agile", "tutoring"). | Review when skill matching replaces the agents' own comparison (Tasks 9 and 11) |
 | P9-11 | **Phrases with an added or missing word do not match.** "Docker containers" does not find "Docker", "financial reporting" does not find O*NET's "Financial reporting software", "R programming" does not find "R". 28 of the 56 phrases with no answer are like this. A careful rule (drop one trailing generic word such as "software", "programming" or "databases", and accept only a single match) could recover many, but it is not built: it would change answers, so it needs its own measurement, tuned on `dev` and confirmed on `test`, with `false_hit` watched. | Before Task 9 (roadmap) uses the mapping |
 | P9-12 | **The first run has no agreed tolerance.** `mapping.v1.baseline.json` is the run of 2026-12-20. The team agrees how far a later run may drop (for example no more than 0.02 in precision) from what the mapper does, not from a guess made up front. The unit test only fixes one floor: the mapper never answers for a phrase marked "no match". | After the next change to the extract, aliases or text rules |
+| P9-13 | **The `experience_years` rule is not defined for clinical placements, teaching practice, apprenticeships and overlapping jobs.** The resume prompt sums "professional (non-internship, non-project)" years. Changing it moves scores for everyone, so it needs its own measurement. Not changed in Task 3. | Task 6 or the golden set (Task 16) |
+| P9-14 | **An empty `skills_required` gives a 0% gap.** `SkillGapAgent` returns 0.0 and a note with no model call, and the UI cannot tell "nothing missing" from "nothing could be read". Task 3 makes an empty list less likely (the JD prompt now covers non-technical skills) but did not change the result. | The recruiter work (Task 11) |
+| P9-15 | **A held licence shows as missing.** The JD prompt now lists required licences and certificates in `skills_required`, but `candidate_graph.py` passes only the resume's `skills` to the skill-gap agent (three places). A nurse with an RN licence in `certifications` sees it as a gap, and the roadmap would plan to learn it. Proposed fix: pass skills plus certifications at those three places, with a test. It changes the gap input for technical users who hold a certificate, so it needs a decision. | Before the non-technical path is shown to users |
 
 ## Changelog
 
@@ -274,3 +336,4 @@ By role family (12 phrases each, so one phrase moves a family number by about 0.
 | 2026-12-20 | Task 2, step 2 of 4: the offline builder and the shared normaliser, with tests. Fixed the O*NET file name (Software Skills; Technology Skills before 31.1) in the three docs |
 | 2026-12-20 | Task 2, step 3 of 4: the extract built from the real downloads, `app/skills/taxonomy.py` (loader and lookups), `aliases.yaml` (63 aliases) and 55 hand-checked phrases. Rules for a preferred label over an alternative label, ties, and bracketed parts recorded. Added open items P9-9 and P9-10 |
 | 2026-12-20 | Task 2, step 4 of 4: the measurement (`evals/run_skills.py`, the 156-phrase set, its README and baseline, 66 tests), the numbers per family, and open items P9-11 and P9-12. P9-7, P9-9 and P9-10 now carry the measured numbers. Task 2 is complete |
+| 2026-12-21 | Task 3 (domain-neutral prompts), all 4 steps: audit, prompt rewrite with a role-family hint, `role_family` on the five agents, prompt pins and non-technical fixtures (271 tests). Added Decision 3 and open items P9-13 to P9-15 |

@@ -3,8 +3,9 @@
 import logging
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.resume_prompts import RESUME_PARSE_PROMPT
+from app.llm.prompts.resume_prompts import HINT_BEFORE, RESUME_PARSE_PROMPT
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -30,25 +31,32 @@ _PARSE_FALLBACK = {
 }
 
 
-class ResumeParserAgent:
+class ResumeParserAgent(FamilyChainMixin):
     """Turns raw resume text into structured JSON via Groq.
 
     Usage:
         agent = ResumeParserAgent()
         parsed = await agent.parse(raw_pdf_text)
         # parsed["skills"], parsed["experience_years"], etc.
+
+    Pass `role_family` (a registry family id) to add a short note on the field the
+    resume belongs to. Without it the prompt is the same for everyone.
     """
+
+    _PROMPT = RESUME_PARSE_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0)
         self.prompt = ChatPromptTemplate.from_template(RESUME_PARSE_PROMPT)
         self.chain = self.prompt | self.llm
 
-    async def parse(self, raw_text: str) -> dict:
+    async def parse(self, raw_text: str, *, role_family: str | None = None) -> dict:
         """Parse resume text into structured JSON.
 
         Args:
             raw_text: Extracted PDF text from pypdf.
+            role_family: Optional registry family id, for example "nursing".
 
         Returns:
             Dict matching the schema in resume_prompts.py. On LLM/parse failure,
@@ -70,7 +78,8 @@ class ResumeParserAgent:
             raw_text = raw_text[:50_000]
 
         try:
-            response = await self.chain.ainvoke({"resume_text": raw_text})
+            chain = self._chain_for(role_family)
+            response = await chain.ainvoke({"resume_text": raw_text})
         except Exception as e:
             logger.exception("Groq call failed in ResumeParserAgent")
             return {

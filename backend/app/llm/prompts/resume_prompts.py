@@ -8,6 +8,9 @@ Design choices:
   system prompt is clear from the start
 """
 
+# The role-family hint (family_hint.py) goes in front of this line.
+HINT_BEFORE = "## Actual Resume"
+
 RESUME_PARSE_PROMPT = """You are an expert resume parser. Extract structured information from the resume below into JSON.
 
 ## Output Schema
@@ -57,8 +60,10 @@ Return a JSON object with exactly these keys (use null or empty list when unavai
 
 ## Rules
 
-1. **Skills** — extract *individual* skills as short strings, not sentences.
+1. **Skills** — extract *individual* skills as short strings, not sentences. A skill can be a
+   tool, a method, a domain skill or a practical ability, whatever field the resume is in.
    Good: ["Python", "FastAPI", "PostgreSQL", "Docker"]
+   Also good: ["Patient assessment", "Budgeting", "Classroom management", "Negotiation"]
    Bad: ["3+ years of Python experience with FastAPI framework"]
 
 2. **experience_years** — sum all professional (non-internship, non-project) years.
@@ -71,6 +76,11 @@ Return a JSON object with exactly these keys (use null or empty list when unavai
 5. **Never invent data.** If a section isn't in the resume, use `null` or `[]`.
 
 6. **Contact info** — only extract if actually present. Don't guess phone country codes.
+
+7. **Fields that do not fit every field of work** — `tech_stack` lists the tools, software,
+   equipment or methods used in a project (use [] if there is nothing to list). Put
+   professional licences, registrations and certificates in `certifications`. `linkedin` and
+   `github` are the only link fields; other portfolio links are left out.
 
 ## Example
 
@@ -138,6 +148,64 @@ Expected output:
   ],
   "projects": [],
   "certifications": []
+}}
+
+## Second example (a different field)
+
+Input resume:
+RAVI KUMAR
+ravi.kumar@example.com | +91-555-0100
+SUMMARY
+Staff nurse with 6 years of experience on a surgical ward.
+EXPERIENCE
+Staff Nurse — City Hospital, Pune (2020-08 to Present)
+
+Cared for 20 post-operative patients per shift
+Trained 5 new nurses on ward procedures
+
+SKILLS
+Patient assessment, Medication administration, Wound care
+EDUCATION
+BSc Nursing, State Nursing College (2016-2020)
+CERTIFICATIONS
+Registered Nurse (RN) licence, Basic Life Support (BLS)
+
+Expected output:
+{{
+  "name": "Ravi Kumar",
+  "email": "ravi.kumar@example.com",
+  "phone": "+91-555-0100",
+  "location": null,
+  "linkedin": null,
+  "github": null,
+  "summary": "Staff nurse with 6 years of experience on a surgical ward.",
+  "skills": ["Patient assessment", "Medication administration", "Wound care"],
+  "experience_years": 6,
+  "experience": [
+    {{
+      "company": "City Hospital",
+      "role": "Staff Nurse",
+      "start_date": "2020-08",
+      "end_date": "Present",
+      "location": "Pune",
+      "highlights": [
+        "Cared for 20 post-operative patients per shift",
+        "Trained 5 new nurses on ward procedures"
+      ]
+    }}
+  ],
+  "education": [
+    {{
+      "institution": "State Nursing College",
+      "degree": "BSc",
+      "field": "Nursing",
+      "start_date": "2016",
+      "end_date": "2020",
+      "gpa": null
+    }}
+  ],
+  "projects": [],
+  "certifications": ["Registered Nurse (RN) licence", "Basic Life Support (BLS)"]
 }}
 
 ## Actual Resume

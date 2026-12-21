@@ -10,8 +10,9 @@ import re
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.jd_prompts import JD_PARSE_PROMPT
+from app.llm.prompts.jd_prompts import HINT_BEFORE, JD_PARSE_PROMPT
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -33,20 +34,25 @@ _JD_FALLBACK: dict = {
 }
 
 
-class JDAnalyzerAgent:
+class JDAnalyzerAgent(FamilyChainMixin):
     """Turns raw JD text into structured JSON via Groq.
 
     Usage:
         agent = JDAnalyzerAgent()
         parsed = await agent.analyze(raw_jd_text)
+
+    Pass `role_family` (a registry family id) to add a short note on the field.
     """
+
+    _PROMPT = JD_PARSE_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0)
         self.prompt = ChatPromptTemplate.from_template(JD_PARSE_PROMPT)
         self.chain = self.prompt | self.llm
 
-    async def analyze(self, raw_text: str) -> dict:
+    async def analyze(self, raw_text: str, *, role_family: str | None = None) -> dict:
         """Parse JD text into structured JSON.
 
         On LLM failure returns the fallback with `_parse_error: True`. Never raises.
@@ -60,7 +66,8 @@ class JDAnalyzerAgent:
             raw_text = raw_text[:30_000]
 
         try:
-            response = await self.chain.ainvoke({"jd_text": raw_text})
+            chain = self._chain_for(role_family)
+            response = await chain.ainvoke({"jd_text": raw_text})
         except Exception as e:
             logger.exception("Groq call failed in JDAnalyzerAgent")
             return self._fallback(_error_reason=str(e)[:200])

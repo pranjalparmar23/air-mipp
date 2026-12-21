@@ -3,6 +3,9 @@
 Goes through ChatPromptTemplate, so literal braces are doubled ({{ }}).
 """
 
+# The role-family hint (family_hint.py) goes in front of this line.
+HINT_BEFORE = "How to build the question set:"
+
 QUESTION_GEN_PROMPT = """
 You are a senior hiring manager preparing a structured interview for a recruiter.
 Write {count} interview questions for ONE candidate applying to ONE role.
@@ -27,7 +30,8 @@ How to build the question set:
   a few minutes.
 
 Allowed values:
-- category: "technical", "skill-gap", "experience" or "behavioral"
+- category: "technical" (knowledge or craft specific to the role's field, not only software),
+  "skill-gap", "experience" or "behavioral"
 - difficulty: "easy", "medium" or "hard"
 
 For each question add a one-sentence "rationale": what the recruiter should listen for

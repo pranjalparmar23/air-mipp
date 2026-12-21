@@ -21,8 +21,9 @@ from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.question_prompts import QUESTION_GEN_PROMPT
+from app.llm.prompts.question_prompts import HINT_BEFORE, QUESTION_GEN_PROMPT
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -35,12 +36,17 @@ MAX_COUNT = 15
 MAX_GAPS = 8
 
 
-class QuestionGenerationAgent:
+class QuestionGenerationAgent(FamilyChainMixin):
     """Usage:
     agent = QuestionGenerationAgent()
     result = await agent.generate(jd_data, resume_data, skill_gaps)
     # result["questions"] -> [{question, category, difficulty, rationale}, ...]
+
+    Pass `role_family` (a registry family id) to add a short note on the field.
     """
+
+    _PROMPT = QUESTION_GEN_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0.4, max_tokens=2500)
@@ -54,6 +60,7 @@ class QuestionGenerationAgent:
         skill_gaps: list[str] | None = None,
         *,
         count: int = DEFAULT_COUNT,
+        role_family: str | None = None,
     ) -> dict[str, Any]:
         jd = jd_data if isinstance(jd_data, dict) else {}
         resume = resume_data if isinstance(resume_data, dict) else {}
@@ -64,7 +71,7 @@ class QuestionGenerationAgent:
         gaps = self._clean_gaps(skill_gaps)
 
         try:
-            response = await self.chain.ainvoke(
+            response = await self._chain_for(role_family).ainvoke(
                 {
                     "count": count,
                     "jd": json.dumps(self._jd_view(jd)),

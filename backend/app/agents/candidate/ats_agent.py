@@ -6,8 +6,9 @@ from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.ats_prompts import ATS_CHECK_PROMPT
+from app.llm.prompts.ats_prompts import ATS_CHECK_PROMPT, HINT_BEFORE
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -25,26 +26,38 @@ _ATS_FALLBACK: dict[str, Any] = {
 }
 
 
-class ATSAgent:
+class ATSAgent(FamilyChainMixin):
     """Compares a parsed resume against a parsed JD and returns an ATS score + feedback.
 
     Usage:
         agent = ATSAgent()
         result = await agent.analyze(resume_data, jd_data)
         # result["ats_score"] in [0, 100]
+
+    Pass `role_family` (a registry family id) to add a short note on the field.
     """
+
+    _PROMPT = ATS_CHECK_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0)
         self.prompt = ChatPromptTemplate.from_template(ATS_CHECK_PROMPT)
         self.chain = self.prompt | self.llm
 
-    async def analyze(self, resume_data: dict, jd_data: dict) -> dict:
+    async def analyze(
+        self,
+        resume_data: dict,
+        jd_data: dict,
+        *,
+        role_family: str | None = None,
+    ) -> dict:
         """Score the resume against the JD.
 
         Args:
             resume_data: Output of ResumeParserAgent (or dict with skills/experience_years).
             jd_data: Output of JDAnalyzerAgent (or dict with skills_required/experience_years_min).
+            role_family: Optional registry family id, for example "nursing".
 
         Returns:
             Dict matching the ATS schema in ats_prompts.py. On failure returns the
@@ -60,7 +73,7 @@ class ATSAgent:
         trimmed_jd = self._trim_jd_for_scoring(jd_data)
 
         try:
-            response = await self.chain.ainvoke(
+            response = await self._chain_for(role_family).ainvoke(
                 {
                     "resume": json.dumps(trimmed_resume, ensure_ascii=False),
                     "job_description": json.dumps(trimmed_jd, ensure_ascii=False),
@@ -108,18 +121,47 @@ class ATSAgent:
                 for e in resume.get("experience", [])[:5]  # cap to 5 most recent
             ],
             "education": resume.get("education", []),
+            # Licences and certificates can be the main requirement (RN, CPA, teaching
+            # certificate), so the scorer needs to see them.
+            "certifications": self._clean_certifications(resume.get("certifications")),
             "projects": [
                 {"name": p.get("name"), "tech_stack": p.get("tech_stack", [])}
                 for p in resume.get("projects", [])[:5]
             ],
         }
 
+    @staticmethod
+    def _clean_certifications(value: Any) -> list[str]:
+        """Certification names as a short list of strings; anything else is dropped."""
+        if not isinstance(value, list):
+            return []
+        names = [c.strip() for c in value if isinstance(c, str) and c.strip()]
+        return names[:10]
+
     def _trim_jd_for_scoring(self, jd: dict) -> dict:
-        """Send only fields the scoring rubric consumes."""
-        return {
+        """Send only fields the scoring rubric consumes.
+
+        When the JD lists no required skills, the skills score is worked out from the
+        duties and qualifications instead (the prompt says so), so those are sent too.
+        Otherwise they are left out to keep the input small.
+        """
+        skills_required = jd.get("skills_required") or []
+        trimmed = {
             "title": jd.get("title"),
             "role_level": jd.get("role_level"),
             "experience_years_min": jd.get("experience_years_min"),
-            "skills_required": jd.get("skills_required", []),
+            "skills_required": skills_required,
             "skills_preferred": jd.get("skills_preferred", []),
         }
+        if not skills_required:
+            trimmed["responsibilities"] = self._first_strings(
+                jd.get("responsibilities")
+            )
+            trimmed["qualifications"] = self._first_strings(jd.get("qualifications"))
+        return trimmed
+
+    @staticmethod
+    def _first_strings(value: Any, limit: int = 6) -> list[str]:
+        if not isinstance(value, list):
+            return []
+        return [s.strip() for s in value if isinstance(s, str) and s.strip()][:limit]

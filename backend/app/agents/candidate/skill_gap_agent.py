@@ -6,8 +6,9 @@ from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.skill_prompts import SKILL_GAP_PROMPT
+from app.llm.prompts.skill_prompts import HINT_BEFORE, SKILL_GAP_PROMPT
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -24,14 +25,19 @@ _GAP_FALLBACK: dict[str, Any] = {
 }
 
 
-class SkillGapAgent:
+class SkillGapAgent(FamilyChainMixin):
     """Identifies matching/missing skills between candidate and JD.
 
     Usage:
         agent = SkillGapAgent()
         result = await agent.analyze(candidate_skills, jd_skills)
         # result["missing_skills"], result["matching_skills"], etc.
+
+    Pass `role_family` (a registry family id) to add a short note on the field.
     """
+
+    _PROMPT = SKILL_GAP_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0)
@@ -42,12 +48,15 @@ class SkillGapAgent:
         self,
         candidate_skills: list[str],
         jd_skills: list[str],
+        *,
+        role_family: str | None = None,
     ) -> dict[str, Any]:
         """Compare skill lists and return matching/missing analysis.
 
         Args:
             candidate_skills: e.g. ["Python", "FastAPI", "K8s"]
             jd_skills: e.g. ["Python", "Kubernetes", "AWS"]
+            role_family: Optional registry family id, for example "nursing".
 
         Returns:
             Dict matching the skill-gap schema. On failure returns fallback dict
@@ -80,7 +89,7 @@ class SkillGapAgent:
             }
 
         try:
-            response = await self.chain.ainvoke(
+            response = await self._chain_for(role_family).ainvoke(
                 {
                     "candidate_skills": json.dumps(
                         candidate_skills, ensure_ascii=False

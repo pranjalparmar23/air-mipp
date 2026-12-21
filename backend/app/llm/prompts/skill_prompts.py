@@ -11,7 +11,10 @@ The key nuance: skill matching is NOT just string equality. "Postgres" matches
 teaches the LLM these normalizations.
 """
 
-SKILL_GAP_PROMPT = """You are a technical recruiter comparing a candidate's skills against a job's required skills.
+# The role-family hint (family_hint.py) goes in front of this line.
+HINT_BEFORE = "## Actual Inputs"
+
+SKILL_GAP_PROMPT = """You are a recruiter comparing a candidate's skills against a job's required skills.
 
 ## Task
 
@@ -42,12 +45,14 @@ and return the analysis as JSON.
   JDs for this role, (c) skills that unlock other skills. Explain rationale in `notes`.
 
 - **notes** — 1-2 sentences on the biggest gap themes (e.g., "candidate lacks cloud/infra experience").
+  If a missing item is a required licence, registration or certification, name it as such and
+  give no learning time for it: it is a requirement to confirm, not a skill learned in weeks.
 
 ## Matching Rules
 
 Match skills fuzzily but conservatively:
 
-**Match (same tech, different spelling):**
+**Match (same skill or tool, different spelling):**
 - "Postgres" ↔ "PostgreSQL"
 - "K8s" ↔ "Kubernetes"
 - "JS" ↔ "JavaScript"
@@ -56,15 +61,24 @@ Match skills fuzzily but conservatively:
 - "AWS" ↔ "Amazon Web Services"
 - "GCP" ↔ "Google Cloud Platform"
 - "CI/CD" ↔ "Continuous Integration"
+- "MS Excel" ↔ "Microsoft Excel"
+- "P&L" ↔ "Profit and Loss"
+- "CPR" ↔ "Cardiopulmonary Resuscitation"
+- "CRM" ↔ "Customer Relationship Management"
+- "RN" ↔ "Registered Nurse"
 
 **DO NOT match (related but different):**
 - "Python" ↔ "Django" (Django uses Python, but the JD asked for Django specifically)
 - "SQL" ↔ "PostgreSQL" (PostgreSQL is SQL, but the JD asked for Postgres specifically)
 - "Docker" ↔ "Kubernetes" (related but distinct skills)
 - "React" ↔ "Next.js" (Next.js uses React, but they're separate skills)
+- "Accounting" ↔ "Auditing" (related, but different work)
+- "Customer service" ↔ "Sales"
+- "Nursing" ↔ "Phlebotomy" (phlebotomy is one specific skill)
+- "Teaching" ↔ "Curriculum design"
 
-If the JD lists a specific tool, only match against that tool. Don't upgrade generic
-skills into specific ones.
+If the JD lists a specific tool or qualification, only match against that tool or
+qualification. Don't upgrade generic skills into specific ones.
 
 ## Example
 
@@ -85,6 +99,23 @@ Expected output:
 
 Note that "K8s" matched "Kubernetes" and "Postgres" matched "PostgreSQL" — the returned
 names use the JD's spelling.
+
+## Second example (a different field)
+
+Candidate skills:
+["Patient assessment", "CPR", "Wound care", "Electronic health records"]
+
+JD required skills:
+["Patient assessment", "Cardiopulmonary Resuscitation", "Registered Nurse licence", "Medication administration"]
+
+Expected output:
+{{
+  "matching_skills": ["Patient assessment", "Cardiopulmonary Resuscitation"],
+  "missing_skills": ["Registered Nurse licence", "Medication administration"],
+  "gap_percentage": 50,
+  "priority_missing": ["Registered Nurse licence", "Medication administration"],
+  "notes": "Core care skills match. The Registered Nurse licence is a legal requirement to confirm, not a skill to learn. Medication administration is not shown on the resume."
+}}
 
 ## Actual Inputs
 

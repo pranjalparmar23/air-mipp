@@ -243,7 +243,10 @@ class LearningPlanResponse(BaseModel):
 
 
 class InterviewStartRequest(BaseModel):
-    company: str = Field(min_length=1, max_length=100)
+    # The company is optional (Phase 9): a mock interview for "a Marketing Manager role"
+    # needs none. Left out or null, the interviewer speaks of "the company". An empty or
+    # blank text is still refused, as before.
+    company: Optional[str] = Field(default=None, min_length=1, max_length=100)
     role: str = Field(min_length=1, max_length=100)
 
     # How to set the interview up (Phase 9, task 5). All of them are optional: a request
@@ -262,7 +265,9 @@ class InterviewStartRequest(BaseModel):
 
     @field_validator("company", "role")
     @classmethod
-    def _not_blank(cls, v: str) -> str:
+    def _not_blank(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
         v = v.strip()
         if not v:
             raise ValueError("must not be blank")

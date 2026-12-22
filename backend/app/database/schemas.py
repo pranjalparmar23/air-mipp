@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 import uuid
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, StrictBool, StrictInt, field_validator
 
 # ═════════════════════════════════════════════════════════════════════════════
 # AUTH
@@ -243,16 +243,62 @@ class LearningPlanResponse(BaseModel):
 
 
 class InterviewStartRequest(BaseModel):
-    company: str = Field(min_length=1, max_length=100)
+    # The company is optional (Phase 9): a mock interview for "a Marketing Manager role"
+    # needs none. Left out or null, the interviewer speaks of "the company". An empty or
+    # blank text is still refused, as before.
+    company: Optional[str] = Field(default=None, min_length=1, max_length=100)
     role: str = Field(min_length=1, max_length=100)
+
+    # How to set the interview up (Phase 9, task 5). All of them are optional: a request
+    # with only `company` and `role` starts the interview the app has always run. The
+    # values are checked against the registries by build_config() in
+    # app/services/interview_config.py, which says what to send instead. Here only the
+    # type of each value is checked: a number must be a number, not "6" or true.
+    # `role_family`, `level` and `interview_type` take an id (for example "sales",
+    # "senior", "panel") or a plain name ("Staff Nurse", "Sr", "HR round").
+    role_family: Optional[str] = Field(default=None, max_length=100)
+    level: Optional[str] = Field(default=None, max_length=50)
+    interview_type: Optional[str] = Field(default=None, max_length=50)
+    max_questions: Optional[StrictInt] = None
+    language: Optional[str] = Field(default=None, max_length=20)
+    voice: Optional[StrictBool] = None
 
     @field_validator("company", "role")
     @classmethod
-    def _not_blank(cls, v: str) -> str:
+    def _not_blank(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
         v = v.strip()
         if not v:
             raise ValueError("must not be blank")
         return v
+
+    def config_choices(self) -> Dict[str, Any]:
+        """The set-up fields as the keyword arguments of build_config()."""
+        return {
+            "role_family": self.role_family,
+            "level": self.level,
+            "interview_type": self.interview_type,
+            "max_questions": self.max_questions,
+            "language": self.language,
+            "voice": self.voice,
+        }
+
+
+class InterviewConfigResponse(BaseModel):
+    """How an interview is set up: the ids, their names, and the size."""
+
+    role_family: str
+    role_family_label: str
+    level: str
+    level_label: str
+    interview_type: str
+    interview_type_label: str
+    max_questions: int
+    # About how long the interview takes, from the interview type.
+    minutes: int
+    language: str
+    voice: bool
 
 
 class InterviewStartResponse(BaseModel):
@@ -264,6 +310,8 @@ class InterviewStartResponse(BaseModel):
     # none matched, and says that the question comes from general knowledge.
     sources: List[SourceItem] = Field(default_factory=list)
     notice: Optional[str] = None
+    # How the interview was set up (the choices in the request, with the rest filled in).
+    config: Optional[InterviewConfigResponse] = None
 
 
 class InterviewRespondRequest(BaseModel):
@@ -304,6 +352,9 @@ class InterviewSessionResponse(BaseModel):
     # Empty for sessions created before these were stored.
     sources: List[SourceItem] = Field(default_factory=list)
     notice: Optional[str] = None
+    # How the interview was set up. For a session from before this was saved it is the
+    # default interview (general, mid level, 6 questions).
+    config: Optional[InterviewConfigResponse] = None
 
 
 class DeliveryNumbers(BaseModel):

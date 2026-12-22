@@ -7,8 +7,16 @@ Storage:
   - Redis (MemoryAgent) is the fast cache; if it is empty, stale or down we fall
     back to the Postgres copy, so an expired key never loses a conversation.
 
-Interview length is fixed at MAX_QUESTIONS candidate answers. No schema change is
-needed: completion is derived from the number of candidate answers in the history.
+Interview length is set by the session's config (`max_questions`, Phase 9 task 5): the
+interview is complete after that many candidate answers. Completion is derived from the
+number of candidate answers in the history. A session saved before configs existed has
+no config and reads as the default interview (MAX_QUESTIONS answers).
+
+The config (role family, level, interview type, size, language, voice) is chosen on the
+start request, checked by build_config() in interview_config.py before the service is
+called, and saved on the session row (`config`). The interviewer and the evaluator do not
+use the family, level or type yet; only the size takes effect (tasks 6 and 7 add the
+rest).
 
 Knowledge sources (Phase 7): the opening question may be based on reviewed interview
 material. start_session() returns the agent's `sources` and `notice` to the caller and
@@ -44,11 +52,17 @@ from app.database.postgres import AsyncSessionLocal
 from app.services.delivery_metrics import combine
 from app.services.delivery_report import answer_entry, build_report
 from app.services.delivery_store import DeliveryStore
+from app.services.interview_config import InterviewConfig, default_config, from_stored
 
 logger = logging.getLogger(__name__)
 
 
-MAX_QUESTIONS = 6
+# The number of questions of an interview that chose nothing, which is also the length of
+# every session saved before configs existed. It comes from the registry's fallback type
+# (interview_types.yaml), so there is one place to change it, and a test pins it at 6.
+MAX_QUESTIONS = default_config().max_questions
+# What the interviewer and the evaluator call the company when none was given.
+NO_COMPANY = "the company"
 CLOSING_MESSAGE = (
     "That's all the questions I have — thank you for your time. "
     "Your feedback report is ready whenever you are."
@@ -66,13 +80,22 @@ class InterviewService:
 
     # ── Public API ─────────────────────────────────────────────────────────
 
-    async def start_session(self, company: str, role: str, user_id: str) -> dict:
-        company, role = company.strip(), role.strip()
+    async def start_session(
+        self,
+        company: str | None,
+        role: str,
+        user_id: str,
+        config: InterviewConfig | None = None,
+    ) -> dict:
+        """Start an interview. `config` is a checked set-up from build_config(); None
+        means the default interview. `company` may be None or blank."""
+        company, role = (company or "").strip(), role.strip()
+        config = config or default_config()
         user_uuid = self._parse_uuid(user_id, status.HTTP_401_UNAUTHORIZED)
 
         # Generate the opening question first so a failure never leaves an orphan row.
         result = await self.interviewer.start_session(
-            company, role, max_questions=MAX_QUESTIONS
+            company, role, max_questions=config.max_questions
         )
         question = result["question"]
 
@@ -81,7 +104,14 @@ class InterviewService:
         notice = result.get("notice")
         history = [{"role": "ai", "content": question}]
         await self._create_row(
-            session_id, user_uuid, company, role, history, sources, notice
+            session_id,
+            user_uuid,
+            company,
+            role,
+            history,
+            sources,
+            notice,
+            config=config.to_stored(),
         )
         await self._remember(self.memory_factory(str(session_id)), False, history, [])
 
@@ -89,9 +119,10 @@ class InterviewService:
             "session_id": str(session_id),
             "question": question,
             "question_number": 1,
-            "max_questions": MAX_QUESTIONS,
+            "max_questions": config.max_questions,
             "sources": sources,
             "notice": notice,
+            "config": config.describe(),
         }
 
     async def process_response(
@@ -111,26 +142,27 @@ class InterviewService:
                 status.HTTP_400_BAD_REQUEST, detail="Response must not be empty."
             )
 
+        limit = self._config_of(row).max_questions
         memory = self.memory_factory(session_id)
         history, in_sync = await self._load_history(memory, row)
         answers = self._count_answers(history)
-        if answers >= MAX_QUESTIONS:
+        if answers >= limit:
             raise self._conflict()
 
         history.append({"role": "human", "content": text})
         answers += 1
         new_messages = [("human", text)]
 
-        if answers >= MAX_QUESTIONS:
+        if answers >= limit:
             question, complete = CLOSING_MESSAGE, True
         else:
             question = await self.interviewer.followup(
                 history,
                 text,
-                company=row["company"],
+                company=row["company"] or NO_COMPANY,
                 role=row["role"],
                 question_number=answers + 1,
-                max_questions=MAX_QUESTIONS,
+                max_questions=limit,
             )
             complete = False
 
@@ -146,8 +178,8 @@ class InterviewService:
         return {
             "question": question,
             "session_complete": complete,
-            "question_number": min(answers + 1, MAX_QUESTIONS),
-            "max_questions": MAX_QUESTIONS,
+            "question_number": min(answers + 1, limit),
+            "max_questions": limit,
         }
 
     async def generate_feedback(self, session_id: str, user_id: str) -> dict:
@@ -175,7 +207,7 @@ class InterviewService:
         spoken = [a["answer"] for a in delivery["per_answer"]] if delivery else []
         result = await self.evaluator.evaluate_interview(
             history,
-            company=row["company"],
+            company=row["company"] or NO_COMPANY,
             role=row["role"],
             spoken_answers=spoken,
         )
@@ -189,6 +221,8 @@ class InterviewService:
         row = await self._get_row(session_id, user_id)
         history, _ = await self._load_history(self.memory_factory(session_id), row)
         answers = self._count_answers(history)
+        config = self._config_of(row)
+        limit = config.max_questions
         return {
             "session_id": session_id,
             "company": row["company"],
@@ -200,12 +234,13 @@ class InterviewService:
                 }
                 for m in history
             ],
-            "question_number": min(answers + 1, MAX_QUESTIONS),
-            "max_questions": MAX_QUESTIONS,
-            "session_complete": answers >= MAX_QUESTIONS or row["feedback"] is not None,
+            "question_number": min(answers + 1, limit),
+            "max_questions": limit,
+            "session_complete": answers >= limit or row["feedback"] is not None,
             "feedback_ready": row["feedback"] is not None,
             "sources": row["sources"],
             "notice": row["notice"],
+            "config": config.describe(),
         }
 
     # ── History (Redis cache over Postgres truth) ──────────────────────────
@@ -270,6 +305,12 @@ class InterviewService:
             logger.warning("Delivery numbers not saved (%s)", type(e).__name__)
 
     @staticmethod
+    def _config_of(row: dict[str, Any]) -> InterviewConfig:
+        """The set-up of a session. A row without one (saved before configs existed)
+        is the default interview."""
+        return from_stored(row.get("config"))
+
+    @staticmethod
     def _count_answers(history: list[dict]) -> int:
         return sum(1 for m in history if m.get("role") == "human")
 
@@ -284,6 +325,7 @@ class InterviewService:
         history: list[dict],
         sources: list[dict] | None = None,
         notice: str | None = None,
+        config: dict | None = None,
     ) -> None:
         async with AsyncSessionLocal() as db:
             db.add(
@@ -295,6 +337,7 @@ class InterviewService:
                     history=history,
                     opening_sources=list(sources or []),
                     opening_notice=notice,
+                    config=config,
                 )
             )
             await db.commit()
@@ -329,6 +372,8 @@ class InterviewService:
                 "sources": list(row.opening_sources or []),
                 "notice": row.opening_notice,
                 "delivery": list(row.delivery or []),
+                # As saved (None before configs existed). Read it with _config_of().
+                "config": row.config,
             }
 
     async def _save_history(self, session_id: uuid.UUID, history: list[dict]) -> None:

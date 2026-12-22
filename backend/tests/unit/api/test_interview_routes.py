@@ -19,7 +19,8 @@ from httpx import ASGITransport, AsyncClient
 from app.agents.shared.memory_agent import MemoryAgent
 from app.main import app
 from app.middleware.auth import get_current_user
-from app.services.interview_service import InterviewService
+from app.services.interview_config import default_config
+from app.services.interview_service import CLOSING_MESSAGE, InterviewService
 from tests.unit.agents.test_memory_agent import FakeRedis
 from tests.unit.services.test_interview_service import NOTICE, SOURCE, FakeInterviewer
 
@@ -36,9 +37,17 @@ def _make_service(monkeypatch) -> InterviewService:
     redis = FakeRedis()
     service.memory_factory = lambda sid: MemoryAgent(sid, client=redis)
     rows: dict[uuid.UUID, dict] = {}
+    service.rows = rows  # exposed for assertions
 
     async def create_row(
-        session_id, user_id, company, role, history, sources=None, notice=None
+        session_id,
+        user_id,
+        company,
+        role,
+        history,
+        sources=None,
+        notice=None,
+        config=None,
     ):
         rows[session_id] = {
             "id": session_id,
@@ -49,6 +58,7 @@ def _make_service(monkeypatch) -> InterviewService:
             "feedback": None,
             "sources": list(sources or []),
             "notice": notice,
+            "config": config,
         }
 
     async def get_row(session_id, user_id):
@@ -60,8 +70,12 @@ def _make_service(monkeypatch) -> InterviewService:
             raise HTTPException(404, "Interview session not found.")
         return {k: v for k, v in row.items() if k != "user_id"}
 
+    async def save_history(session_id, history):
+        rows[session_id]["history"] = list(history)
+
     service._create_row = create_row
     service._get_row = get_row
+    service._save_history = save_history
     return service
 
 
@@ -177,3 +191,185 @@ class TestSessionRoute:
         response = await client.get(f"/api/candidate/interview/{started['session_id']}")
 
         assert response.status_code == 404
+
+
+# ── How the interview is set up (Phase 9, task 5, step 3) ────────────────────
+
+START_URL = "/api/candidate/interview/start"
+
+
+def _errors(response) -> list[dict]:
+    assert response.status_code == 422, response.text
+    return response.json()["detail"]
+
+
+class TestStartWithAConfig:
+    @pytest.mark.asyncio
+    async def test_the_old_request_is_the_default_interview(self, client):
+        body = await _start(client)
+
+        assert body["config"] == default_config().describe()
+        assert body["max_questions"] == 6
+
+    @pytest.mark.asyncio
+    async def test_the_choices_come_back_resolved(self, client):
+        response = await client.post(
+            START_URL,
+            json={
+                **START,
+                "role_family": "Software Engineering",
+                "level": "Sr",
+                "interview_type": "HR round",
+                "max_questions": 4,
+                "language": "en-GB",
+                "voice": True,
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        config = response.json()["config"]
+        assert config["role_family"] == "software-engineering"
+        assert config["level"] == "senior"
+        assert config["interview_type"] == "behavioral"
+        assert config["interview_type_label"] == "Behavioural / HR interview"
+        assert config["max_questions"] == 4
+        assert config["language"] == "en"
+        assert config["voice"] is True
+        assert response.json()["max_questions"] == 4
+
+    @pytest.mark.asyncio
+    async def test_the_session_reads_back_the_same_config(self, client):
+        started = (
+            await client.post(
+                START_URL,
+                json={**START, "interview_type": "panel", "level": "lead"},
+            )
+        ).json()
+
+        response = await client.get(f"/api/candidate/interview/{started['session_id']}")
+
+        assert response.status_code == 200
+        assert response.json()["config"] == started["config"]
+        assert response.json()["max_questions"] == started["max_questions"]
+
+    @pytest.mark.asyncio
+    async def test_a_start_without_a_company_works(self, client, service):
+        response = await client.post(START_URL, json={"role": "Marketing Manager"})
+
+        assert response.status_code == 200, response.text
+        session = await client.get(
+            f"/api/candidate/interview/{response.json()['session_id']}"
+        )
+        assert session.json()["company"] == ""
+        assert session.json()["role"] == "Marketing Manager"
+
+    @pytest.mark.asyncio
+    async def test_a_short_interview_can_be_answered_to_the_end(self, client):
+        started = (
+            await client.post(
+                START_URL,
+                json={**START, "interview_type": "technical", "max_questions": 3},
+            )
+        ).json()
+        url = f"/api/candidate/interview/{started['session_id']}/respond"
+
+        answers = [
+            await client.post(url, json={"response": "An answer"}) for _ in range(3)
+        ]
+
+        assert [a.status_code for a in answers] == [200, 200, 200]
+        assert [a.json()["session_complete"] for a in answers] == [False, False, True]
+        assert answers[-1].json()["question"] == CLOSING_MESSAGE
+        assert answers[-1].json()["max_questions"] == 3
+        extra = await client.post(url, json={"response": "One more"})
+        assert extra.status_code == 409
+
+
+class TestABadChoice:
+    @pytest.mark.asyncio
+    async def test_an_unknown_type_is_a_422_that_names_the_field(self, client):
+        response = await client.post(
+            START_URL, json={**START, "interview_type": "karaoke"}
+        )
+
+        (error,) = _errors(response)
+        assert error["loc"] == ["body", "interview_type"]
+        assert error["type"] == "value_error"
+        assert "'karaoke'" in error["msg"]
+        assert "technical" in error["msg"]  # what to send instead
+
+    @pytest.mark.asyncio
+    async def test_a_type_that_cannot_run_yet_is_a_422(self, client):
+        response = await client.post(
+            START_URL, json={**START, "interview_type": "aptitude"}
+        )
+
+        (error,) = _errors(response)
+        assert error["loc"] == ["body", "interview_type"]
+        assert "not available yet" in error["msg"]
+
+    @pytest.mark.asyncio
+    async def test_a_size_outside_the_range_is_a_422(self, client):
+        response = await client.post(
+            START_URL,
+            json={**START, "interview_type": "technical", "max_questions": 99},
+        )
+
+        (error,) = _errors(response)
+        assert error["loc"] == ["body", "max_questions"]
+        assert "99" in error["msg"]
+
+    @pytest.mark.asyncio
+    async def test_a_language_that_is_not_available_is_a_422(self, client):
+        response = await client.post(START_URL, json={**START, "language": "hi"})
+
+        (error,) = _errors(response)
+        assert error["loc"] == ["body", "language"]
+        assert "not available yet" in error["msg"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("field", ["role_family", "level"])
+    async def test_an_unknown_family_or_level_is_a_422(self, client, field):
+        response = await client.post(START_URL, json={**START, field: "nonsense"})
+
+        (error,) = _errors(response)
+        assert error["loc"] == ["body", field]
+
+    @pytest.mark.asyncio
+    async def test_a_value_of_the_wrong_kind_is_the_usual_validation_error(
+        self, client
+    ):
+        response = await client.post(START_URL, json={**START, "voice": "yes"})
+
+        errors = _errors(response)
+        assert errors[0]["loc"] == ["body", "voice"]
+
+    @pytest.mark.asyncio
+    async def test_nothing_is_started_or_saved(self, client, service):
+        response = await client.post(
+            START_URL, json={**START, "interview_type": "karaoke"}
+        )
+
+        assert response.status_code == 422
+        assert service.rows == {}
+        assert service.interviewer.start_calls == []
+
+    @pytest.mark.asyncio
+    async def test_a_blank_company_is_still_refused(self, client):
+        response = await client.post(START_URL, json={"company": " ", "role": "SWE"})
+
+        assert _errors(response)[0]["loc"] == ["body", "company"]
+
+    @pytest.mark.asyncio
+    async def test_a_missing_role_is_still_refused(self, client):
+        response = await client.post(START_URL, json={"company": "Amazon"})
+
+        assert _errors(response)[0]["loc"] == ["body", "role"]
+
+    @pytest.mark.asyncio
+    async def test_a_good_request_after_a_bad_one_works(self, client):
+        await client.post(START_URL, json={**START, "interview_type": "karaoke"})
+
+        body = await _start(client)
+
+        assert body["config"]["interview_type"] == "general"

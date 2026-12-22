@@ -44,6 +44,7 @@ from app.graphs.candidate_graph import CandidateGraph
 from app.middleware.auth import get_current_user
 from app.services.jd_service import JDService
 from app.services.resume_service import ResumeService
+from app.services.interview_config import InterviewConfigError, build_config
 from app.services.interview_service import InterviewService
 from app.services.voice_consent import VoiceConsentService
 from app.services.voice_service import VoiceService
@@ -200,8 +201,24 @@ async def start_interview(
     current_user: dict = Depends(get_current_user),
     interview_service: InterviewService = Depends(InterviewService),
 ):
+    # Check the set-up before anything is generated or saved. A bad choice is a 422 in
+    # the same shape as FastAPI's own validation errors, so the app can show it beside
+    # the field it names.
+    try:
+        config = build_config(**body.config_choices())
+    except InterviewConfigError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=[
+                {
+                    "type": "value_error",
+                    "loc": ["body", error.field],
+                    "msg": error.message,
+                }
+            ],
+        )
     return await interview_service.start_session(
-        body.company, body.role, current_user["id"]
+        body.company, body.role, current_user["id"], config=config
     )
 
 

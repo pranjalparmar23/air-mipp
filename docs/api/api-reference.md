@@ -7,7 +7,7 @@ who may call it, what it accepts and what it returns.
 > (path, method, role, request body, response shape, status code or error message)
 > must update this file **in the same commit**. See [Updating this file](#updating-this-file).
 
-Last reviewed: 2026-11-27 (Phase 8, task 5)
+Last reviewed: 2026-12-22 (Phase 9, task 5)
 
 ---
 
@@ -151,7 +151,7 @@ API answers `404`, so one user cannot tell whether another user's id exists. An 
 | Resume upload size | 5 MB (PDF only) | `POST /api/candidate/resume/upload` |
 | JD upload size | 5 MB (PDF, `.txt`, `.md`) | `POST /api/recruiter/jd/upload` |
 | Minimum text in an uploaded JD | 50 characters | `POST /api/recruiter/jd/upload` |
-| Interview length | 6 questions | Mock interview |
+| Interview length | 6 questions unless the interview type or `max_questions` says otherwise (3 to 10 for most types; see the table under `…/interview/start`) | Mock interview |
 | Voice recording length | 120 seconds (`VOICE_MAX_RECORDING_SECONDS`) | `POST /api/candidate/interview/{session_id}/transcribe` |
 | Voice recording size | 10 MiB (`VOICE_MAX_AUDIO_BYTES`) | `…/transcribe` |
 | Voice use per user | 30 recordings and 900 audio seconds a day (defaults; set in `backend/.env.example`) | `…/transcribe` |
@@ -380,7 +380,8 @@ Response (`LearningPlanResponse`):
 
 ### Mock interview
 
-A session has at most 6 questions. The flow is: start, then respond repeatedly, then
+A session has 6 questions unless the start request chooses an interview type or a number of
+questions (see `…/interview/start`). The flow is: start, then respond repeatedly, then
 fetch feedback. A candidate who prefers to speak can send a recording to `…/transcribe`
 first, edit the text it returns, and send that text through `…/respond`, together with the
 `clip_id` of the recording (`voice_clips`). The feedback then also shows how the spoken answers
@@ -388,7 +389,34 @@ were delivered.
 
 #### `POST /api/candidate/interview/start`
 
-Body (JSON): `company` and `role`, each 1 to 100 characters and not blank.
+Body (JSON). Only `role` is required, and a request with only `company` and `role` starts the
+same interview as before (a mixed interview of 6 questions at mid level). Every other field is
+optional.
+
+| Field | Required | Notes |
+|---|---|---|
+| `role` | yes | 1 to 100 characters, not blank |
+| `company` | no | 1 to 100 characters, not blank if sent. Left out (or `null`), the interviewer speaks of "the company". An empty or blank text is refused with 422 |
+| `role_family` | no | `software-engineering`, `data`, `product`, `design`, `marketing`, `sales`, `finance`, `hr`, `operations`, `support`, `healthcare` or `education`; or `general` (no family, the default). A name such as `"Staff Nurse"` is also understood. At most 100 characters |
+| `level` | no | `intern`, `entry`, `mid` (the default), `senior`, `lead` or `executive`; or a name such as `"fresher"` or `"Sr"`. At most 50 characters |
+| `interview_type` | no | `technical`, `behavioral`, `situational`, `case`, `panel`, `phone-screen`, `campus-hr` or `board`; or a name such as `"HR round"`. Left out, the interview is the mixed one the app has always run (`general`). The types `group-discussion`, `presentation` and `aptitude` exist but cannot run yet: they are refused. At most 50 characters |
+| `max_questions` | no | A whole number (not `"6"`, `6.0` or `true`) inside the range of the interview type, below. Left out, the type's default is used |
+| `language` | no | `"en"`. `"en-GB"` and `"en_US"` also mean English. Any other language is refused until it is available |
+| `voice` | no | `true` or `false` (default `false`). It records whether the candidate plans to speak their answers. It does not switch voice on: that stays with the voice consent and `GET …/voice/config` |
+
+A recommendation never blocks: any interview type works with any role family and level.
+
+| `interview_type` | Name | Questions: least | default | most | About (minutes) |
+|---|---|---|---|---|---|
+| `technical` | Technical interview | 3 | 6 | 10 | 30 |
+| `behavioral` | Behavioural / HR interview | 3 | 6 | 10 | 30 |
+| `situational` | Situational interview | 3 | 6 | 8 | 25 |
+| `case` | Case interview | 2 | 4 | 6 | 35 |
+| `panel` | Panel interview | 4 | 6 | 10 | 45 |
+| `phone-screen` | Phone screen | 3 | 4 | 6 | 15 |
+| `campus-hr` | Campus / fresher HR interview | 4 | 6 | 8 | 20 |
+| `board` | Board-style interview | 4 | 6 | 8 | 40 |
+| `general` (left out) | Mixed mock interview | 6 | 6 | 6 | 30 |
 
 Response (`InterviewStartResponse`):
 
@@ -406,19 +434,43 @@ Response (`InterviewStartResponse`):
       "attribution": "Behavioral interview guide (example.com)"
     }
   ],
-  "notice": null
+  "notice": null,
+  "config": {
+    "role_family": "general",
+    "role_family_label": "General",
+    "level": "mid",
+    "level_label": "Mid level",
+    "interview_type": "general",
+    "interview_type_label": "Mixed mock interview",
+    "max_questions": 6,
+    "minutes": 30,
+    "language": "en",
+    "voice": false
+  }
 }
 ```
 
 `sources` lists the reviewed pages the opening question could have drawn on. `notice` is set (and `sources` is empty) when no reviewed material was used, and says that the question comes from general knowledge. Both are saved with the session.
 
+`config` is how the interview was set up: your choices, with names understood and the rest filled in (`role_family`, `level` and `interview_type` are always ids, with their labels beside them). `max_questions` here is the same number as at the top. The set-up is saved with the session and returned again by `GET …/interview/{session_id}`. At present only `max_questions` changes how the interview runs; the role family, level, interview type, language and voice are saved and shown, and later Phase 9 tasks make the interviewer and the evaluator use them.
+
+Errors:
+
+| Code | When |
+|---|---|
+| 422 | A value cannot be used. `detail` is a list with one entry, in the same shape as FastAPI's own validation errors: `{"type": "value_error", "loc": ["body", "<field>"], "msg": "<what to send instead>"}`. For example an unknown `interview_type` (the message lists the types that can be chosen), a type that cannot run yet, a `max_questions` outside the type's range, a `language` that is not available, or a blank `company`. A value of the wrong kind (for example `"max_questions": "6"` or `"voice": "yes"`) or one that is too long gets FastAPI's usual error, with its own `type` and `msg`. Only the first bad choice is reported. Nothing is started or saved |
+
 #### `GET /api/candidate/interview/{session_id}`
 
 Full session state (`InterviewSessionResponse`): `session_id`, `company`, `role`,
 `messages` (each `{role: "interviewer" | "candidate", content}`), `question_number`,
-`max_questions`, `session_complete`, `feedback_ready`, and the `sources` and `notice`
-saved when the interview started (same shape as in the start response). A session
-started before they were saved returns `"sources": []` and `"notice": null`.
+`max_questions`, `session_complete`, `feedback_ready`, and the `sources`, `notice` and
+`config` saved when the interview started (same shape as in the start response).
+`company` is `""` when none was given. A session started before the sources were saved
+returns `"sources": []` and `"notice": null`. A session started before the set-up was
+saved returns the default interview as its `config` (mixed, mid level, 6 questions), and
+runs 6 questions as it always did. `max_questions` and `session_complete` follow the
+set-up the interview was started with.
 
 Error: `404 Interview session not found.` (also for another user's session or an
 invalid id).
@@ -433,7 +485,9 @@ Body (JSON): `{ "response": "<answer>", "voice_clips": ["<clip_id>"] }`.
 | `voice_clips` | no | The `clip_id`s that `…/transcribe` returned for the recordings this answer was spoken in: at most 10, each at most 64 characters. Leave it out for a typed answer. The server looks up the delivery numbers (pace, filler words, long pauses) that these ids name, adds them together and saves them for this answer. An id that is unknown, expired, already used or from another interview is ignored: it never stops the answer from being sent |
 
 Response (`InterviewRespondResponse`): `question` (the next question), `session_complete`,
-`question_number`, `max_questions`. It carries no delivery numbers.
+`question_number`, `max_questions` (the size chosen when the interview started). It carries no
+delivery numbers. The interview is complete after `max_questions` answers; one more answer is
+a 409.
 
 Errors:
 
@@ -903,6 +957,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-22 | 9 | Interview set-up (task 5). `POST /api/candidate/interview/start` accepts optional `role_family`, `level`, `interview_type`, `max_questions`, `language` and `voice`; `company` is now optional; a bad choice is a 422 with the field in `loc`. The start and `GET …/interview/{session_id}` responses return a new `config` object. The number of questions now follows the interview type (6 for a request that chooses nothing, as before). No new endpoint. Needs `alembic upgrade head` (revision `b84f1c6d3a29`, adds `interview_sessions.config`) |
 | 2026-12-17 | 8 | Voice consent (task 12). New `POST` and `DELETE /api/candidate/voice/consent` (agree to, or withdraw, voice recording; total now 32). `GET …/voice/config` returns a new `consent` object. `POST …/transcribe` answers a new `403 consent_required` until the candidate has agreed, before reading or sending anything. The 403 and 409 rows of the status table and the voice error format now cover the consent calls. Older clients keep working, except that `…/transcribe` is refused until the candidate has agreed. |
 | 2026-12-15 | 8 | `POST /api/candidate/interview/{session_id}/respond` accepts an optional `voice_clips` list (up to 10 `clip_id`s from `…/transcribe`), and `GET /api/candidate/interview/{session_id}/feedback` returns a new `delivery` object (pace, filler words, long pauses of the spoken answers; `null` when nothing was spoken). Both are backwards compatible: a body without `voice_clips` works as before, and older clients can ignore `delivery`. New 422 case on `…/respond` for a bad `voice_clips`. |
 | 2026-12-15 | 8 | `POST /api/candidate/interview/{session_id}/transcribe` now also returns `clip_id` (string or null), a name for the delivery numbers (pace, filler words, long pauses) the server kept for the recording. Backwards compatible: the other fields are unchanged and older clients can ignore it. |

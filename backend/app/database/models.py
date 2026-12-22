@@ -74,6 +74,11 @@ class InterviewSession(Base):
     # pace, filler words and long pauses. NULL when nothing was spoken, and for sessions
     # created before this column. Numbers only: no audio, no text.
     delivery = Column(JSON)
+    # How this interview was set up (Phase 9, task 5): role family, level, interview
+    # type, number of questions, language and voice, as ids and numbers. NULL for sessions
+    # created before this column, which the app reads as the default interview.
+    # See app/services/interview_config.py.
+    config = Column(JSON)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
 
     user = relationship("User", back_populates="interview_sessions")

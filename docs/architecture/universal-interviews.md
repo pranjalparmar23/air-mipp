@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Tasks 4 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Tasks 5 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -12,6 +12,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 1 | Role families and seniority | **One data file, `backend/app/registry/roles.yaml`.** 12 families and 6 levels. A family id is the knowledge `domain`, its track is the knowledge `role_family`, and a level maps to the knowledge `level`. Adding a family needs no code change. |
 | 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 | 3 | Domain-neutral prompts | **Fix the wording where the audit found a tech-only assumption, and add a short role-family hint when the family is known.** The hint is built from the registry and inserted into the prompt text; each of the five agents takes an optional `role_family` on each call. With no family the agent works as before. Prompt text is pinned by tests. |
+| 4 | Interview types | **One data file, `backend/app/registry/interview_types.yaml`.** 11 types plus a hidden fallback `general` (what the app runs today). 8 are selectable now; group discussion, presentation and aptitude screen are listed but cannot run yet. Which families and levels a type fits is advice, never a block. Types name the existing knowledge content types, not a new tag. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -293,13 +294,139 @@ Each group of tests was also checked by breaking the code on purpose and confirm
 | 3 of 4 | `role_family` on the five agents, the ATS changes, `FamilyChainMixin`, 57 tests. **Done 2026-12-21** |
 | 4 of 4 | Prompt pins, the non-technical fixtures, these docs. **Done 2026-12-21** |
 
+## Decision 4: the interview-type registry (Task 4)
+
+**Status:** done 2026-12-22, all 3 steps: the data file, the loader with its lookups and tests, and this page. The app does not call the lookups yet; `InterviewConfig` (Task 5) is the first caller.
+
+### The problem
+
+The app runs one kind of mock interview: an AI interviewer at a company for a role, asking a mix of technical and behavioural questions, 6 questions long. Nothing in the code, the database or the prompts knows about an interview *type*. The tracker lists 11 (technical, behavioural / HR, situational, case, group discussion, presentation, aptitude screen, panel, phone screen, campus / fresher HR, board-style), and four later tasks need the same list: the configuration (Task 5), one rubric per type (Task 6), the interviewer (Task 7), the setup screen (Task 8) and the content coverage matrix (Task 15).
+
+### The choice
+
+One data file, `backend/app/registry/interview_types.yaml`, next to `roles.yaml`, with the same style: adding a type needs no code change. It holds facts and advice, not prompts or scoring.
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Ids and the fallback | 11 types, plus a hidden fallback `general` that is what the app runs today. A session with no type is a `general` session. Ids follow the code (`behavioral`); labels follow the tracker ("Behavioural / HR interview"). | "Keep the current start endpoint working" (Task 5) needs a type to map old sessions to. The code and the knowledge layer already say `behavioral`. |
+| b | Which types can run | Each type has a `delivery` (conversation, panel, group, presentation or test) and a `selectable` flag. **8 are selectable**: technical, behavioral, situational, case, panel, phone-screen, campus-hr, board. **Group discussion, presentation and aptitude screen are listed but not selectable.** | The app has one AI interviewer asking one question at a time. A group discussion needs several speakers, a presentation needs the candidate to present, and an aptitude screen is a timed test scored by code. Panel and board run as one AI voicing several interviewers, which is a lower-fidelity version. |
+| c | Does "fits family X" block anything? | **No.** `recommended_families` and `recommended_levels` are advice. They order the setup lists and decide the cells of the coverage matrix. Any selectable type works with any family. | A person may reasonably practise a case interview for a role we did not list. |
+| d | Link to the knowledge layer | **No new chunk tag.** Each type lists the existing content types whose chunks can feed it (`content_types`). | Decision 1 also named the existing tags instead of adding new ones. See open item P9-17. |
+| e | Rubrics and prompts | The file holds a short `focus` list (what the interview looks at). The rubric for a type is `llm/rubrics/<id>.yaml` (Task 6) and the interviewer wording is Task 7. | One owner for each. A later test can check that every selectable type has a rubric file. |
+| f | Sizes | `questions` (min, default, max) and `minutes` per type. They are starting values, not measured. `general` is 6, as today. | The service fixes 6 questions today; Task 5 lets the type decide. |
+
+### The 11 types and the fallback
+
+`Questions` is the default number of prompts the person answers (questions, case steps, discussion topics or test items).
+
+| Id | Label | Delivery | Selectable | Recommended families | Recommended levels | Questions | Minutes |
+|---|---|---|---|---|---|---|---|
+| `technical` | Technical interview | conversation | yes | all | all | 6 | 30 |
+| `behavioral` | Behavioural / HR interview | conversation | yes | all | all | 6 | 30 |
+| `situational` | Situational interview | conversation | yes | sales, finance, hr, operations, support, healthcare, education | all | 6 | 25 |
+| `case` | Case interview | conversation | yes | data, product, marketing, finance, operations | entry to lead | 4 | 35 |
+| `group-discussion` | Group discussion | group | **no** | product, marketing, sales, finance, hr, operations | intern, entry | 1 | 20 |
+| `presentation` | Presentation interview | presentation | **no** | data, product, design, marketing, sales, education | all | 3 | 25 |
+| `aptitude` | Aptitude screen | test | **no** | all | intern, entry | 20 | 30 |
+| `panel` | Panel interview | panel | yes | all | mid to executive | 6 | 45 |
+| `phone-screen` | Phone screen | conversation | yes | all | all | 4 | 15 |
+| `campus-hr` | Campus / fresher HR interview | conversation | yes | all | intern, entry | 6 | 20 |
+| `board` | Board-style interview | panel | yes | finance, hr, healthcare, education | entry to executive | 6 | 40 |
+| `general` | Mixed mock interview (fallback) | conversation | no (hidden) | all | all | 6 | 30 |
+
+Why the narrower fit tables look the way they do:
+
+- **Situational** suits roles that deal with people and rules: sales, finance, HR, operations, support, healthcare and education.
+- **Case** suits roles that make business recommendations. Software engineering and design are left out on purpose: their structured-problem interview is the technical one or the presentation.
+- **Group discussion** and **campus HR** are common in campus hiring for business roles, so they are for interns and freshers.
+- **Board-style** is the formal selection used in public-sector, academic and clinical hiring, so it is recommended for finance, HR, healthcare and education.
+- **Panel** is most common from mid level up.
+
+### Counts for the coverage matrix (Task 15)
+
+The tracker's matrix is role family by interview type. Counted from the file, over the 8 selectable types:
+
+| | Cells recommended | Out of |
+|---|---|---|
+| Family by type | **76** | 96 (12 families times 8 types) |
+| Level by type | **39** | 48 (6 levels times 8 types) |
+
+| Family | Types | | Family | Types | | Level | Types |
+|---|---|---|---|---|---|---|---|
+| finance | 8 | | marketing | 6 | | intern | 5 |
+| education | 7 | | product | 6 | | entry | 7 |
+| healthcare | 7 | | sales | 6 | | mid | 7 |
+| hr | 7 | | support | 6 | | senior | 7 |
+| operations | 7 | | design | 5 | | lead | 7 |
+| data | 6 | | software-engineering | 5 | | executive | 6 |
+
+The three types that cannot run yet would add 24 more family cells (100 in all, out of 132), but they are not offered, so a cell for them has nothing to test.
+
+**A caution for Task 15.** Types find their material through content types, and the 8 selectable types use only **6 different sets** of them. `technical` and `case` use the same set (interview questions and concept notes), and so do `behavioral` and `phone-screen` (behavioural questions and experiences). A matrix counted from content types alone cannot tell those pairs apart. See open item P9-17.
+
+### The functions
+
+All are in `app.registry` (code in `backend/app/registry/interview_types.py`) and need no network, model or database. The file is read once, the first time a function is called.
+
+| Function | What it does |
+|---|---|
+| `list_interview_types(family_id, level_id, selectable_only=True)` | The types in file order. By default only the 8 that can run. With a family and / or a level, the types recommended for both come first, then those recommended for one, then the rest. None is removed. The fallback family `general` gives no preference. An unknown id raises `ValueError`. |
+| `get_interview_type(id)` | Any type, including the three that cannot run and the fallback, or `None`. Case and spaces are ignored. Old sessions and the setup screen's "not available yet" message need this. |
+| `resolve_interview_type(text)` | Free text ("HR round", "GD", "telephonic interview") to a type. Whole words, longest phrase wins ("campus hr round" is the campus type, not behavioural). A tie or no match gives `None`. It may return a type that cannot run yet, so check `selectable`. It never returns the fallback. |
+| `content_types_for(id)` | The knowledge `content_type` values for the retriever's filter. An empty tuple (the aptitude screen) means no knowledge applies, and must not be passed on as "no filter": the retriever would read that as "search everything". An unknown id raises `ValueError`. |
+
+Also exported: `FALLBACK_TYPE`, `load_interview_types(path)`, `get_interview_types()` (the registry object, whose methods have the same names without `interview_`), and the types `InterviewType`, `QuestionRange` and `InterviewTypeRegistryError`.
+
+In the file, `recommended_families: all` and `recommended_levels: all` are expanded when it loads to every family that can be chosen and every level, so a family added to `roles.yaml` is included automatically.
+
+### Checks when the file loads
+
+The loader refuses to start, with a message that names the type, when:
+
+- a key is unknown, a required key is missing, an id is not a lowercase slug, or an id appears twice;
+- `delivery` is not one of conversation, panel, group, presentation, test;
+- a type is `selectable` but its delivery is one the app cannot run (`RUNNABLE_DELIVERIES` in the module: conversation and panel);
+- the fallback `general` is missing, selectable, or has aliases, or no type is selectable;
+- a recommendation names a family that is not in `roles.yaml` (the fallback family is not allowed), a level that is not, or the same id twice;
+- a content type is not an interview content type of the knowledge schema (the learning types are refused too);
+- `questions` does not have exactly `min`, `default` and `max`, or they are not whole numbers in that order, or `minutes` is not a whole number;
+- a label or description runs over two lines, or the focus list is empty;
+- one phrase (an id, a label or an alias, after lowercasing and removing punctuation) belongs to two types.
+
+### How it is checked
+
+`backend/tests/unit/registry/test_interview_types.py`, 153 tests, about 0.3 seconds:
+
+- the real file has the 11 tracker types and the fallback, exactly 8 that can be chosen, and every recommendation, delivery and content type is valid against `roles.yaml` and `ingest/schema.py`;
+- every family and every level has at least 3 types to choose from, and every id, label and alias finds its own type;
+- the fallback is what the app runs today: its question count equals `MAX_QUESTIONS` in `interview_service.py`, read from the source so that the test needs no database packages. **Task 5 moves that constant and must update this test.**
+- the lookups: ordering, unknown ids, blank values, ties, whole words only, the fallback never matched;
+- 50 deliberately broken copies of the data, each refused with a message that names the problem, plus every required key removed in turn.
+
+The loader and the lookups were also broken on purpose in 16 ways; 15 were caught by a test. The 16th (removing the special case that gives the `general` family no preference) changes nothing anyone can see, so it is left in for clarity.
+
+### Limits
+
+- **Judgement, not data.** The descriptions, the fit tables and the sizes are written by hand. They have not been checked against real sessions. A fit table can be wrong without any test failing.
+- **Nothing calls the lookups yet.** The setup screen (Task 8), the interviewer (Task 7) and the configuration (Task 5) are the callers. Until Task 5, no session has a type.
+- **Short aliases can match more than you mean.** `case`, `board`, `panel` and `gd` are aliases, so `resolve_interview_type("use case for a feature")` finds the case interview. It is meant for a type field, not for job titles or free text.
+- **Interview types are not question categories.** The recruiter-side question agent's categories (technical, skill-gap, experience, behavioral) are a different list and are left as they are.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 3 | The data file `backend/app/registry/interview_types.yaml` and this decision. **Done 2026-12-22** |
+| 2 of 3 | The loader `backend/app/registry/interview_types.py`, the lookups, the exports in `app/registry/__init__.py` and 153 tests. **Done 2026-12-22** |
+| 3 of 3 | This page: the functions, the checks, the matrix counts, open items and the tracker note. **Done 2026-12-22** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
 |---|---|---|
 | 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family. Decision 2: downloaded files, built in four steps |
 | 3 | Audit Phase 3 and 5 prompts for tech-only wording. **Done 2026-12-21** (Decision 3) | family hints in the prompts |
-| 4 | Interview-type registry | which types fit which family |
+| 4 | Interview-type registry. **Done 2026-12-22** (Decision 4) | which types fit which family |
 | 5 | `InterviewConfig` schema and service changes | `role_family` and `level` fields, checked here |
 | 6 | Per-type rubric files and EvaluationAgent v2 | level anchors |
 | 7 | InterviewAgent v2 | filters from `knowledge_filters` |
@@ -325,6 +452,9 @@ Each group of tests was also checked by breaking the code on purpose and confirm
 | P9-13 | **The `experience_years` rule is not defined for clinical placements, teaching practice, apprenticeships and overlapping jobs.** The resume prompt sums "professional (non-internship, non-project)" years. Changing it moves scores for everyone, so it needs its own measurement. Not changed in Task 3. | Task 6 or the golden set (Task 16) |
 | P9-14 | **An empty `skills_required` gives a 0% gap.** `SkillGapAgent` returns 0.0 and a note with no model call, and the UI cannot tell "nothing missing" from "nothing could be read". Task 3 makes an empty list less likely (the JD prompt now covers non-technical skills) but did not change the result. | The recruiter work (Task 11) |
 | P9-15 | **A held licence shows as missing.** The JD prompt now lists required licences and certificates in `skills_required`, but `candidate_graph.py` passes only the resume's `skills` to the skill-gap agent (three places). A nurse with an RN licence in `certifications` sees it as a gap, and the roadmap would plan to learn it. Proposed fix: pass skills plus certifications at those three places, with a test. It changes the gap input for technical users who hold a certificate, so it needs a decision. | Before the non-technical path is shown to users |
+| P9-16 | **Three listed interview types cannot run.** Group discussion, presentation and aptitude screen have `selectable: false`. No Phase 9 task builds their flows (Task 7 is the one-interviewer chat; an aptitude screen is scored by code; a group discussion needs several speakers). Decide whether a later phase builds them or they are dropped. Until then they appear only in the coverage plan. | Task 8 (the setup screen must not offer them) and Task 15 |
+| P9-17 | **No interview-type tag on knowledge chunks.** The knowledge layer has 5 content types for 11 interview types, so several types share material: `experience` can feed 8 of the 11 and `company_pattern` only one. **Counted 2026-12-22:** the 8 selectable types use only 6 different sets of content types (`technical` and `case` are the same set, and so are `behavioral` and `phone-screen`), so a matrix counted from content types cannot tell those pairs apart. Whether chunks should get an `interview_type` tag (a schema version change and a re-ingest) is for Task 15 to decide, once it shows how much the sharing matters. | Task 15 |
+| P9-18 | **The fit tables, sizes and aliases are judgement.** Which families and levels a type is recommended for, the question counts and minutes, and the aliases were written by hand and checked only for being valid, not for being right. No real session has used a type yet. Check them against what people choose and type in the setup screen, and against the first real sessions. | After Task 8, and in the end-to-end QA (Task 17) |
 
 ## Changelog
 
@@ -337,3 +467,6 @@ Each group of tests was also checked by breaking the code on purpose and confirm
 | 2026-12-20 | Task 2, step 3 of 4: the extract built from the real downloads, `app/skills/taxonomy.py` (loader and lookups), `aliases.yaml` (63 aliases) and 55 hand-checked phrases. Rules for a preferred label over an alternative label, ties, and bracketed parts recorded. Added open items P9-9 and P9-10 |
 | 2026-12-20 | Task 2, step 4 of 4: the measurement (`evals/run_skills.py`, the 156-phrase set, its README and baseline, 66 tests), the numbers per family, and open items P9-11 and P9-12. P9-7, P9-9 and P9-10 now carry the measured numbers. Task 2 is complete |
 | 2026-12-21 | Task 3 (domain-neutral prompts), all 4 steps: audit, prompt rewrite with a role-family hint, `role_family` on the five agents, prompt pins and non-technical fixtures (271 tests). Added Decision 3 and open items P9-13 to P9-15 |
+| 2026-12-22 | Task 4, step 1 of 3: the interview-type data file (`interview_types.yaml`: 11 types and the fallback `general`, 76 aliases) and Decision 4. Added open items P9-16 and P9-17 |
+| 2026-12-22 | Task 4, step 2 of 3: the loader and lookups (`app/registry/interview_types.py`), the exports, and 153 tests (50 broken-data cases) |
+| 2026-12-22 | Task 4, step 3 of 3: Decision 4 brought up to date (functions, load checks, tests, counts for the coverage matrix), P9-17 now carries the content-type counts, added open item P9-18. Task 4 is complete |

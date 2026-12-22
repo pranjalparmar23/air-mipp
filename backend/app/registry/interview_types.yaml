@@ -1,0 +1,397 @@
+# Interview-type registry (Phase 9, task 4).
+#
+# This file is the single list of interview types the app knows. To add a type, add one
+# entry under `types`. No code change is needed. The loader (added in step 2 of task 4)
+# checks every entry and refuses to start on a mistake.
+#
+# What an entry says:
+#   id                    a lowercase slug. A rubric file is named after it
+#                         (llm/rubrics/<id>.yaml, task 6).
+#   label, description    what the setup screen shows. One plain line each.
+#   delivery              how the app runs it:
+#                           conversation  one interviewer, one question at a time
+#                           panel         several interviewers, voiced by one AI, each
+#                                         question labelled with who asks it
+#                           group         several candidates talk to each other
+#                           presentation  the candidate presents, then answers questions
+#                           test          timed questions with right and wrong answers,
+#                                         scored by code
+#   selectable            true when the app can run it today. Only `conversation` and
+#                         `panel` can. Types that cannot run yet are listed so the
+#                         content plan (task 15) can count them, but are not offered.
+#   focus                 what the interview looks at, in a few plain phrases. Rubrics
+#                         (task 6) and the interviewer prompt (task 7) read this.
+#   recommended_families  the role families this type is usually asked in, or `all`.
+#   recommended_levels    the same for levels (intern, entry, mid, senior, lead,
+#                         executive), or `all`.
+#                         Both are ADVICE: they order the lists on the setup screen and
+#                         decide the cells of the content coverage matrix. They never
+#                         block a choice: any selectable type works with any family.
+#   content_types         the knowledge-layer content types (ingest/schema.py) whose
+#                         chunks can feed this type. The knowledge layer has no
+#                         interview-type tag, so this is how a type finds its material.
+#   questions             how many prompts the person answers: questions, case steps,
+#                         discussion topics or test items. Starting values, not measured.
+#                         The service fixes 6 today; task 5 lets the type decide.
+#   minutes               a typical length, to show on the setup screen. Starting value.
+#   aliases               phrases people type for this type. Matching is by whole words
+#                         after lowercasing and removing punctuation. The longest
+#                         matching phrase wins. A phrase may belong to only one type.
+#
+# The fallback type `general` is what the app runs today (a mix of technical and
+# behavioural questions). A session with no type is treated as `general`. It is never
+# listed and never matched from text.
+
+types:
+  - id: technical
+    label: Technical interview
+    description: Questions on the knowledge and craft of the role's field, and how you solve its problems.
+    delivery: conversation
+    focus:
+      - knowledge of the field
+      - problem solving
+      - applying concepts to real situations
+      - explaining your reasoning
+    recommended_families: all
+    recommended_levels: all
+    content_types:
+      - interview_question
+      - concept_note
+    questions: {min: 3, default: 6, max: 10}
+    minutes: 30
+    aliases:
+      - technical round
+      - technical interview
+      - technical screen
+      - domain round
+      - domain interview
+      - subject interview
+
+  - id: behavioral
+    label: Behavioural / HR interview
+    description: Questions about what you did in past situations, and about your motivation and fit.
+    delivery: conversation
+    focus:
+      - structured answers (situation, action, result)
+      - ownership and teamwork
+      - handling conflict and pressure
+      - self-awareness
+      - motivation and fit
+    recommended_families: all
+    recommended_levels: all
+    content_types:
+      - behavioral_question
+      - experience
+    questions: {min: 3, default: 6, max: 10}
+    minutes: 30
+    aliases:
+      - behavioural
+      - behavioral
+      - behavioural interview
+      - behavioral interview
+      - hr round
+      - hr interview
+      - culture fit
+      - competency based
+      - competency interview
+      - star interview
+
+  - id: situational
+    label: Situational interview
+    description: 'Scenario questions ("what would you do if...") that the role really faces, judged on judgement and priorities.'
+    delivery: conversation
+    focus:
+      - judgement
+      - prioritising
+      - following the right procedure
+      - communicating under pressure
+      - ethics
+    recommended_families:
+      - sales
+      - finance
+      - hr
+      - operations
+      - support
+      - healthcare
+      - education
+    recommended_levels: all
+    content_types:
+      - interview_question
+      - experience
+    questions: {min: 3, default: 6, max: 8}
+    minutes: 25
+    aliases:
+      - situational
+      - situational judgement
+      - situational judgment
+      - scenario round
+      - scenario based
+      - scenario interview
+
+  - id: case
+    label: Case interview
+    description: A business or operational problem worked through step by step, ending in a recommendation.
+    delivery: conversation
+    focus:
+      - structuring a problem
+      - analysing numbers
+      - prioritising
+      - making and defending a recommendation
+      - clear communication
+    recommended_families:
+      - data
+      - product
+      - marketing
+      - finance
+      - operations
+    recommended_levels:
+      - entry
+      - mid
+      - senior
+      - lead
+    content_types:
+      - interview_question
+      - concept_note
+    questions: {min: 2, default: 4, max: 6}
+    minutes: 35
+    aliases:
+      - case
+      - case study
+      - case round
+      - case interview
+      - business case
+      - guesstimate
+      - market sizing
+
+  - id: group-discussion
+    label: Group discussion
+    description: A topic discussed with other candidates, judged on contribution, listening and structure.
+    delivery: group
+    selectable: false
+    focus:
+      - contributing and taking initiative
+      - listening and building on others
+      - a clear structure
+      - staying on topic
+      - leading without dominating
+    recommended_families:
+      - product
+      - marketing
+      - sales
+      - finance
+      - hr
+      - operations
+    recommended_levels:
+      - intern
+      - entry
+    content_types:
+      - experience
+    questions: {min: 1, default: 1, max: 3}
+    minutes: 20
+    aliases:
+      - gd
+      - gd round
+      - group discussion
+      - group round
+
+  - id: presentation
+    label: Presentation interview
+    description: You present a short talk on a topic or on your own work, then answer questions about it.
+    delivery: presentation
+    selectable: false
+    focus:
+      - structure
+      - clarity for the audience
+      - depth on the subject
+      - handling questions
+      - keeping to time
+    recommended_families:
+      - data
+      - product
+      - design
+      - marketing
+      - sales
+      - education
+    recommended_levels: all
+    content_types:
+      - experience
+    questions: {min: 2, default: 3, max: 5}
+    minutes: 25
+    aliases:
+      - presentation
+      - presentation round
+      - demo lesson
+      - teaching demo
+      - portfolio review
+      - portfolio walkthrough
+      - pitch round
+      - sales pitch
+
+  - id: aptitude
+    label: Aptitude screen
+    description: Timed numerical, verbal and logical reasoning questions with right and wrong answers.
+    delivery: test
+    selectable: false
+    focus:
+      - numerical reasoning
+      - verbal reasoning
+      - logical reasoning
+      - accuracy under time pressure
+    recommended_families: all
+    recommended_levels:
+      - intern
+      - entry
+    content_types: []
+    questions: {min: 10, default: 20, max: 40}
+    minutes: 30
+    aliases:
+      - aptitude
+      - aptitude test
+      - aptitude round
+      - aptitude screen
+      - numerical reasoning
+      - verbal reasoning
+      - logical reasoning
+
+  - id: panel
+    label: Panel interview
+    description: Several interviewers question you together, each from their own angle.
+    delivery: panel
+    focus:
+      - consistent answers to different interviewers
+      - addressing the person who asked
+      - handling follow-ups from several angles
+      - composure
+    recommended_families: all
+    recommended_levels:
+      - mid
+      - senior
+      - lead
+      - executive
+    content_types:
+      - interview_question
+      - behavioral_question
+      - experience
+    questions: {min: 4, default: 6, max: 10}
+    minutes: 45
+    aliases:
+      - panel
+      - panel interview
+      - panel round
+      - interview panel
+      - multiple interviewers
+
+  - id: phone-screen
+    label: Phone screen
+    description: A short first call that checks fit, motivation, availability and the basic requirements.
+    delivery: conversation
+    focus:
+      - a short, clear introduction
+      - motivation for the role
+      - meeting the basic requirements
+      - availability and expectations
+      - concise answers
+    recommended_families: all
+    recommended_levels: all
+    content_types:
+      - behavioral_question
+      - experience
+    questions: {min: 3, default: 4, max: 6}
+    minutes: 15
+    aliases:
+      - phone screen
+      - phone screening
+      - phone interview
+      - telephonic interview
+      - telephonic round
+      - screening call
+      - recruiter call
+      - initial screening
+
+  - id: campus-hr
+    label: Campus / fresher HR interview
+    description: The HR round for students and freshers, covering yourself, your studies and projects, and why this company.
+    delivery: conversation
+    focus:
+      - a clear self-introduction
+      - awareness of strengths and gaps
+      - talking about studies and projects
+      - motivation and knowledge of the company
+      - communication and confidence
+    recommended_families: all
+    recommended_levels:
+      - intern
+      - entry
+    content_types:
+      - behavioral_question
+      - experience
+      - company_pattern
+    questions: {min: 4, default: 6, max: 8}
+    minutes: 20
+    aliases:
+      - campus hr
+      - campus hr round
+      - campus interview
+      - campus placement interview
+      - placement interview
+      - placement round
+      - fresher hr
+      - fresher interview
+
+  - id: board
+    label: Board-style interview
+    description: A formal interview before a senior board or committee, common in public-sector, academic and clinical selection.
+    delivery: panel
+    focus:
+      - knowledge of the field and its rules
+      - judgement and ethics
+      - composure in a formal setting
+      - a clear account of your record
+      - answers that stay on the question
+    recommended_families:
+      - finance
+      - hr
+      - healthcare
+      - education
+    recommended_levels:
+      - entry
+      - mid
+      - senior
+      - lead
+      - executive
+    content_types:
+      - interview_question
+      - experience
+      - concept_note
+    questions: {min: 4, default: 6, max: 8}
+    minutes: 40
+    aliases:
+      - board
+      - board interview
+      - board round
+      - interview board
+      - selection board
+      - selection committee interview
+      - committee interview
+
+  # The fallback: what the app runs today. A session with no type is a `general` session.
+  - id: general
+    label: Mixed mock interview
+    description: A mix of technical and behavioural questions, as the app has always run it.
+    delivery: conversation
+    selectable: false
+    focus:
+      - clear answers
+      - relevant knowledge
+      - examples from your own experience
+    recommended_families: all
+    recommended_levels: all
+    content_types:
+      - interview_question
+      - behavioral_question
+      - experience
+      - company_pattern
+      - concept_note
+    questions: {min: 6, default: 6, max: 6}
+    minutes: 30
+    aliases: []

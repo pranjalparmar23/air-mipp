@@ -86,7 +86,14 @@ def _interview_service(monkeypatch, delivery_redis=None) -> InterviewService:
     rows: dict[uuid.UUID, dict] = {}
 
     async def create_row(
-        session_id, user_id, company, role, history, sources=None, notice=None
+        session_id,
+        user_id,
+        company,
+        role,
+        history,
+        sources=None,
+        notice=None,
+        config=None,
     ):
         rows[session_id] = {
             "id": session_id,
@@ -98,6 +105,7 @@ def _interview_service(monkeypatch, delivery_redis=None) -> InterviewService:
             "sources": list(sources or []),
             "notice": notice,
             "delivery": [],
+            "config": config,
         }
 
     async def get_row(session_id, user_id):

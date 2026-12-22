@@ -165,14 +165,25 @@ class TestTheStartRequest:
         assert config.voice is True
         assert set(body.config_choices()) == set(CHOICES)
 
-    def test_company_and_role_are_still_trimmed_and_required(self):
+    def test_company_and_role_are_still_trimmed(self):
         body = InterviewStartRequest(company="  Google ", role=" SWE  ")
         assert (body.company, body.role) == ("Google", "SWE")
-        for bad in ({"company": "  ", "role": "SWE"}, {"company": "A", "role": ""}):
+
+    def test_the_role_is_required_and_never_blank(self):
+        for bad in ({"company": "A", "role": ""}, {"company": "A", "role": "  "}, {}):
             with pytest.raises(ValidationError):
                 InterviewStartRequest(**bad)
+
+    @pytest.mark.parametrize("extra", [{}, {"company": None}])
+    def test_the_company_may_be_left_out(self, extra):
+        body = InterviewStartRequest(role="SWE", **extra)
+        assert body.company is None
+
+    @pytest.mark.parametrize("company", ["", "  ", "\t"])
+    def test_a_blank_company_is_still_refused(self, company):
+        # Not the same as leaving it out: the person typed something that is empty.
         with pytest.raises(ValidationError):
-            InterviewStartRequest(role="SWE")
+            InterviewStartRequest(company=company, role="SWE")
 
     def test_an_unknown_field_is_ignored_like_before(self):
         assert InterviewStartRequest(**START, colour="red").role == "Backend Engineer"

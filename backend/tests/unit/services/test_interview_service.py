@@ -18,9 +18,11 @@ from app.agents.shared.memory_agent import MemoryAgent
 from app.services import interview_service as interview_module
 from app.services.delivery_metrics import combine
 from app.services.delivery_report import answer_entry
+from app.services.interview_config import build_config, default_config
 from app.services.interview_service import (
     CLOSING_MESSAGE,
     MAX_QUESTIONS,
+    NO_COMPANY,
     InterviewService,
 )
 from tests.unit.agents.test_memory_agent import FakeRedis
@@ -50,8 +52,12 @@ class FakeInterviewer:
         self.sources = sources or []
         self.notice = notice
         self.followup_calls: list[dict] = []
+        self.start_calls: list[dict] = []
 
     async def start_session(self, company, role, max_questions=6):
+        self.start_calls.append(
+            {"company": company, "role": role, "max_questions": max_questions}
+        )
         return {
             "question": f"Opening for {role} at {company}",
             "session_started": True,
@@ -70,6 +76,7 @@ class FakeEvaluator:
         self.calls = 0
         self.parse_error = parse_error
         self.keywords: list[set[str]] = []  # the keyword arguments of each call
+        self.companies: list[str] = []  # the company of each call
         self.spoken_answers: list[int] | None = None  # as of the latest call
 
     async def evaluate_interview(
@@ -77,6 +84,7 @@ class FakeEvaluator:
     ):
         self.calls += 1
         self.keywords.append({"company", "role", "spoken_answers"})
+        self.companies.append(company)
         self.spoken_answers = list(spoken_answers)
         result = {
             "scores": {
@@ -125,7 +133,14 @@ def svc(monkeypatch, redis):
     service.delivery.client = service.delivery_redis
 
     async def create_row(
-        session_id, user_id, company, role, history, sources=None, notice=None
+        session_id,
+        user_id,
+        company,
+        role,
+        history,
+        sources=None,
+        notice=None,
+        config=None,
     ):
         rows[session_id] = {
             "id": session_id,
@@ -137,6 +152,7 @@ def svc(monkeypatch, redis):
             "sources": list(sources or []),
             "notice": notice,
             "delivery": [],
+            "config": config,
         }
 
     async def get_row(session_id, user_id):
@@ -1029,6 +1045,7 @@ def stored_row(**changes):
         "opening_sources": None,
         "opening_notice": None,
         "delivery": None,
+        "config": None,
     }
     values.update(changes)
     return SimpleNamespace(**values)
@@ -1096,3 +1113,329 @@ class TestDeliveryColumn:
         await real._save_delivery(uuid.uuid4(), [answer_entry(1, spoken())])
 
         assert db.commits == 0
+
+
+# ── How the interview is set up (Phase 9, task 5, step 3) ────────────────────
+
+
+def _config(**choices):
+    return build_config(**choices)
+
+
+class TestStartWithAConfig:
+    @pytest.mark.asyncio
+    async def test_no_config_is_the_default_interview(self, svc):
+        result = await _start(svc)
+
+        assert result["max_questions"] == MAX_QUESTIONS
+        assert result["config"] == default_config().describe()
+        assert svc.interviewer.start_calls[0]["max_questions"] == MAX_QUESTIONS
+
+    @pytest.mark.asyncio
+    async def test_the_default_is_saved_too(self, svc):
+        result = await _start(svc)
+
+        saved = svc.rows[uuid.UUID(result["session_id"])]["config"]
+        assert saved == default_config().to_stored()
+
+    @pytest.mark.asyncio
+    async def test_the_chosen_size_goes_to_the_interviewer_and_the_answer(self, svc):
+        config = _config(interview_type="technical", max_questions=4)
+
+        result = await svc.start_session("Amazon", "SDE II", USER_ID, config=config)
+
+        assert svc.interviewer.start_calls[0]["max_questions"] == 4
+        assert result["max_questions"] == 4
+        assert result["question_number"] == 1
+
+    @pytest.mark.asyncio
+    async def test_the_config_is_described_in_the_answer(self, svc):
+        config = _config(
+            role_family="sales", level="senior", interview_type="panel", voice=True
+        )
+
+        result = await svc.start_session(
+            "Acme", "Account Executive", USER_ID, config=config
+        )
+
+        assert result["config"] == config.describe()
+        assert result["config"]["role_family"] == "sales"
+        assert result["config"]["interview_type"] == "panel"
+        assert result["config"]["voice"] is True
+
+    @pytest.mark.asyncio
+    async def test_the_config_is_saved_in_its_stored_form(self, svc):
+        config = _config(role_family="data", level="entry", interview_type="case")
+
+        result = await svc.start_session("Acme", "Analyst", USER_ID, config=config)
+
+        saved = svc.rows[uuid.UUID(result["session_id"])]["config"]
+        assert saved == config.to_stored()
+
+    @pytest.mark.asyncio
+    async def test_the_old_call_still_works(self, svc):
+        result = await svc.start_session("Amazon", "SDE II", USER_ID)
+
+        assert result["question_number"] == 1
+        assert result["config"]["interview_type"] == "general"
+
+
+class TestWithoutACompany:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("company", [None, "", "   "])
+    async def test_a_missing_company_is_saved_as_empty(self, svc, company):
+        result = await svc.start_session(company, "Marketing Manager", USER_ID)
+
+        row = svc.rows[uuid.UUID(result["session_id"])]
+        assert row["company"] == ""
+        assert svc.interviewer.start_calls[0]["company"] == ""
+
+    @pytest.mark.asyncio
+    async def test_the_followups_say_the_company(self, svc):
+        result = await svc.start_session(None, "Marketing Manager", USER_ID)
+
+        await _answer(svc, result["session_id"])
+
+        assert svc.interviewer.followup_calls[0]["company"] == NO_COMPANY
+
+    @pytest.mark.asyncio
+    async def test_the_evaluator_says_the_company(self, svc):
+        result = await svc.start_session(None, "Marketing Manager", USER_ID)
+        await _answer(svc, result["session_id"])
+
+        await svc.generate_feedback(result["session_id"], USER_ID)
+
+        assert svc.evaluator.companies == [NO_COMPANY]
+
+    @pytest.mark.asyncio
+    async def test_a_given_company_is_passed_as_it_is(self, svc):
+        sid = (await _start(svc))["session_id"]
+
+        await _answer(svc, sid)
+        await svc.generate_feedback(sid, USER_ID)
+
+        assert svc.interviewer.followup_calls[0]["company"] == "Amazon"
+        assert svc.evaluator.companies == ["Amazon"]
+
+    @pytest.mark.asyncio
+    async def test_the_session_is_read_back_with_an_empty_company(self, svc):
+        result = await svc.start_session(None, "Marketing Manager", USER_ID)
+
+        state = await svc.get_session(result["session_id"], USER_ID)
+
+        assert state["company"] == ""
+        assert state["role"] == "Marketing Manager"
+
+
+class TestTheSizeOfTheInterview:
+    @pytest.mark.asyncio
+    async def test_a_short_interview_ends_after_its_own_number_of_answers(self, svc):
+        config = _config(interview_type="technical", max_questions=3)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+
+        results = [await _answer(svc, sid) for _ in range(3)]
+
+        assert [r["session_complete"] for r in results] == [False, False, True]
+        assert [r["question_number"] for r in results] == [2, 3, 3]
+        assert all(r["max_questions"] == 3 for r in results)
+        assert results[-1]["question"] == CLOSING_MESSAGE
+        assert len(svc.interviewer.followup_calls) == 2
+
+    @pytest.mark.asyncio
+    async def test_the_followups_are_told_the_size(self, svc):
+        config = _config(interview_type="technical", max_questions=3)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+
+        await _answer(svc, sid)
+        await _answer(svc, sid)
+
+        calls = svc.interviewer.followup_calls
+        assert [c["max_questions"] for c in calls] == [3, 3]
+        assert [c["question_number"] for c in calls] == [2, 3]
+
+    @pytest.mark.asyncio
+    async def test_one_more_answer_than_the_size_is_a_conflict(self, svc):
+        config = _config(interview_type="technical", max_questions=3)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+        for _ in range(3):
+            await _answer(svc, sid)
+
+        with pytest.raises(HTTPException) as caught:
+            await _answer(svc, sid)
+
+        assert caught.value.status_code == 409
+
+    @pytest.mark.asyncio
+    async def test_a_long_interview_runs_past_the_default(self, svc):
+        config = _config(interview_type="technical", max_questions=10)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+
+        results = [await _answer(svc, sid) for _ in range(MAX_QUESTIONS)]
+
+        assert not any(r["session_complete"] for r in results)
+        state = await svc.get_session(sid, USER_ID)
+        assert state["session_complete"] is False
+        assert state["question_number"] == MAX_QUESTIONS + 1
+        assert state["max_questions"] == 10
+
+    @pytest.mark.asyncio
+    async def test_the_session_is_complete_after_its_own_number_of_answers(self, svc):
+        config = _config(interview_type="technical", max_questions=3)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+        for _ in range(3):
+            await _answer(svc, sid)
+
+        state = await svc.get_session(sid, USER_ID)
+
+        assert state["session_complete"] is True
+        assert state["question_number"] == 3
+        assert state["max_questions"] == 3
+
+    @pytest.mark.asyncio
+    async def test_feedback_works_for_a_short_interview(self, svc):
+        config = _config(interview_type="technical", max_questions=3)
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+        for _ in range(3):
+            await _answer(svc, sid)
+
+        feedback = await svc.generate_feedback(sid, USER_ID)
+
+        assert feedback["overall_score"] == 7.0
+
+    @pytest.mark.asyncio
+    async def test_a_session_saved_before_configs_existed_runs_the_default_length(
+        self, svc
+    ):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None  # how an old row reads
+
+        results = [await _answer(svc, sid) for _ in range(MAX_QUESTIONS)]
+
+        assert [r["session_complete"] for r in results] == [False] * (
+            MAX_QUESTIONS - 1
+        ) + [True]
+        assert results[-1]["max_questions"] == MAX_QUESTIONS
+
+    @pytest.mark.asyncio
+    async def test_an_old_session_is_read_back_as_the_default_interview(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None
+
+        state = await svc.get_session(sid, USER_ID)
+
+        assert state["config"] == default_config().describe()
+        assert state["max_questions"] == MAX_QUESTIONS
+
+    @pytest.mark.asyncio
+    async def test_a_saved_size_outside_todays_range_is_still_honoured(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = {
+            **default_config().to_stored(),
+            "interview_type": "technical",
+            "max_questions": 12,
+        }
+
+        state = await svc.get_session(sid, USER_ID)
+
+        assert state["max_questions"] == 12
+        assert state["config"]["interview_type"] == "technical"
+
+
+class TestReadingTheConfigBack:
+    @pytest.mark.asyncio
+    async def test_get_session_describes_the_saved_config(self, svc):
+        config = _config(role_family="hr", level="lead", interview_type="board")
+        sid = (await svc.start_session("A", "B", USER_ID, config=config))["session_id"]
+
+        state = await svc.get_session(sid, USER_ID)
+
+        assert state["config"] == config.describe()
+        assert state["max_questions"] == config.max_questions
+
+    @pytest.mark.asyncio
+    async def test_the_start_and_the_read_back_agree(self, svc):
+        config = _config(role_family="finance", interview_type="situational")
+        started = await svc.start_session("A", "B", USER_ID, config=config)
+
+        state = await svc.get_session(started["session_id"], USER_ID)
+
+        assert state["config"] == started["config"]
+
+    @pytest.mark.asyncio
+    async def test_someone_elses_session_is_still_not_found(self, svc):
+        sid = (await _start(svc))["session_id"]
+
+        with pytest.raises(HTTPException) as caught:
+            await svc.get_session(sid, OTHER_USER_ID)
+
+        assert caught.value.status_code == 404
+
+
+class AddingDb:
+    """Stands in for an AsyncSessionLocal() session that keeps what is added."""
+
+    def __init__(self):
+        self.added = []
+        self.commits = 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def add(self, item):
+        self.added.append(item)
+
+    async def commit(self):
+        self.commits += 1
+
+
+class TestTheConfigColumn:
+    @pytest.mark.asyncio
+    async def test_it_is_read_with_the_row(self, real):
+        stored = default_config().to_stored()
+        real.use(stored_row(config=stored))
+
+        row = await real._get_row(str(uuid.uuid4()), str(uuid.uuid4()))
+
+        assert row["config"] == stored
+
+    @pytest.mark.asyncio
+    async def test_a_null_column_is_read_as_none(self, real):
+        real.use(stored_row(config=None))
+
+        row = await real._get_row(str(uuid.uuid4()), str(uuid.uuid4()))
+
+        assert row["config"] is None
+
+    @pytest.mark.asyncio
+    async def test_it_is_written_when_the_row_is_created(self, real, monkeypatch):
+        db = AddingDb()
+        monkeypatch.setattr(interview_module, "AsyncSessionLocal", lambda: db)
+        stored = _config(interview_type="panel").to_stored()
+
+        await real._create_row(uuid.uuid4(), uuid.uuid4(), "A", "B", [], config=stored)
+
+        assert [item.config for item in db.added] == [stored]
+        assert db.commits == 1
+
+    @pytest.mark.asyncio
+    async def test_a_row_created_without_one_has_none(self, real, monkeypatch):
+        db = AddingDb()
+        monkeypatch.setattr(interview_module, "AsyncSessionLocal", lambda: db)
+
+        await real._create_row(uuid.uuid4(), uuid.uuid4(), "A", "B", [])
+
+        assert [item.config for item in db.added] == [None]
+
+
+def test_the_default_length_comes_from_the_registry():
+    assert MAX_QUESTIONS == default_config().max_questions == 6
+
+
+def test_start_session_takes_the_config_as_a_keyword_with_a_default():
+    parameters = inspect.signature(InterviewService.start_session).parameters
+
+    assert list(parameters) == ["self", "company", "role", "user_id", "config"]
+    assert parameters["config"].default is None

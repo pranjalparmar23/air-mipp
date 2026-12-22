@@ -557,7 +557,7 @@ class TestTheModelAndTheMigration:
             assert columns[name].default is None
             assert columns[name].server_default is None
 
-    def test_the_migration_follows_the_delivery_one_and_nothing_follows_it(self):
+    def test_the_migration_follows_the_delivery_one(self):
         import re
         from pathlib import Path
 
@@ -570,8 +570,8 @@ class TestTheModelAndTheMigration:
             found[revision.group(1)] = down.group(1)
 
         assert found["c9e4a7d12f05"] == "7a3d9f2b6c18"
-        heads = set(found) - set(found.values())
-        assert heads == {"c9e4a7d12f05"}
+        # Later migrations may follow it. That the chain has one head is checked in
+        # test_interview_config_storage.py, which knows the newest one.
 
     def test_the_migration_adds_and_drops_the_same_two_columns(self):
         import importlib.util

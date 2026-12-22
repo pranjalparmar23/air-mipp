@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Tasks 5 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Tasks 6 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -13,6 +13,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 | 3 | Domain-neutral prompts | **Fix the wording where the audit found a tech-only assumption, and add a short role-family hint when the family is known.** The hint is built from the registry and inserted into the prompt text; each of the five agents takes an optional `role_family` on each call. With no family the agent works as before. Prompt text is pinned by tests. |
 | 4 | Interview types | **One data file, `backend/app/registry/interview_types.yaml`.** 11 types plus a hidden fallback `general` (what the app runs today). 8 are selectable now; group discussion, presentation and aptitude screen are listed but cannot run yet. Which families and levels a type fits is advice, never a block. Types name the existing knowledge content types, not a new tag. |
+| 5 | Interview set-up | **One checked `InterviewConfig`, built from optional fields on the start request and saved with the session.** `{company, role}` alone still starts the interview the app has always run. The number of questions now follows the interview type. The family, level, type, language and voice are saved and returned, but only the size changes how an interview runs until Tasks 6 and 7. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -399,7 +400,7 @@ The loader refuses to start, with a message that names the type, when:
 
 - the real file has the 11 tracker types and the fallback, exactly 8 that can be chosen, and every recommendation, delivery and content type is valid against `roles.yaml` and `ingest/schema.py`;
 - every family and every level has at least 3 types to choose from, and every id, label and alias finds its own type;
-- the fallback is what the app runs today: its question count equals `MAX_QUESTIONS` in `interview_service.py`, read from the source so that the test needs no database packages. **Task 5 moves that constant and must update this test.**
+- the fallback is what the app ran before there were types: exactly 6 questions. An old session has no config and reads as the fallback, so this number decides how long it runs; the test pins it. (Until Task 5 this test compared it with `MAX_QUESTIONS` in `interview_service.py`. Now the service takes its default length from the fallback.)
 - the lookups: ordering, unknown ids, blank values, ties, whole words only, the fallback never matched;
 - 50 deliberately broken copies of the data, each refused with a message that names the problem, plus every required key removed in turn.
 
@@ -408,7 +409,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 ### Limits
 
 - **Judgement, not data.** The descriptions, the fit tables and the sizes are written by hand. They have not been checked against real sessions. A fit table can be wrong without any test failing.
-- **Nothing calls the lookups yet.** The setup screen (Task 8), the interviewer (Task 7) and the configuration (Task 5) are the callers. Until Task 5, no session has a type.
+- **Only the set-up checks call the lookups so far.** `InterviewConfig` (Task 5, Decision 5) uses them to check a request. The interviewer (Task 7) and the setup screen (Task 8) are the other callers, and neither exists yet.
 - **Short aliases can match more than you mean.** `case`, `board`, `panel` and `gd` are aliases, so `resolve_interview_type("use case for a feature")` finds the case interview. It is meant for a type field, not for job titles or free text.
 - **Interview types are not question categories.** The recruiter-side question agent's categories (technical, skill-gap, experience, behavioral) are a different list and are left as they are.
 
@@ -420,6 +421,72 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 2 of 3 | The loader `backend/app/registry/interview_types.py`, the lookups, the exports in `app/registry/__init__.py` and 153 tests. **Done 2026-12-22** |
 | 3 of 3 | This page: the functions, the checks, the matrix counts, open items and the tracker note. **Done 2026-12-22** |
 
+## Decision 5: the interview set-up and the start endpoint (Task 5)
+
+**Status:** done 2026-12-22, all 4 steps: the config model, the saved column and the schemas, the service and route, and this page. The tracker asked for: "domain, role_family, level, interview_type, company?, language, voice. Keep the current start endpoint working."
+
+### The problem
+
+`POST /interview/start` took only `company` and `role`. The length (6 questions) was a constant in the service, and the session row stored nothing about how the interview was set up, so nothing could say "this was a panel interview for a senior sales role". Phase 9 needs the setup screen (Task 8), the interviewer (Task 7) and the evaluator (Task 6) to read one agreed description of the interview, and the old request has to keep working.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | `domain` and `role_family` | **One field, `role_family`**, holding a family id such as `sales`. The server derives the knowledge `domain`, `role_family` (the track) and `level` from it with `knowledge_filters`. | In `roles.yaml` the family id already is the knowledge `domain`, and its track is the knowledge `role_family`. Two inputs could only disagree. |
+| b | Old requests | All new fields are optional. A request with only `company` and `role` gets family `general`, level `mid`, type `general`, 6 questions, English, no voice: exactly what the app did. | "Keep the current start endpoint working". |
+| c | `interview_type` | An id from the registry, or a name that `resolve_interview_type` understands ("HR round"). An unknown value is a 422 that lists the types that can be chosen. A listed type that cannot run (group discussion, presentation, aptitude) is a 422 saying "not available yet". A type that is not recommended for the family or level is accepted. | Decision 4: a recommendation is advice. |
+| d | `level` | An id, or text that `normalise_level` understands ("fresher", "Sr"). Default `mid`. | Same lookup as the JD analyzer's `role_level`. |
+| e | Number of questions | The type's default. An optional `max_questions` must be a whole number inside the type's range; the `general` type allows exactly 6. | Sizes come from the registry (Decision 4), so there is one place to change them. |
+| f | `company` | Optional. Missing or `null` is stored as an empty text, and the interviewer and the evaluator say "the company". A blank text such as `"  "` is still a 422. | The tracker marks it `company?`. A blank text is more likely a mistake than a choice. |
+| g | `language` | A language code, default `en`. `en-GB` and `en_US` mean `en`. Any other language is a 422 ("not available yet") until the i18n work (Task 12). It is saved, so old sessions stay readable later. | The app cannot run another language yet. |
+| h | `voice` | `true` or `false`, default `false`. It only records whether the candidate plans to speak. It does not switch voice on or off. | Voice stays governed by the consent (Phase 8) and `GET /voice/config`. See open item P9-20. |
+| i | Where it is saved | One new nullable JSON column, `interview_sessions.config` (migration `b84f1c6d3a29`). The stored form is ids and numbers plus a version. `NULL` means the default interview. | A session must read back the way it was started, and every old row is a default session. |
+| j | What the API returns | `config` on the start response and on `GET /interview/{id}`: the ids, their labels, `max_questions`, `minutes`, `language` and `voice`. Fields are only added. | The setup screen and the chat need the labels; old clients ignore the extra field. |
+| k | Errors | A bad choice is a 422 whose `detail` has the same shape as FastAPI's own validation errors, with the field in `loc` (`["body", "interview_type"]`). The first bad field is reported. A value of the wrong kind (`"max_questions": "6"`) gets FastAPI's own error. | One error shape for the app to read. |
+
+### How a request becomes a session
+
+1. `InterviewStartRequest` (in `schemas.py`) checks only the kind of each value. `max_questions` is a strict integer and `voice` a strict bool, so `"6"` and `"yes"` do not pass.
+2. The route calls `build_config(**body.config_choices())` (in `app/services/interview_config.py`). It checks each value against `roles.yaml` and `interview_types.yaml`, fills the defaults and returns a frozen `InterviewConfig`. A bad value raises `InterviewConfigError`, which the route turns into the 422. This happens before the model is called and before anything is saved.
+3. `InterviewService.start_session(company, role, user_id, config=None)` passes `config.max_questions` to the interviewer, saves `config.to_stored()` on the row and returns `config.describe()`. `config=None` is the default interview.
+4. Every later call (`process_response`, `get_session`) reads the saved config with `from_stored()` and uses its `max_questions` for the pacing and for "is it complete".
+
+### Reading old data
+
+`from_stored()` never raises. A `NULL` column or a value that is not a dict gives the default interview. Inside a dict, a family, level or type that the registry no longer knows falls back to `general`, `mid` and `general`. The saved question count is kept as it was whenever it is a whole number of at least 1, even if the type's range changes later: a session that started with 8 questions must end with 8. A saved type that cannot be chosen now (for example one that was later made not selectable) still reads back, because a session is history.
+
+### What it does not do yet
+
+- **Only the size changes how an interview runs.** The interviewer still asks the same mixed questions and the evaluator still scores the same four things, whatever the family, level or type. A `panel` interview today is a longer or shorter version of the old one. Tasks 6 and 7 use the rest. See open item P9-19.
+- **Language and voice are recorded only** (P9-20).
+- **No endpoint lists the families, levels and types** for the setup screen. Task 8 adds it.
+- **The frontend is unchanged.** It still sends `{company, role}` and ignores `config`.
+
+### How it is checked
+
+- `tests/unit/services/test_interview_config.py`, 187 tests: defaults, every family, level and type, free text, the types that cannot run, size ranges for every type (both ends and one outside), language and voice, error fields and messages, the stored form and reading it back (including odd values), and `describe()`.
+- `tests/unit/services/test_interview_config_storage.py`, 59 tests: the `config` column, the migration (follows `c9e4a7d12f05`, adds and drops one nullable JSON column, one head in the whole chain), the request schema (strict types, length limits, company optional, role required) and the response schemas.
+- `tests/unit/services/test_interview_service.py` and `tests/unit/api/test_interview_routes.py`: the config is saved and returned, the size reaches the interviewer, an interview ends after its own number of answers (shorter and longer than 6), an old row with no config runs 6 questions, a missing company, the real row methods for the new column, and, through the real app, the 422 cases (nothing is started or saved after one).
+- The test doubles of `_create_row` take `config`. The Task 4 test that compared the fallback with `MAX_QUESTIONS` now pins the fallback at 6.
+- Each step was also checked by breaking the code on purpose (15, 9 and 18 breaks in the three code steps); every break was caught except two with no visible effect, which were simplified or covered by a new test.
+
+### Limits
+
+- **Free text is accepted for family and type.** `role_family: "Staff Nurse"` and `interview_type: "HR round"` work, and a tie or no match is a 422. The setup screen should send ids; text is a convenience for other callers. The short-alias caveat of Decision 4 applies.
+- **One bad field is reported at a time.** The app fixes it and sends again.
+- **`MAX_QUESTIONS` is now only the default length** (read from the fallback type). Its name is kept because two test files import it; a later cleanup can rename it.
+- **A deployment needs `alembic upgrade head`** (revision `b84f1c6d3a29`).
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 4 | `InterviewConfig`, `build_config`, `from_stored` and 187 tests. **Done 2026-12-22** |
+| 2 of 4 | The `config` column, the migration `b84f1c6d3a29`, the optional request fields and the `config` response schema. **Done 2026-12-22** |
+| 3 of 4 | The service and route: saved config, size from the config, optional company, the 422. **Done 2026-12-22** |
+| 4 of 4 | `docs/api/api-reference.md`, this page and the tracker note. **Done 2026-12-22** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
@@ -427,7 +494,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 2 | Skills taxonomy mapping (O*NET / ESCO) | skills per family. Decision 2: downloaded files, built in four steps |
 | 3 | Audit Phase 3 and 5 prompts for tech-only wording. **Done 2026-12-21** (Decision 3) | family hints in the prompts |
 | 4 | Interview-type registry. **Done 2026-12-22** (Decision 4) | which types fit which family |
-| 5 | `InterviewConfig` schema and service changes | `role_family` and `level` fields, checked here |
+| 5 | `InterviewConfig` schema and service changes. **Done 2026-12-22** (Decision 5) | `role_family`, `level` and `interview_type`, checked against the registries |
 | 6 | Per-type rubric files and EvaluationAgent v2 | level anchors |
 | 7 | InterviewAgent v2 | filters from `knowledge_filters` |
 | 8 | Interview setup UI v2 | the lists, through the endpoint added then |
@@ -455,6 +522,8 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | P9-16 | **Three listed interview types cannot run.** Group discussion, presentation and aptitude screen have `selectable: false`. No Phase 9 task builds their flows (Task 7 is the one-interviewer chat; an aptitude screen is scored by code; a group discussion needs several speakers). Decide whether a later phase builds them or they are dropped. Until then they appear only in the coverage plan. | Task 8 (the setup screen must not offer them) and Task 15 |
 | P9-17 | **No interview-type tag on knowledge chunks.** The knowledge layer has 5 content types for 11 interview types, so several types share material: `experience` can feed 8 of the 11 and `company_pattern` only one. **Counted 2026-12-22:** the 8 selectable types use only 6 different sets of content types (`technical` and `case` are the same set, and so are `behavioral` and `phone-screen`), so a matrix counted from content types cannot tell those pairs apart. Whether chunks should get an `interview_type` tag (a schema version change and a re-ingest) is for Task 15 to decide, once it shows how much the sharing matters. | Task 15 |
 | P9-18 | **The fit tables, sizes and aliases are judgement.** Which families and levels a type is recommended for, the question counts and minutes, and the aliases were written by hand and checked only for being valid, not for being right. No real session has used a type yet. Check them against what people choose and type in the setup screen, and against the first real sessions. | After Task 8, and in the end-to-end QA (Task 17) |
+| P9-19 | **The set-up is saved but mostly not used.** Only the number of questions changes how an interview runs. The interviewer and the evaluator do not read the family, level or type, so a `panel` interview for a senior finance role asks the same kind of mixed questions as any other, only longer or shorter. A candidate who picks a type will expect more, so the setup screen (Task 8) should not go live before Tasks 6 and 7. | Task 6, Task 7, Task 8 |
+| P9-20 | **`voice` and `language` are only recorded.** `voice: true` does not switch on `/transcribe` or `/speak`, which stay governed by the consent and `VOICE_ENABLED`. Whether the flag should be checked by those routes, or dropped from the request in favour of `GET /voice/config`, is for Task 8 to decide. `language` accepts only `en` until Task 12. | Task 8, Task 12 |
 
 ## Changelog
 
@@ -470,3 +539,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 2026-12-22 | Task 4, step 1 of 3: the interview-type data file (`interview_types.yaml`: 11 types and the fallback `general`, 76 aliases) and Decision 4. Added open items P9-16 and P9-17 |
 | 2026-12-22 | Task 4, step 2 of 3: the loader and lookups (`app/registry/interview_types.py`), the exports, and 153 tests (50 broken-data cases) |
 | 2026-12-22 | Task 4, step 3 of 3: Decision 4 brought up to date (functions, load checks, tests, counts for the coverage matrix), P9-17 now carries the content-type counts, added open item P9-18. Task 4 is complete |
+| 2026-12-22 | Task 5, step 1 of 4: `InterviewConfig`, `build_config` and `from_stored` (`app/services/interview_config.py`) with 187 tests |
+| 2026-12-22 | Task 5, step 2 of 4: the `interview_sessions.config` column and migration `b84f1c6d3a29`, the optional start-request fields and the `config` response schema |
+| 2026-12-22 | Task 5, step 3 of 4: the service and route use the config (saved, size from it, optional company, 422 for a bad choice) and the test doubles were updated |
+| 2026-12-22 | Task 5, step 4 of 4: Decision 5, the API reference (start request, `config`, errors, limits, changelog) and open items P9-19 and P9-20. Task 5 is complete |

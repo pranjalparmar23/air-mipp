@@ -1,7 +1,8 @@
-"""Role-family, seniority and interview-type registries for Phase 9.
+"""Role-family, seniority, interview-type and rubric registries for Phase 9.
 
-The data is in `roles.yaml` and `interview_types.yaml`; the loaders and lookups are in
-`roles.py` and `interview_types.py`.
+The data is in `roles.yaml`, `interview_types.yaml` and the rubric files in
+`app/llm/rubrics/`; the loaders and lookups are in `roles.py`, `interview_types.py` and
+`rubrics.py`.
 See docs/architecture/universal-interviews.md.
 """
 
@@ -34,8 +35,23 @@ from app.registry.roles import (
     normalise_level,
     resolve_family,
 )
+from app.registry.rubrics import (
+    BANDS,
+    FALLBACK_RUBRIC,
+    Dimension,
+    Rubric,
+    RubricRegistry,
+    RubricRegistryError,
+    get_rubric,
+    get_rubrics,
+    load_rubrics,
+    types_without_rubric,
+)
 
 __all__ = [
+    "BANDS",
+    "FALLBACK_RUBRIC",
+    "Dimension",
     "FALLBACK_FAMILY",
     "FALLBACK_TYPE",
     "InterviewType",
@@ -45,6 +61,9 @@ __all__ = [
     "RoleFamily",
     "RoleRegistry",
     "RoleRegistryError",
+    "Rubric",
+    "RubricRegistry",
+    "RubricRegistryError",
     "SeniorityLevel",
     "content_types_for",
     "get_family",
@@ -52,13 +71,17 @@ __all__ = [
     "get_interview_types",
     "get_level",
     "get_registry",
+    "get_rubric",
+    "get_rubrics",
     "knowledge_filters",
     "list_families",
     "list_interview_types",
     "list_levels",
     "load_interview_types",
     "load_registry",
+    "load_rubrics",
     "normalise_level",
     "resolve_family",
     "resolve_interview_type",
+    "types_without_rubric",
 ]

@@ -1,0 +1,166 @@
+# Rubric for the situational interview: "what would you do if..." questions about a
+# realistic situation at work. It scores the reasoning the candidate shows about a
+# situation they may never have met, not experience they have or have not had.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: situational
+version: 1
+audience: >
+  A candidate for a role in any field, saying what they would do in realistic
+  workplace situations put to them by one AI interviewer in a practice interview.
+
+dimensions:
+  - key: judgement
+    label: Judgement
+    short: Judgement
+    weight: 0.25
+    definition: >
+      How sound the candidate's decision is, given what the situation says, and how well
+      they weigh the people and risks involved.
+    not_this: >
+      Matching one particular "correct" answer. Different sensible choices that are
+      explained well score the same.
+    anchors:
+      "0-2": >
+        The choice would make the situation worse, or no choice is made.
+      "3-4": >
+        Reacts to the surface of the situation, ignores key facts or people, or would
+        create new problems.
+      "5-6": >
+        A reasonable choice, but it does not weigh the main risks or the people
+        affected.
+      "7-8": >
+        A sound choice that takes in the key facts, the people involved and the main
+        risks, with a reason.
+      "9-10": >
+        A well-judged decision that weighs the options, sees second-order effects, and
+        says what they would watch for afterwards.
+
+  - key: prioritising
+    label: Prioritising
+    short: Priorities
+    weight: 0.20
+    definition: >
+      How well the candidate decides what to do first, what can wait, and what to leave,
+      when time, people or resources are limited.
+    not_this: >
+      Doing everything quickly, or listing many actions. A short list in a clear order
+      beats a long one.
+    anchors:
+      "0-2": >
+        No order of action, or tries to do everything at once.
+      "3-4": >
+        Lists actions, but the order is arbitrary or the urgent thing is missed.
+      "5-6": >
+        Puts the most urgent thing first, but does not say what can wait or why.
+      "7-8": >
+        Orders the actions by urgency and importance, and says what would be delayed or
+        handed to someone else.
+      "9-10": >
+        A clear order with reasons, a plan for what is left, and awareness of how the
+        order might change as things develop.
+
+  - key: procedure
+    label: Following the right procedure
+    short: Procedure
+    weight: 0.20
+    definition: >
+      How well the candidate works within the rules, policies, approvals and chain of
+      responsibility that a situation like this involves, and knows when to escalate.
+    not_this: >
+      Knowledge of any particular company's internal rules. It is enough to show that
+      rules exist and to ask what they are.
+    anchors:
+      "0-2": >
+        Would ignore or work around the rules, or does not see that any apply.
+      "3-4": >
+        Mentions rules in passing but would act without checking them or telling anyone.
+      "5-6": >
+        Recognises that rules or approvals matter, but is vague about what to follow or
+        whom to involve.
+      "7-8": >
+        Says which procedure or person is relevant, and escalates or asks for approval
+        at the right point.
+      "9-10": >
+        Works within the rules and uses judgement where they do not fit: documents what
+        was done, informs the right people, and knows when to escalate.
+
+  - key: communication_under_pressure
+    label: Communicating under pressure
+    short: Under pressure
+    weight: 0.15
+    definition: >
+      How well the candidate would speak and listen to the people involved when things are
+      tense: who they tell, what they say, and how.
+    not_this: >
+      Polish of the wording or a confident delivery. What counts is whom they would talk
+      to and what they would make sure is understood.
+    anchors:
+      "0-2": >
+        Would not communicate, or would make things worse by what they say.
+      "3-4": >
+        Communicates only after the event, or without regard to the other person's
+        view.
+      "5-6": >
+        Would tell the right person, but says little about what, when or how.
+      "7-8": >
+        Names who to inform, what to say and when, and listens before deciding.
+      "9-10": >
+        Keeps everyone informed, adapts the message to each person, stays calm and
+        respectful, and follows up.
+
+  - key: ethics
+    label: Ethics and integrity
+    short: Ethics
+    weight: 0.20
+    definition: >
+      How honestly and fairly the candidate would act, including towards people who are
+      not in the room, when a shortcut or a quiet silence would be easier.
+    not_this: >
+      Giving a moral lecture or stating values in the abstract. What counts is what they
+      would actually do.
+    anchors:
+      "0-2": >
+        Would act dishonestly, unfairly or unsafely, or does not see the issue.
+      "3-4": >
+        Sees the issue but would let it pass for convenience, or protects themselves
+        first.
+      "5-6": >
+        Would act honestly in the main, but does not consider everyone affected.
+      "7-8": >
+        Acts honestly and fairly, considers those affected, and would raise a concern
+        when it matters.
+      "9-10": >
+        Would do the right thing at a cost to themselves, is open about it, and sees the
+        long-term effect on trust.
+
+level_notes:
+  intern: >
+    Expect common-sense reasoning and a readiness to ask for help. Do not expect
+    knowledge of workplace procedure.
+  entry: >
+    Expect sensible choices, asking the right person, and basic prioritising. Do not
+    expect confident handling of complex cases.
+  mid: >
+    Expect independent, well-reasoned decisions within normal rules, and knowing when to
+    escalate.
+  senior: >
+    Expect the trade-offs between options to be weighed, risk to be named, and others'
+    interests to be balanced.
+  lead: >
+    Expect decisions that consider the team and the wider organisation, and that include
+    coaching or involving the people affected.
+  executive: >
+    Expect decisions that balance the organisation, its people and the public, with clear
+    accountability and a sense of long-term consequences.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Score the reasoning and not the opinion; there is often more than one sound choice.
+  - Do not reward length, confident tone or fashionable terms; reward substance.
+  - A candidate without work experience is scored on how they reason, not on experience
+    they could not have had.
+  - Typed and spoken answers are scored by the same rules.

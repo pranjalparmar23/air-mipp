@@ -1,0 +1,169 @@
+# Rubric for the campus or fresher HR interview: a student or recent graduate talks to an
+# HR interviewer about themselves, their studies and projects, and why they want the job.
+# It scores what a student can fairly be expected to show, not work experience.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: campus-hr
+version: 1
+audience: >
+  A student or recent graduate applying for a first job in any field, answering an HR
+  interviewer's questions about themselves, their studies, their projects and their
+  reasons for applying, in a practice interview with one AI interviewer.
+
+dimensions:
+  - key: self_introduction
+    label: Clear self-introduction
+    short: Introduction
+    weight: 0.20
+    definition: >
+      How well the candidate tells the interviewer who they are: their course, their main
+      interests and what they have done, in a short, orderly way.
+    not_this: >
+      A memorised script, family background, marks, or the reputation of their college.
+      Only what they say about themselves and how clearly they say it is scored.
+    anchors:
+      "0-2": >
+        Gives no introduction, or only a name and a course.
+      "3-4": >
+        Gives a list of facts with no order, or goes into details that have nothing to do
+        with the job.
+      "5-6": >
+        Gives a clear outline of course and interests, but little about what they have
+        done.
+      "7-8": >
+        A short, orderly summary of studies, interests and what they have done, with a
+        sense of what they want next.
+      "9-10": >
+        A brief, well-ordered introduction in their own words, with specifics that make
+        them stand out and a clear link to the job.
+
+  - key: strengths_gaps
+    label: Awareness of strengths and gaps
+    short: "Strengths & gaps"
+    weight: 0.20
+    definition: >
+      How honestly and specifically the candidate describes what they do well and what
+      they still need to improve, with an example for each.
+    not_this: >
+      A weakness chosen to sound like a strength, or putting themselves down. Honest and
+      specific is the aim.
+    anchors:
+      "0-2": >
+        Says they have no weaknesses, or cannot name a strength.
+      "3-4": >
+        Names strengths or weaknesses only as single words, with no example.
+      "5-6": >
+        Names a real strength and a real gap, but gives an example for only one.
+      "7-8": >
+        Names real strengths and gaps with an example each, and says what they are doing
+        about the gap.
+      "9-10": >
+        Is honest, balanced and specific about both, shows a record of improving, and
+        connects them to the work they want to do.
+
+  - key: studies_projects
+    label: Talking about studies and projects
+    short: Studies
+    weight: 0.25
+    definition: >
+      How well the candidate explains what they studied and built or did in projects,
+      their own part in it, and what they learned.
+    not_this: >
+      Marks, the difficulty of the college or course, or whether the project was
+      commercial. A small project explained well scores well.
+    anchors:
+      "0-2": >
+        Cannot say what their course or any project involved.
+      "3-4": >
+        Names subjects or projects, but cannot explain what they did or understood.
+      "5-6": >
+        Explains a project or subject adequately, but is unclear about their own part or
+        what they learned.
+      "7-8": >
+        Explains a project or subject clearly, says what they themselves did, and what
+        they learned from it.
+      "9-10": >
+        Explains with clear understanding, describes the problems met and how they were
+        solved, and links the learning to the job.
+
+  - key: company_motivation
+    label: Motivation and knowledge of the company
+    short: Company fit
+    weight: 0.15
+    definition: >
+      How well the candidate explains why they want this job and this employer, using
+      something they have actually found out about the work or the organisation.
+    not_this: >
+      Flattery or repeating the company's own slogans. Knowledge counts when it is
+      specific and correct; claims about the company that cannot be checked do not.
+    anchors:
+      "0-2": >
+        Gives no reason, or does not know what the company does.
+      "3-4": >
+        Gives a general reason such as a good name, salary or learning, and knows little
+        about the company.
+      "5-6": >
+        Knows what the company does and gives a believable reason, but nothing specific.
+      "7-8": >
+        Gives specific reasons that link their interests to the role, and shows real
+        knowledge of what the company does.
+      "9-10": >
+        Shows careful preparation: reasons linked to specific parts of the work, and
+        thoughtful questions about the role.
+
+  - key: communication
+    label: Clear and direct communication
+    short: Communication
+    weight: 0.20
+    definition: >
+      How clearly and directly the candidate answers: the point first, honest about what
+      they know, and staying with the question that was asked.
+    not_this: >
+      Accent, speed, grammar polish or a confident voice. Substance and clarity are
+      scored; delivery is not.
+    anchors:
+      "0-2": >
+        The answers cannot be followed, or do not address the questions.
+      "3-4": >
+        Answers wander, or avoid the question, or repeat the same point.
+      "5-6": >
+        The answers are understandable, but long, indirect or hesitant about the point.
+      "7-8": >
+        Direct answers with the point first, and honest statements about what they do not
+        know.
+      "9-10": >
+        Clear, direct and well-organised throughout, willing to say "I don't know, but
+        here is how I would find out", and ready to give an example when asked.
+
+level_notes:
+  intern: >
+    Expect answers from study, projects, clubs or part-time work. Do not expect any
+    professional experience.
+  entry: >
+    Expect answers from study, projects and internships, and a clear, honest account of
+    strengths and gaps.
+  mid: >
+    A candidate with a few years of work is using a fresher interview. Expect clear
+    examples from their work as well as their studies.
+  senior: >
+    A candidate with this much experience is using a fresher interview. Expect answers
+    to draw on real work, and to be more specific about results.
+  lead: >
+    A candidate who has led people is using a fresher interview. Expect examples from
+    leading work, not only from study.
+  executive: >
+    A candidate at this level is using a fresher interview. Expect answers about
+    leadership and results, and a reason for starting again in a new field if that is
+    the case.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not use the name or ranking of the college, the marks, or the medium of study for
+    any score.
+  - Do not reward length or confident tone, and do not expect internships or paid work.
+  - Projects, clubs, family work and community work count as much as an internship.
+  - A gap in study or work needs no explanation, and one that is explained is not a fault.
+  - Typed and spoken answers are scored by the same rules.

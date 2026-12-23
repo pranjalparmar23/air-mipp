@@ -14,9 +14,11 @@ no config and reads as the default interview (MAX_QUESTIONS answers).
 
 The config (role family, level, interview type, size, language, voice) is chosen on the
 start request, checked by build_config() in interview_config.py before the service is
-called, and saved on the session row (`config`). The interviewer and the evaluator do not
-use the family, level or type yet; only the size takes effect (tasks 6 and 7 add the
-rest).
+called, and saved on the session row (`config`). The size sets the length of the interview.
+The evaluator scores a session that has a config by the rubric of its interview type, at
+its level and in its role family (Phase 9 task 6; `_scoring_of`), and the feedback says
+which rubric and version scored it. A session with no config is scored as it always was.
+The interviewer does not use the family, level or type yet (task 7).
 
 Knowledge sources (Phase 7): the opening question may be based on reviewed interview
 material. start_session() returns the agent's `sources` and `notice` to the caller and
@@ -49,6 +51,7 @@ from app.agents.shared.evaluation_agent import EvaluationAgent
 from app.agents.shared.memory_agent import MemoryAgent
 from app.database.models import InterviewSession
 from app.database.postgres import AsyncSessionLocal
+from app.registry import get_rubric
 from app.services.delivery_metrics import combine
 from app.services.delivery_report import answer_entry, build_report
 from app.services.delivery_store import DeliveryStore
@@ -210,6 +213,7 @@ class InterviewService:
             company=row["company"] or NO_COMPANY,
             role=row["role"],
             spoken_answers=spoken,
+            **self._scoring_of(row),
         )
         parse_error = bool(result.pop("_parse_error", False))
         if not parse_error:
@@ -303,6 +307,23 @@ class InterviewService:
             await self._save_delivery(row["id"], entries)
         except Exception as e:
             logger.warning("Delivery numbers not saved (%s)", type(e).__name__)
+
+    @classmethod
+    def _scoring_of(cls, row: dict[str, Any]) -> dict[str, Any]:
+        """How the evaluator is told to score this session (Phase 9, task 6).
+
+        A session with a saved set-up is scored by the rubric of its interview type, at
+        its level and in its role family. A session saved before set-ups existed (no
+        config) gets no extra arguments, so it is scored exactly as it always was.
+        """
+        if row.get("config") is None:
+            return {}
+        config = cls._config_of(row)
+        return {
+            "rubric": get_rubric(config.interview_type),
+            "level": config.level,
+            "role_family": config.role_family,
+        }
 
     @staticmethod
     def _config_of(row: dict[str, Any]) -> InterviewConfig:

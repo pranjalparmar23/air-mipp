@@ -1,0 +1,171 @@
+# Rubric for the behavioural interview: questions such as "tell me about a time when...".
+# It scores what the candidate did and learned in real past situations.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: behavioral
+version: 1
+audience: >
+  A candidate for a role in any field, telling the interviewer about real situations
+  from work, study or other parts of life, in a practice interview with one AI
+  interviewer.
+
+dimensions:
+  - key: structure
+    label: Clear account of the situation
+    short: Structure
+    weight: 0.20
+    definition: >
+      How clearly the candidate tells what the situation was, what they did, and what
+      came of it, in an order the listener can follow.
+    not_this: >
+      A fixed formula or particular wording. Any order that makes the situation, the
+      action and the result clear is fine.
+    anchors:
+      "0-2": >
+        No real situation is described, or it cannot be told what happened.
+      "3-4": >
+        Describes the background at length, or speaks in general terms, and the action or
+        result is missing.
+      "5-6": >
+        Has a situation and an action, but the result is vague or the order is hard to
+        follow.
+      "7-8": >
+        The situation, the candidate's action and the result are all there, in a clear
+        order and in proportion.
+      "9-10": >
+        A tight, specific account: the stakes are clear, the action is described in
+        detail, and the result is stated with what changed because of it.
+
+  - key: ownership
+    label: Ownership and teamwork
+    short: Ownership
+    weight: 0.25
+    definition: >
+      How clearly the candidate shows what they themselves did, how they worked with
+      others, and that they take responsibility for the outcome.
+    not_this: >
+      Whether they used "I" or "we". Credit given to a team is good; what counts is that
+      their own part can still be told.
+    anchors:
+      "0-2": >
+        Cannot say what they did themselves, or blames others for everything.
+      "3-4": >
+        Speaks only of what the group or others did, or takes credit for a result without
+        saying how.
+      "5-6": >
+        Names their own part, but in general terms, and says little about the others they
+        worked with.
+      "7-8": >
+        Is specific about their own action, gives credit to others where due, and owns
+        what did not go well.
+      "9-10": >
+        Shows initiative beyond what was asked, brings others in, and takes clear
+        responsibility for the result, good or bad.
+
+  - key: conflict_pressure
+    label: Handling conflict and pressure
+    short: Conflict
+    weight: 0.20
+    definition: >
+      How the candidate dealt with disagreement, difficult people, deadlines or setbacks:
+      what they did to deal with it and how it turned out.
+    not_this: >
+      Whether the story is dramatic, or whether the other person was at fault. Calm
+      handling of a small problem scores as high as handling a large one.
+    anchors:
+      "0-2": >
+        Has no example, or the example shows avoiding the problem altogether.
+      "3-4": >
+        Describes the conflict or pressure but not what they did, or only complains about
+        the other side.
+      "5-6": >
+        Describes a sensible response, but with little on how they listened or what the
+        other person needed.
+      "7-8": >
+        Deals with the issue directly and respectfully, considers the other side and
+        reaches a workable outcome.
+      "9-10": >
+        Handles it skilfully: understands the other side, keeps the work on track,
+        repairs the relationship, and names what they would do differently.
+
+  - key: self_awareness
+    label: Self-awareness and learning
+    short: Self-awareness
+    weight: 0.20
+    definition: >
+      How honestly the candidate sees their own strengths and gaps, and what they changed
+      because of what they learned.
+    not_this: >
+      A rehearsed "weakness" that is really a strength, or putting themselves down.
+      Honest, specific and balanced is the aim.
+    anchors:
+      "0-2": >
+        Says they have no weaknesses or have made no mistakes, or cannot say what they
+        learned.
+      "3-4": >
+        Names a gap in a way that is vague or blames the circumstances, with no sign of
+        learning.
+      "5-6": >
+        Names a real gap or mistake and what they learned, but the change is not shown.
+      "7-8": >
+        Is honest about a real mistake or gap, and shows what they changed afterwards.
+      "9-10": >
+        Is open and specific about strengths and limits, shows learning that changed how
+        they work, and asks for or uses feedback.
+
+  - key: motivation_fit
+    label: Motivation and fit for the role
+    short: Motivation
+    weight: 0.15
+    definition: >
+      How well the candidate explains why they want this kind of work and how what they
+      have done connects to it.
+    not_this: >
+      Flattery of the company, or the same reasons as every other candidate. Reasons that
+      are specific and true are what count.
+    anchors:
+      "0-2": >
+        Gives no reason for wanting the role, or the reasons have nothing to do with the
+        work.
+      "3-4": >
+        Gives a generic reason, such as wanting a job or growth, with nothing specific.
+      "5-6": >
+        Gives a believable reason, but the link to their own experience is weak.
+      "7-8": >
+        Connects specific experience and interests to what the role involves.
+      "9-10": >
+        Gives a clear, specific and consistent picture of why this work and this role, and
+        backs it with what they have already done.
+
+level_notes:
+  intern: >
+    Examples from study, projects, volunteering or part-time work are fully acceptable.
+    Credit honest learning more than results.
+  entry: >
+    Expect examples from study, internships or a first job. Look for ownership of a small
+    piece of work and willingness to learn.
+  mid: >
+    Expect examples from real work with a clear personal contribution, and calm handling
+    of ordinary disagreements and deadlines.
+  senior: >
+    Expect examples with larger stakes, influence on people outside their own team, and
+    clear learning from things that went badly.
+  lead: >
+    Expect examples of guiding, developing and sometimes disagreeing with people, and
+    owning team results and not only their own.
+  executive: >
+    Expect examples of hard decisions with real cost, accountability for outcomes across
+    the organisation, and an honest view of their own limits.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or dramatic stories; reward specific substance.
+  - Do not mark down an answer that credits a team; ask only whether their own part is
+    clear.
+  - Examples from study, family business, volunteering or community work count as much as
+    paid employment.
+  - Do not require any particular story shape or wording; a clear account is enough.
+  - Typed and spoken answers are scored by the same rules.

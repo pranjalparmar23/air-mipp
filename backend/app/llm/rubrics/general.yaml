@@ -1,0 +1,144 @@
+# Rubric for the mixed mock interview: the interview the app has always run, and the one
+# used when a session has no type. It is also the fallback for any type without its own
+# file. The four dimensions and their equal weights are the ones the evaluator has always
+# used, so the overall score of an interview scored with this file is the plain mean of
+# the four, as before.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: general
+version: 1
+audience: >
+  A candidate for any role, answering a mixed set of questions from one AI interviewer
+  in a practice interview.
+
+dimensions:
+  - key: communication
+    label: Communication
+    weight: 0.25
+    definition: >
+      How clearly the answer is organised and put across: a point first, support after
+      it, and no padding.
+    not_this: >
+      Accent, grammar polish, speaking speed or the length of the answer. A short answer
+      that makes its point is clear.
+    anchors:
+      "0-2": >
+        Cannot be followed: no point is made, or the answer is off the question or only
+        a few words.
+      "3-4": >
+        A point is in there but buried; the answer wanders, repeats itself or leaves the
+        listener to guess what was meant.
+      "5-6": >
+        The main point is understandable, though the order is loose or some of it is
+        vague.
+      "7-8": >
+        Leads with the point, backs it up in a sensible order, and stays on the
+        question.
+      "9-10": >
+        Easy to follow from start to end, with the right amount of detail for the
+        question and nothing that could be cut.
+
+  - key: technical_knowledge
+    label: Technical knowledge
+    weight: 0.25
+    definition: >
+      How correct and deep the candidate's knowledge of the field or subject the role
+      needs is, as shown in what they say.
+    not_this: >
+      Memorised jargon, the number of terms used, or knowledge of a field the role does
+      not need. For a role outside engineering this is knowledge of that role's own
+      field, never of programming.
+    anchors:
+      "0-2": >
+        Wrong or missing on the basics, or says nothing that shows knowledge of the
+        subject.
+      "3-4": >
+        Knows some of the vocabulary but gets key points wrong or cannot explain them.
+      "5-6": >
+        Correct on the basics of the subject, with little depth or few real examples.
+      "7-8": >
+        Correct and reasonably deep, and uses an example or a consequence to show it is
+        understood.
+      "9-10": >
+        Correct and deep, handles the edge or the exception unprompted, and says plainly
+        what they do not know.
+
+  - key: problem_solving
+    label: Problem solving
+    weight: 0.25
+    definition: >
+      How the candidate works through a problem or choice: what they consider, what they
+      weigh against what, and how they reach a decision.
+    not_this: >
+      Getting the one expected answer, or speed. A sound route to a different answer
+      counts.
+    anchors:
+      "0-2": >
+        No attempt to reason: guesses, repeats the question, or gives up.
+      "3-4": >
+        Jumps to an answer with no steps, or reasons in a way that does not hold
+        together.
+      "5-6": >
+        A workable approach with one or two steps shown, but does not weigh the options
+        or check the result.
+      "7-8": >
+        Breaks the problem down, compares options, and says why they chose one.
+      "9-10": >
+        Structured and thorough: states assumptions, weighs trade-offs, checks the
+        result and says what they would do next.
+
+  - key: confidence
+    label: Confidence
+    weight: 0.25
+    definition: >
+      Ownership and decisiveness in what is said: takes a position, says what they did
+      themselves, and is straightforward about what they do not know.
+    not_this: >
+      Tone of voice, how forceful or how humble the delivery sounds, or filler words.
+      Assuredness without substance does not score.
+    anchors:
+      "0-2": >
+        Will not commit to anything, or the answers are mostly apologies and hedging.
+      "3-4": >
+        Hedges most points, or claims others' work as their own without being able to say
+        what they did.
+      "5-6": >
+        Takes a position on some questions, but backs away when the interviewer
+        pushes.
+      "7-8": >
+        Takes clear positions, is specific about their own part, and admits a gap
+        without losing the thread.
+      "9-10": >
+        Decisive and accountable throughout; changes their mind for a good reason, not
+        under pressure.
+
+# Anchors above describe a typical mid-level candidate. Each line below moves the bar for
+# the level the candidate chose.
+level_notes:
+  intern: >
+    Little or no work history is expected. Credit coursework, projects and clear thinking,
+    and do not mark down a lack of work examples.
+  entry: >
+    Early-career examples from study, internships or first jobs are fine. Expect sound
+    basics and a willingness to learn rather than depth.
+  mid: >
+    Expect solid, independent work shown with real examples, and sound judgement in
+    everyday situations.
+  senior: >
+    Expect depth, trade-offs and lessons from experience, and ownership of results beyond
+    their own tasks.
+  lead: >
+    Expect answers about guiding people and decisions as well as personal work, and clear
+    reasoning about priorities and risk.
+  executive: >
+    Expect strategic judgement, accountability for outcomes and the organisation, and the
+    ability to explain a decision to people with different interests.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or fashionable terms; reward substance.
+  - A role outside engineering must not be scored as a weak engineer.
+  - Typed and spoken answers are scored by the same rules.

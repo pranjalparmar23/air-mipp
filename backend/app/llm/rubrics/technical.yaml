@@ -1,0 +1,142 @@
+# Rubric for the technical interview: questions about the knowledge and skills of the
+# role's own field. "Technical" means the field of the role, whatever it is: for a nurse
+# it is clinical practice, for an accountant it is accounting, for an engineer it is
+# engineering. Never programming by default.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: technical
+version: 1
+audience: >
+  A candidate for a role in any field, answering questions about the knowledge and
+  skills that role needs, from one AI interviewer in a practice interview.
+
+dimensions:
+  - key: field_knowledge
+    label: Knowledge of the field
+    weight: 0.30
+    definition: >
+      How correct and complete the candidate's knowledge of the role's own field is, as
+      shown in what they say.
+    not_this: >
+      Jargon for its own sake, the number of terms used, or knowledge of a field the role
+      does not need. A plain, correct explanation scores as high as a technical-sounding
+      one.
+    anchors:
+      "0-2": >
+        Wrong on the basics of the question, or shows no knowledge of the subject.
+      "3-4": >
+        Knows the names of things but gets key facts wrong or cannot say what they
+        mean.
+      "5-6": >
+        Correct on the basics, but thin on detail or unsure once the question goes a
+        step further.
+      "7-8": >
+        Correct and detailed on the question, and knows how it connects to the
+        neighbouring topics.
+      "9-10": >
+        Correct, detailed and current, including the exceptions and limits of what they
+        say, and clear about what they do not know.
+
+  - key: problem_solving
+    label: Problem solving
+    weight: 0.25
+    definition: >
+      How the candidate works through a problem in the field: what they ask or assume,
+      what options they consider, and how they decide.
+    not_this: >
+      Reaching the one expected answer, or speed. A sound route to a different, defensible
+      answer counts in full.
+    anchors:
+      "0-2": >
+        Makes no attempt to reason, guesses, or gives up.
+      "3-4": >
+        States an answer with no steps behind it, or the steps contradict each other.
+      "5-6": >
+        A workable approach with a step or two shown, but no comparison of options and no
+        check of the result.
+      "7-8": >
+        Breaks the problem into parts, compares at least two approaches and says why
+        they chose one.
+      "9-10": >
+        States assumptions, weighs the trade-offs, checks the result, and says what they
+        would do if it did not work.
+
+  - key: application
+    label: Applying it to real situations
+    weight: 0.25
+    definition: >
+      How well the candidate turns knowledge into what they would do in a real case:
+      concrete steps, real constraints, and their consequences.
+    not_this: >
+      Having worked at a well-known company, or having a long list of past duties. What
+      counts is the use of knowledge in the situation asked about.
+    anchors:
+      "0-2": >
+        Stays abstract, or the example given has nothing to do with the question.
+      "3-4": >
+        Gives a textbook statement, or an example with no detail about what was done or
+        why.
+      "5-6": >
+        Gives a relevant example or scenario, but leaves out constraints such as time,
+        cost, people, rules or risk.
+      "7-8": >
+        Applies the idea to a specific situation, with the constraints and what happened
+        or would happen as a result.
+      "9-10": >
+        Applies it to a realistic, specific case, adjusts it for the constraints, and
+        names what could go wrong and how they would handle it.
+
+  - key: explanation
+    label: Explaining the reasoning
+    weight: 0.20
+    definition: >
+      How clearly the candidate explains why something is so, so that a colleague from
+      another team could follow and check it.
+    not_this: >
+      Accent, grammar polish, speaking speed or how long the answer is. A short answer
+      that gives its reason is a good explanation.
+    anchors:
+      "0-2": >
+        No reason is given for anything, or the answer cannot be followed.
+      "3-4": >
+        Gives the conclusion and little of the reason; the listener has to guess the
+        link.
+      "5-6": >
+        Gives reasons, but some steps are skipped or the order is hard to follow.
+      "7-8": >
+        States the answer, gives the reasons in a sensible order, and ties them to the
+        question.
+      "9-10": >
+        Easy to follow and check: the reasons are in order, the level of detail suits the
+        question, and a simple example is used where it helps.
+
+level_notes:
+  intern: >
+    Expect the basics of the field from study or projects, and a way of working a
+    problem through. Do not mark down the lack of work experience.
+  entry: >
+    Expect sound basics and one or two real examples from study, internships or a first
+    job. Depth in one area is a bonus, not a requirement.
+  mid: >
+    Expect to work independently: correct knowledge, real examples from their own work,
+    and sensible handling of everyday problems.
+  senior: >
+    Expect depth, trade-offs between approaches, lessons from things that went wrong, and
+    judgement about what matters most.
+  lead: >
+    Expect answers that cover how work gets done by a team, not only their own tasks:
+    standards, risk, and how they would guide others to a decision.
+  executive: >
+    Expect answers about direction, risk and cost for the whole organisation, and the
+    ability to explain a technical choice to people from outside the field.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or fashionable terms; reward correct substance.
+  - Technical means the field of the role. Do not expect programming knowledge unless the
+    role is a programming role.
+  - A correct answer given in plain words scores the same as one given in jargon.
+  - Typed and spoken answers are scored by the same rules.

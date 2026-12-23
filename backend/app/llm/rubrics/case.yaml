@@ -1,0 +1,163 @@
+# Rubric for the case interview: the candidate works through a business, operational or
+# analytical problem step by step and ends with a recommendation. It scores how they
+# think the problem through, not how much they already know about the industry.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: case
+version: 1
+audience: >
+  A candidate for a role in any field, working through a case put to them in steps by
+  one AI interviewer in a practice interview, and ending with a recommendation.
+
+dimensions:
+  - key: structuring
+    label: Structuring the problem
+    weight: 0.25
+    definition: >
+      How well the candidate breaks the problem into parts that cover it without
+      overlapping, and says how they will approach it.
+    not_this: >
+      Using a named framework. A framework is a means, not a score; a clear structure of
+      their own scores as high.
+    anchors:
+      "0-2": >
+        No structure: starts with a guess or answers a different question.
+      "3-4": >
+        Lists some points, but they overlap or miss a major part of the problem.
+      "5-6": >
+        A reasonable breakdown, but it is not tied to the question or not followed
+        through.
+      "7-8": >
+        A clear breakdown that covers the problem, is tied to the question, and is
+        followed in the order of the work.
+      "9-10": >
+        A clear structure that is adapted as new facts arrive, and that points to the
+        parts that matter most.
+
+  - key: analysis
+    label: Analysis and numbers
+    weight: 0.25
+    definition: >
+      How well the candidate uses the facts and figures given: sound reasoning from the
+      data, correct arithmetic or estimates, and checking that the result makes sense.
+    not_this: >
+      Mental arithmetic speed or a background in finance. A small slip that the
+      candidate notices and corrects is not a fault.
+    anchors:
+      "0-2": >
+        Ignores the facts given, or draws a conclusion the facts do not support.
+      "3-4": >
+        Uses some of the data but makes errors that change the answer, or does not
+        connect the numbers to the question.
+      "5-6": >
+        Uses the main data correctly, but does not check it or draw out what it means.
+      "7-8": >
+        Uses the data correctly, makes sensible assumptions that are stated, and says
+        what the result means.
+      "9-10": >
+        Accurate and insightful: makes and tests assumptions, checks that the result is
+        reasonable, and spots what the data does not show.
+
+  - key: prioritising
+    label: Prioritising what matters
+    weight: 0.15
+    definition: >
+      How well the candidate separates the few things that drive the answer from the
+      many that do not, and spends effort on the first.
+    not_this: >
+      Covering as many areas as possible. Leaving something out for a stated reason is
+      good prioritising.
+    anchors:
+      "0-2": >
+        Treats everything as equal, or dwells on a detail that does not matter.
+      "3-4": >
+        Follows the interviewer's lead, or spreads effort evenly with no sense of what
+        matters most.
+      "5-6": >
+        Sees which areas are likely to matter, but does not say why or act on it.
+      "7-8": >
+        Picks the most important areas with reasons, and spends the effort there.
+      "9-10": >
+        Focuses on what drives the answer, says what is set aside and why, and changes
+        focus when new facts require it.
+
+  - key: recommendation
+    label: Making and defending a recommendation
+    weight: 0.20
+    definition: >
+      How clearly the candidate reaches a recommendation, backs it with the work done,
+      and deals with risks and objections.
+    not_this: >
+      Reaching the recommendation the case writer had in mind. A different, well-backed
+      recommendation scores in full.
+    anchors:
+      "0-2": >
+        Gives no recommendation, or one with no connection to the analysis.
+      "3-4": >
+        Gives a recommendation, but without reasons, or hedges so much that it is not a
+        recommendation.
+      "5-6": >
+        Gives a clear recommendation with some support, but leaves out risks or what to
+        do next.
+      "7-8": >
+        Gives a clear recommendation, supports it with the analysis, and names the main
+        risks and next steps.
+      "9-10": >
+        A decisive recommendation backed by the analysis, with the risks weighed,
+        alternatives considered and next steps stated; holds a position when challenged
+        for good reasons and changes it for good reasons.
+
+  - key: communication
+    label: Clear communication
+    weight: 0.15
+    definition: >
+      How clearly and concisely the candidate explains their thinking at each step, so
+      that the interviewer can follow it.
+    not_this: >
+      Accent, speaking speed or polish of the wording. A short answer that makes its
+      point is clear.
+    anchors:
+      "0-2": >
+        The thinking cannot be followed.
+      "3-4": >
+        Gives conclusions with no reasoning, or talks at length without a point.
+      "5-6": >
+        Mostly understandable, but long, repetitive or missing the main point at
+        times.
+      "7-8": >
+        States what they are doing, explains their reasoning step by step, and keeps to
+        the point.
+      "9-10": >
+        Easy to follow at every step, with a short summary at the end that stands on its
+        own.
+
+level_notes:
+  intern: >
+    Expect a sensible, simple structure and clear reasoning with the facts given. Do not
+    expect industry knowledge or polished frameworks.
+  entry: >
+    Expect a clear structure, correct use of the main facts and a recommendation with a
+    reason. Guidance from the interviewer is acceptable.
+  mid: >
+    Expect to lead the case: their own structure, correct analysis, and a clear
+    recommendation with risks.
+  senior: >
+    Expect insight beyond the numbers, trade-offs between options, and a recommendation
+    that considers how it would be carried out.
+  lead: >
+    Expect the recommendation to consider the people and the organisation that would have
+    to carry it out, as well as the analysis.
+  executive: >
+    Expect a view of the whole organisation: strategic fit, risk, investment and timing,
+    with a decision that could be defended to a board.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or named frameworks; reward the thinking.
+  - Do not expect finance or consulting knowledge unless the case itself needs it.
+  - A different recommendation from the one the case writer expected is not an error if it
+    is backed by the work.
+  - Typed and spoken answers are scored by the same rules.

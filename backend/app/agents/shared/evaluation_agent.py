@@ -139,13 +139,14 @@ class EvaluationAgent:
     @staticmethod
     def _rubric_info(rubric: Rubric) -> dict[str, Any]:
         """How the interview was scored, for the feedback: which rubric and version, and
-        each dimension with its label and weight (so a screen need not know them)."""
+        each dimension with its label, short name and weight (so a screen need not know
+        them)."""
         return {
             "id": rubric.id,
             "version": rubric.version,
             "ref": rubric.ref,
             "dimensions": [
-                {"key": d.key, "label": d.label, "weight": d.weight}
+                {"key": d.key, "label": d.label, "short": d.short, "weight": d.weight}
                 for d in rubric.dimensions
             ],
         }

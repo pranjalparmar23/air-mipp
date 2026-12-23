@@ -18,7 +18,8 @@ What a file holds (see `.claude/skills/interview-rubric-authoring/SKILL.md`):
                    because it is stored with the feedback it produced
     audience       one line: who is scored and in which setting
     dimensions     3 to 5 of them. Each has a snake_case `key` (stable: it is stored in
-                   feedback and shown by the app), a `label`, a `weight`, a one-line
+                   feedback and shown by the app), a `label`, a `short` name (at most
+                   16 characters, for the axes of a chart), a `weight`, a one-line
                    `definition`, a one-line `not_this` (what is NOT scored here), and
                    `anchors`: what an answer looks like in each score band, 0-2 to 9-10
     level_notes    one line for each seniority level in roles.yaml: what a strong answer
@@ -53,6 +54,8 @@ BANDS = ("0-2", "3-4", "5-6", "7-8", "9-10")
 
 MIN_DIMENSIONS = 3
 MAX_DIMENSIONS = 5
+# The longest `short` name of a dimension: it is written beside a corner of a chart.
+MAX_SHORT_LENGTH = 16
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _KEY = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
@@ -64,7 +67,15 @@ _RUBRIC_KEYS = {
     "level_notes",
     "fairness_notes",
 }
-_DIMENSION_KEYS = {"key", "label", "weight", "definition", "not_this", "anchors"}
+_DIMENSION_KEYS = {
+    "key",
+    "label",
+    "short",
+    "weight",
+    "definition",
+    "not_this",
+    "anchors",
+}
 # How far the weights may be from 1 before the file is refused. It only absorbs the way
 # decimal fractions such as 0.35 are stored.
 _WEIGHT_TOLERANCE = 1e-6
@@ -78,6 +89,7 @@ class RubricRegistryError(ValueError):
 class Dimension:
     key: str  # snake_case; stored in feedback, so it never changes once shipped
     label: str  # shown to the candidate
+    short: str  # a name for the axes of a chart; at most MAX_SHORT_LENGTH characters
     weight: float  # share of the overall score; the weights of a rubric add up to 1
     definition: str  # what this dimension measures
     not_this: str  # what it does not measure
@@ -196,9 +208,16 @@ def _parse_dimension(raw: Any, index: int, where: str) -> Dimension:
     if not 0 < weight <= 1:
         raise _fail(spot, f"'weight' must be above 0 and at most 1 (got {weight})")
 
+    short = _line(raw["short"], "short", spot)
+    if len(short) > MAX_SHORT_LENGTH:
+        raise _fail(
+            spot, f"'short' must be {MAX_SHORT_LENGTH} characters or fewer ({short!r})"
+        )
+
     return Dimension(
         key=key,
         label=_line(raw["label"], "label", spot),
+        short=short,
         weight=float(weight),
         definition=_line(raw["definition"], "definition", spot),
         not_this=_line(raw["not_this"], "not_this", spot),

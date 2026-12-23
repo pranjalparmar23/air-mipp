@@ -393,6 +393,8 @@ class RubricDimension(BaseModel):
 
     key: str
     label: str
+    # A name of at most 16 characters, for the axes of a chart.
+    short: str
     weight: float
 
 

@@ -1,0 +1,169 @@
+# Rubric for the phone screen: a short first conversation in which a recruiter checks that
+# the candidate and the role are worth a longer talk. It scores short, clear answers on
+# the basics, not depth.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: phone-screen
+version: 1
+audience: >
+  A candidate for a role in any field, in a short first screening conversation with one
+  AI interviewer, answering the basic questions a recruiter asks before a full
+  interview.
+
+dimensions:
+  - key: introduction
+    label: Short, clear introduction
+    weight: 0.20
+    definition: >
+      How well the candidate says in under a minute who they are, what they have done and
+      what they are looking for, in a way that fits the role.
+    not_this: >
+      A memorised speech, a long life story, or a particular career path. A plain,
+      relevant summary is what counts.
+    anchors:
+      "0-2": >
+        Gives no introduction, or one that says nothing about their work or aims.
+      "3-4": >
+        Gives a list of facts or a long history with no link to the role.
+      "5-6": >
+        Gives a clear outline of who they are and what they have done, but does not link
+        it to the role.
+      "7-8": >
+        A brief, relevant summary that links their background to the role and says what
+        they are looking for.
+      "9-10": >
+        A short, well-aimed introduction that makes the listener want to hear more, with
+        one or two points that are specific to this role.
+
+  - key: motivation
+    label: Motivation for the role
+    weight: 0.20
+    definition: >
+      How well the candidate explains why they want this role and this kind of work, in
+      reasons that are specific and believable.
+    not_this: >
+      Praise for the company, or reasons that would fit any job. Honest, specific reasons
+      count, including practical ones.
+    anchors:
+      "0-2": >
+        Gives no reason, or a reason that does not relate to the work.
+      "3-4": >
+        Gives a general reason such as wanting a job, growth or a good company.
+      "5-6": >
+        Gives a believable reason, but nothing that links to the role or their
+        background.
+      "7-8": >
+        Gives specific reasons that connect the role to their interests and experience.
+      "9-10": >
+        Gives clear, honest and specific reasons backed by what they have done, and shows
+        they know what the role involves.
+
+  - key: requirements
+    label: Meeting the basic requirements
+    weight: 0.25
+    definition: >
+      How clearly the candidate shows that they meet the stated basic requirements of the
+      role, such as experience, qualifications, skills or licences, with a brief fact or
+      example for each.
+    not_this: >
+      Having every requirement. Say plainly what is missing: an honest gap, stated
+      clearly, is scored for clarity and not as a failure.
+    anchors:
+      "0-2": >
+        Does not answer on the requirements, or claims them with nothing to support it.
+      "3-4": >
+        Claims most requirements but cannot give a single fact or example, or answers a
+        different question.
+      "5-6": >
+        Covers the main requirements, but some are claimed without detail or the answers
+        are unclear.
+      "7-8": >
+        Covers each requirement with a clear fact or short example, and states any gap
+        plainly.
+      "9-10": >
+        Covers each requirement precisely and briefly, with evidence, and says how they
+        would close any gap.
+
+  - key: logistics
+    label: Availability and expectations
+    weight: 0.15
+    definition: >
+      How clearly and realistically the candidate states practical matters the recruiter
+      needs to know: when they could start, how they would work, and what they expect from
+      the role.
+    not_this: >
+      Whether their availability or expectations suit this employer, or any personal
+      circumstance. Only the clarity and realism of what they say is scored.
+    anchors:
+      "0-2": >
+        Does not answer, or gives answers that contradict each other.
+      "3-4": >
+        Gives vague answers such as "anytime" or "flexible" with nothing more, or
+        becomes evasive.
+      "5-6": >
+        Gives some of the practical details, but leaves out important ones or is unclear
+        about what is firm.
+      "7-8": >
+        States start date, working arrangements and expectations clearly, and says what
+        is fixed and what is open.
+      "9-10": >
+        States every practical matter clearly, explains what is flexible and why, and
+        asks the useful questions about the next steps.
+
+  - key: concision
+    label: Concise answers
+    weight: 0.20
+    definition: >
+      How well the candidate answers each question briefly and to the point, with the key
+      fact first, and stops when the question is answered.
+    not_this: >
+      Making answers as short as possible. An answer is concise when nothing could be cut
+      without losing something the recruiter needs.
+    anchors:
+      "0-2": >
+        Answers in a word or two with nothing usable, or talks at length without
+        answering.
+      "3-4": >
+        Often much too long or too short; the recruiter must ask again to get the fact.
+      "5-6": >
+        Answers the question, but with extra detail, or leaves out a detail that was
+        needed.
+      "7-8": >
+        Gives the key fact first, adds only what is needed, and stops.
+      "9-10": >
+        Every answer is brief, complete and in the right order, so the recruiter learns
+        what they need in the least time.
+
+level_notes:
+  intern: >
+    Expect a simple introduction from study and projects and honest reasons. Do not
+    expect work experience to meet the requirements.
+  entry: >
+    Expect an introduction built on study, internships or a first job, and plain
+    answers on whether they meet the basic requirements.
+  mid: >
+    Expect a focused introduction, evidence for each requirement from real work, and
+    clear practical answers.
+  senior: >
+    Expect a short account of scope and results, evidence for the requirements at depth,
+    and a realistic view of expectations.
+  lead: >
+    Expect a short account of people and results led, and clear expectations about the
+    scope of the role.
+  executive: >
+    Expect a short account of scope, results and why this move, and clear expectations on
+    mandate and timing.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or polished sales talk; reward clear substance.
+  - Do not score the level of a salary expectation; score only whether it is stated
+    clearly and realistically.
+  - Do not score personal circumstances, such as family, health or the reason for a gap in
+    work. A candidate need not give them.
+  - A short answer that gives the fact needed is complete; do not mark it down for
+    being short.
+  - Typed and spoken answers are scored by the same rules.

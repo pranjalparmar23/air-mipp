@@ -1,0 +1,142 @@
+# Rubric for the panel interview: one AI voices several interviewers, who each ask from
+# their own angle, and the candidate answers all of them. It scores how the candidate
+# copes with being questioned by several people, not only the content of each answer.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: panel
+version: 1
+audience: >
+  A candidate for a role in any field, answering a panel of several interviewers (voiced
+  by one AI interviewer) who ask about different parts of the role in a practice
+  interview.
+
+dimensions:
+  - key: consistency
+    label: Consistent answers across the panel
+    weight: 0.25
+    definition: >
+      Whether what the candidate says to one interviewer fits with what they say to the
+      others: the same facts, the same priorities and the same account of themselves.
+    not_this: >
+      Repeating the same words. Answers should differ in emphasis for each interviewer
+      while the facts stay the same.
+    anchors:
+      "0-2": >
+        Contradicts themselves on facts or on what they want, in a way that cannot be
+        explained.
+      "3-4": >
+        Gives different versions of the same event or goal to different interviewers.
+      "5-6": >
+        Mostly consistent, with one or two points that do not quite match and are not
+        explained.
+      "7-8": >
+        Consistent on the facts and on their priorities, and adjusts the emphasis for the
+        question.
+      "9-10": >
+        Presents one clear picture of themselves across all questions, links later
+        answers back to earlier ones, and corrects any slip openly.
+
+  - key: addressing_each_person
+    label: Answering the person who asked
+    weight: 0.20
+    definition: >
+      How well the candidate answers the question that each interviewer actually asked,
+      for the concern that interviewer showed, and notices who is asking.
+    not_this: >
+      Using each interviewer's name, or flattery. What counts is whether each person's
+      question and concern is answered.
+    anchors:
+      "0-2": >
+        Answers a different question from the one asked, or ignores some interviewers.
+      "3-4": >
+        Answers the topic but not the point of the question, or gives every interviewer
+        the same prepared speech.
+      "5-6": >
+        Answers each question, but does not tailor the answer to the concern that
+        interviewer raised.
+      "7-8": >
+        Answers each question directly and pitches the answer to what that interviewer
+        evidently cares about.
+      "9-10": >
+        Reads each interviewer's concern, answers it fully and briefly, and links the
+        answer to others on the panel where it helps.
+
+  - key: follow_ups
+    label: Handling follow-ups from several angles
+    weight: 0.30
+    definition: >
+      How well the candidate responds when a second or third interviewer pushes on, or
+      questions from a different angle, something they have already said.
+    not_this: >
+      Never changing their view. Holding a position for good reasons and changing it for
+      good reasons both count.
+    anchors:
+      "0-2": >
+        Drops the earlier answer when challenged, or repeats it unchanged with nothing
+        new.
+      "3-4": >
+        Gets defensive or vague when pressed, and does not answer the new angle.
+      "5-6": >
+        Answers the follow-up, but only partly, or loses the thread of the earlier
+        answer.
+      "7-8": >
+        Takes the new angle on board, builds on the earlier answer, and gives a clear
+        reply.
+      "9-10": >
+        Welcomes the challenge, shows new depth under it, and either defends the position
+        with new reasons or changes it and says why.
+
+  - key: composure
+    label: Composure under questioning
+    weight: 0.25
+    definition: >
+      How steadily the candidate keeps answering well when the questioning is fast,
+      pointed or comes from several directions, as shown in what they say and do.
+    not_this: >
+      Nervousness, pauses, filler words or voice. Do not score how calm or loud the
+      candidate seems. Composure is judged only by whether the answers stay clear.
+    anchors:
+      "0-2": >
+        The answers break down: they stop answering, or give a string of unconnected
+        statements.
+      "3-4": >
+        The quality of the answers falls sharply when pressed, and does not recover.
+      "5-6": >
+        Keeps going under pressure, but the answers are shorter or less clear than at the
+        start.
+      "7-8": >
+        The answers stay clear and on the question under pressure, and a stumble is
+        recovered.
+      "9-10": >
+        Answers stay clear and well organised throughout, a hard question is
+        acknowledged and handled, and they ask for clarification when it is needed.
+
+level_notes:
+  intern: >
+    Expect to cope with a friendly panel and answer plainly. Do not expect them to manage
+    competing interests among the interviewers.
+  entry: >
+    Expect clear answers to each interviewer and willingness to ask for a question to be
+    repeated. Do not expect smooth handling of challenge.
+  mid: >
+    Expect consistent, direct answers and a sound response to a pointed follow-up.
+  senior: >
+    Expect them to handle competing concerns from different interviewers and to hold or
+    change a position with good reasons.
+  lead: >
+    Expect them to balance the interests of the interviewers, bring a team view, and stay
+    clear when challenged on decisions.
+  executive: >
+    Expect command of competing interests, a consistent account of decisions and their
+    cost, and calm handling of hostile or probing questions.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or forceful delivery; reward clear substance.
+  - Do not mark down a candidate for pausing, asking for a question to be repeated, or
+    asking what is meant.
+  - Do not mark a candidate down for politely disagreeing with an interviewer.
+  - Typed and spoken answers are scored by the same rules.

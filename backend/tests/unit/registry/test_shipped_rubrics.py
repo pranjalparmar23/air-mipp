@@ -19,6 +19,8 @@ from app.registry import (
     get_registry,
     get_rubric,
     get_rubrics,
+    list_interview_types,
+    types_without_rubric,
 )
 from app.registry.rubrics import Rubric
 
@@ -93,6 +95,45 @@ EXPECTED = {
             ("prioritising", 0.15),
             ("recommendation", 0.20),
             ("communication", 0.15),
+        ),
+    ),
+    "panel": (
+        1,
+        (
+            ("consistency", 0.25),
+            ("addressing_each_person", 0.20),
+            ("follow_ups", 0.30),
+            ("composure", 0.25),
+        ),
+    ),
+    "phone-screen": (
+        1,
+        (
+            ("introduction", 0.20),
+            ("motivation", 0.20),
+            ("requirements", 0.25),
+            ("logistics", 0.15),
+            ("concision", 0.20),
+        ),
+    ),
+    "campus-hr": (
+        1,
+        (
+            ("self_introduction", 0.20),
+            ("strengths_gaps", 0.20),
+            ("studies_projects", 0.25),
+            ("company_motivation", 0.15),
+            ("communication", 0.20),
+        ),
+    ),
+    "board": (
+        1,
+        (
+            ("field_and_rules", 0.25),
+            ("judgement_ethics", 0.25),
+            ("composure", 0.15),
+            ("record", 0.15),
+            ("staying_on_question", 0.20),
         ),
     ),
 }
@@ -182,6 +223,30 @@ class TestEveryShippedRubric:
         assert found is not None and found.selectable
 
 
+class TestEverySelectableTypeHasARubric:
+    """No type the app offers may be scored with `general` by accident."""
+
+    def test_every_selectable_type_has_its_own_file(self):
+        ids = [t.id for t in list_interview_types()]
+        assert ids, "the registry offers no interview type"
+        assert types_without_rubric(ids) == ()
+
+    def test_every_rubric_but_general_belongs_to_a_selectable_type(self):
+        selectable = {t.id for t in list_interview_types()}
+        assert set(SHIPPED) - {FALLBACK_RUBRIC} == selectable
+
+    def test_the_types_that_cannot_run_yet_have_none(self):
+        # P9-16: group discussion, presentation and aptitude are listed, not runnable.
+        # When one becomes runnable it needs a rubric, and this test then fails on the
+        # test above instead of here.
+        for item in list_interview_types(selectable_only=False):
+            if not item.selectable and item.id != FALLBACK_RUBRIC:
+                assert item.id not in SHIPPED
+
+    def test_a_missing_file_is_detected(self):
+        assert types_without_rubric(["technical", "no-such-type"]) == ("no-such-type",)
+
+
 class TestMatchesTheType:
     """A rubric must grow out of what its interview type says it looks at."""
 
@@ -222,3 +287,31 @@ class TestKnownWordings:
         assert "framework" in notes
         structuring = get_rubric("case").dimension("structuring")
         assert structuring is not None and "framework" in structuring.not_this.lower()
+
+    def test_campus_hr_ignores_the_college_and_the_marks(self):
+        notes = " ".join(get_rubric("campus-hr").fairness_notes).lower()
+        assert "college" in notes and "marks" in notes
+
+    def test_phone_screen_does_not_score_the_size_of_a_salary(self):
+        notes = " ".join(get_rubric("phone-screen").fairness_notes).lower()
+        assert "salary" in notes
+
+    def test_phone_screen_does_not_score_personal_circumstances(self):
+        notes = " ".join(get_rubric("phone-screen").fairness_notes).lower()
+        assert "personal circumstances" in notes
+        logistics = get_rubric("phone-screen").dimension("logistics")
+        assert logistics is not None
+        assert "personal circumstance" in logistics.not_this.lower()
+
+    def test_board_favours_no_political_position(self):
+        notes = " ".join(get_rubric("board").fairness_notes).lower()
+        assert "political" in notes
+
+    def test_panel_does_not_mark_down_asking_for_a_repeat(self):
+        notes = " ".join(get_rubric("panel").fairness_notes).lower()
+        assert "repeated" in notes
+
+    def test_panel_composure_is_not_about_nervousness(self):
+        composure = get_rubric("panel").dimension("composure")
+        assert composure is not None
+        assert "nervousness" in composure.not_this.lower()

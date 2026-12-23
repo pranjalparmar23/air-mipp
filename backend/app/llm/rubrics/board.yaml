@@ -1,0 +1,167 @@
+# Rubric for the board-style interview: a formal interview before a board or committee,
+# such as for a public-sector, regulated or senior appointment. It scores knowledge of the
+# field and its rules, judgement, an honest account of the candidate's record, and
+# answers that stay on the question in a formal setting.
+#
+# How to change this file: .claude/skills/interview-rubric-authoring/SKILL.md.
+# Raise `version` whenever a dimension or any wording changes.
+
+id: board
+version: 1
+audience: >
+  A candidate for an appointment or role in any field, answering the formal questions of
+  a board or committee (voiced by one AI interviewer) in a practice interview.
+
+dimensions:
+  - key: field_and_rules
+    label: Knowledge of the field and its rules
+    weight: 0.25
+    definition: >
+      How correct and complete the candidate's knowledge is of their field, and of the
+      laws, rules, standards or procedures that govern it.
+    not_this: >
+      Reciting a syllabus or section numbers from memory, or knowledge of rules outside
+      the field. Understanding what the rule is for, and how it applies, counts more than
+      the exact wording.
+    anchors:
+      "0-2": >
+        Wrong or unaware of the basic rules and principles of the field.
+      "3-4": >
+        Knows that rules exist, but states them wrongly or cannot say what they are for.
+      "5-6": >
+        States the main rules and principles correctly, with little on how they apply.
+      "7-8": >
+        Correct on the rules and what they are for, and applies them to the case in the
+        question.
+      "9-10": >
+        Correct and current, explains how the rules work together and where they are
+        under debate, and applies them well to a hard case.
+
+  - key: judgement_ethics
+    label: Judgement and ethics
+    weight: 0.25
+    definition: >
+      How sound and principled the candidate's decisions are in a difficult case, and how
+      well they weigh the public, the people affected and the rules.
+    not_this: >
+      Holding any particular political, social or personal view. The reasoning is scored,
+      not which side of an arguable question they take.
+    anchors:
+      "0-2": >
+        Would act improperly, or dismisses the ethical side of the problem.
+      "3-4": >
+        Sees the problem, but would favour convenience or their own interest over the
+        rules and the people affected.
+      "5-6": >
+        A reasonable decision within the rules, but does not weigh the people affected or
+        the other options.
+      "7-8": >
+        A fair, well-reasoned decision that considers the rules, the people affected and
+        the alternatives.
+      "9-10": >
+        A principled, balanced decision that faces the hard trade-offs openly, and that
+        they would be willing to explain publicly.
+
+  - key: composure
+    label: Composure in a formal setting
+    weight: 0.15
+    definition: >
+      How steadily the candidate keeps answering well in a formal, serious or testing
+      setting, shown by answers that remain organised and respectful when challenged.
+    not_this: >
+      Nervousness, pauses, voice, or formality of language. A plain, respectful answer
+      scores the same as a very formal one.
+    anchors:
+      "0-2": >
+        The answers fall apart under challenge, or become hostile or evasive.
+      "3-4": >
+        The answers lose their order when challenged, and do not recover.
+      "5-6": >
+        Stays respectful and keeps answering, but the answers are less clear under
+        challenge.
+      "7-8": >
+        Remains respectful and organised when challenged, and holds a position or
+        revises it with reasons.
+      "9-10": >
+        Stays clear and respectful throughout, handles a hostile or unexpected question
+        well, and treats the board's challenge as a fair question.
+
+  - key: record
+    label: Clear account of their record
+    weight: 0.15
+    definition: >
+      How clearly, honestly and consistently the candidate describes what they have done,
+      what they were responsible for and what resulted, including what went wrong.
+    not_this: >
+      Having a long or impressive record. A short record described honestly and
+      consistently scores well.
+    anchors:
+      "0-2": >
+        Cannot give an account of what they have done, or the account contradicts
+        itself.
+      "3-4": >
+        Gives a list of roles or titles with little about their own responsibility or
+        results.
+      "5-6": >
+        Describes their roles and results, but is unclear on their own part or leaves out
+        setbacks.
+      "7-8": >
+        A clear, consistent account of their own responsibility and results, and is open
+        about a setback.
+      "9-10": >
+        A clear, specific and consistent account that can bear questioning, with
+        accountability for setbacks and what changed after them.
+
+  - key: staying_on_question
+    label: Answers that stay on the question
+    weight: 0.20
+    definition: >
+      How well the candidate answers the question that was asked, directly and in order,
+      without drifting to what they would rather talk about.
+    not_this: >
+      Short answers as such. A longer answer that stays on the question is on the
+      question.
+    anchors:
+      "0-2": >
+        Answers a different question, or avoids the question that was asked.
+      "3-4": >
+        Starts on the question but drifts away from it, and does not come back.
+      "5-6": >
+        Answers the question, but with material that is not needed, or after a long
+        preamble.
+      "7-8": >
+        Answers the question first, adds only what supports it, and stops.
+      "9-10": >
+        Answers every question directly and completely, and asks to clarify a question
+        that is unclear before answering it.
+
+level_notes:
+  intern: >
+    A board interview for this level is unusual. Expect an understanding of the main
+    rules of the field and straightforward, honest answers.
+  entry: >
+    Expect the basics of the field and its rules, clear and honest answers, and a record
+    drawn from study and early work.
+  mid: >
+    Expect sound working knowledge of the rules, fair decisions in ordinary difficult
+    cases, and a clear record of their own responsibilities.
+  senior: >
+    Expect depth on the rules and how they apply, careful judgement in hard cases, and
+    accountability for decisions in their record.
+  lead: >
+    Expect judgement that includes the people they lead and the organisation, and an
+    account of how they handled responsibility for others' work.
+  executive: >
+    Expect command of the rules and public accountability, hard trade-offs faced openly,
+    and an account of decisions with cost and consequence.
+
+fairness_notes:
+  - Judge what the candidate said, not how it sounded, and not who they appear to be.
+  - Do not use name, gender, age, nationality, school, region or accent for any score.
+  - Do not reward length, confident tone or formality of language; reward correct, honest
+    substance.
+  - Score the reasoning and not the opinion; do not favour any political position or
+    party.
+  - Do not expect knowledge of the rules of a place or body that the question does not
+    name.
+  - Typed and spoken answers are scored by the same rules.

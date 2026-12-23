@@ -52,6 +52,7 @@ class TestFeedbackSchema:
         assert dimensions[0] == {
             "key": "field_knowledge",
             "label": "Knowledge of the field",
+            "short": "Knowledge",
             "weight": 0.30,
         }
         assert sum(d["weight"] for d in dimensions) == pytest.approx(1.0)
@@ -68,6 +69,12 @@ class TestFeedbackSchema:
     def test_a_rubric_entry_needs_its_identity(self, missing):
         data = _scored("technical")
         del data["rubric"][missing]
+        with pytest.raises(ValidationError):
+            InterviewFeedbackResponse(**data)
+
+    def test_a_dimension_needs_its_short_name(self):
+        data = _scored("technical")
+        del data["rubric"]["dimensions"][0]["short"]
         with pytest.raises(ValidationError):
             InterviewFeedbackResponse(**data)
 

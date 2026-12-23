@@ -26,6 +26,7 @@ from app.registry import (
 from app.registry.rubrics import (
     DEFAULT_RUBRICS_DIR,
     MAX_DIMENSIONS,
+    MAX_SHORT_LENGTH,
     MIN_DIMENSIONS,
     build_rubric,
     build_rubrics,
@@ -39,6 +40,7 @@ def _dimension(key: str, weight: float) -> dict:
     return {
         "key": key,
         "label": key.replace("_", " ").title(),
+        "short": key.title(),
         "weight": weight,
         "definition": f"What {key} measures.",
         "not_this": f"What {key} does not measure.",
@@ -230,7 +232,8 @@ class TestDimensionRefusals:
             _build(data)
 
     @pytest.mark.parametrize(
-        "field", ["key", "label", "weight", "definition", "not_this", "anchors"]
+        "field",
+        ["key", "label", "short", "weight", "definition", "not_this", "anchors"],
     )
     def test_each_dimension_field_is_required(self, field):
         data = _rubric()
@@ -254,12 +257,32 @@ class TestDimensionRefusals:
             _build(data)
 
     @pytest.mark.parametrize("bad", ["", "   ", None, 3])
-    @pytest.mark.parametrize("field", ["label", "definition", "not_this"])
+    @pytest.mark.parametrize("field", ["label", "short", "definition", "not_this"])
     def test_dimension_text_must_not_be_empty(self, field, bad):
         data = _rubric()
         data["dimensions"][0][field] = bad
         with pytest.raises(RubricRegistryError, match=f"'{field}'"):
             _build(data)
+
+    def test_a_short_name_may_be_sixteen_characters(self):
+        data = _rubric()
+        data["dimensions"][0]["short"] = "x" * MAX_SHORT_LENGTH
+        assert len(_build(data).dimensions[0].short) == MAX_SHORT_LENGTH
+
+    @pytest.mark.parametrize("length", [MAX_SHORT_LENGTH + 1, 40])
+    def test_a_longer_short_name_is_refused(self, length):
+        data = _rubric()
+        data["dimensions"][0]["short"] = "x" * length
+        with pytest.raises(RubricRegistryError, match="16 characters or fewer"):
+            _build(data)
+
+    def test_the_short_name_is_read(self):
+        assert _build(_rubric()).dimensions[1].short == "Beta"
+
+    def test_a_short_name_is_squeezed_to_one_line(self):
+        data = _rubric()
+        data["dimensions"][0]["short"] = "Two\n  words\n"
+        assert _build(data).dimensions[0].short == "Two words"
 
     @pytest.mark.parametrize("bad", [0, -0.1, 1.01, "0.5", None, True])
     def test_a_weight_must_be_a_share_of_one(self, bad):

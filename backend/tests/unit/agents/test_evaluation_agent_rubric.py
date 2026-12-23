@@ -309,6 +309,9 @@ class TestRubricInTheResult:
         assert [d["label"] for d in dimensions] == [
             d.label for d in TECHNICAL.dimensions
         ]
+        assert [d["short"] for d in dimensions] == [
+            d.short for d in TECHNICAL.dimensions
+        ]
         assert sum(d["weight"] for d in dimensions) == pytest.approx(1.0)
 
     @pytest.mark.asyncio
@@ -509,6 +512,7 @@ class TestPromptText:
                 {
                     "key": key,
                     "label": key.title(),
+                    "short": key.title(),
                     "weight": weight,
                     "definition": "Means {this} thing.",
                     "not_this": "Not {that}.",

@@ -22,7 +22,7 @@ from app.registry import (
     list_interview_types,
     types_without_rubric,
 )
-from app.registry.rubrics import Rubric
+from app.registry.rubrics import MAX_SHORT_LENGTH, Rubric
 
 LEVEL_IDS = tuple(lv.id for lv in get_registry().list_levels())
 SHIPPED = get_rubrics().ids()
@@ -139,6 +139,57 @@ EXPECTED = {
 }
 
 
+# The short names are written beside the corners of the radar chart on the feedback screen.
+# `general` keeps the names that screen used before rubrics existed.
+SHORTS = {
+    "general": ("Comm.", "Technical", "Problem solving", "Confidence"),
+    "technical": ("Knowledge", "Problem solving", "Application", "Explaining"),
+    "behavioral": (
+        "Structure",
+        "Ownership",
+        "Conflict",
+        "Self-awareness",
+        "Motivation",
+    ),
+    "situational": (
+        "Judgement",
+        "Priorities",
+        "Procedure",
+        "Under pressure",
+        "Ethics",
+    ),
+    "case": (
+        "Structure",
+        "Analysis",
+        "Priorities",
+        "Recommendation",
+        "Communication",
+    ),
+    "panel": ("Consistency", "Each person", "Follow-ups", "Composure"),
+    "phone-screen": (
+        "Introduction",
+        "Motivation",
+        "Requirements",
+        "Availability",
+        "Concision",
+    ),
+    "campus-hr": (
+        "Introduction",
+        "Strengths & gaps",
+        "Studies",
+        "Company fit",
+        "Communication",
+    ),
+    "board": (
+        "Field & rules",
+        "Judgement",
+        "Composure",
+        "Record",
+        "On the question",
+    ),
+}
+
+
 class TestPinned:
     @pytest.mark.parametrize("rubric_id", sorted(EXPECTED))
     def test_version_keys_and_weights(self, rubric_id):
@@ -149,9 +200,14 @@ class TestPinned:
         assert tuple((d.key, d.weight) for d in rubric.dimensions) == dimensions
 
     def test_a_new_rubric_must_be_added_to_the_pins(self):
-        assert set(SHIPPED) == set(
-            EXPECTED
-        ), "a rubric file was added or removed: update EXPECTED in this test"
+        added = "a rubric file was added or removed: update EXPECTED and SHORTS here"
+        assert set(SHIPPED) == set(EXPECTED), added
+        assert set(SHIPPED) == set(SHORTS), added
+
+    @pytest.mark.parametrize("rubric_id", sorted(SHORTS))
+    def test_the_short_names(self, rubric_id):
+        shorts = tuple(d.short for d in get_rubric(rubric_id).dimensions)
+        assert shorts == SHORTS[rubric_id]
 
 
 class TestEveryShippedRubric:
@@ -186,6 +242,14 @@ class TestEveryShippedRubric:
     def test_a_dimension_says_what_it_is_not(self, rubric_id):
         for dimension in get_rubric(rubric_id).dimensions:
             assert dimension.not_this != dimension.definition, dimension.key
+
+    @pytest.mark.parametrize("rubric_id", SHIPPED)
+    def test_short_names_fit_a_chart_and_are_not_repeated(self, rubric_id):
+        shorts = [d.short for d in get_rubric(rubric_id).dimensions]
+        assert len(set(shorts)) == len(shorts)
+        for short in shorts:
+            assert 0 < len(short) <= MAX_SHORT_LENGTH, short
+            assert short == short.strip() and "\n" not in short
 
     @pytest.mark.parametrize("rubric_id", SHIPPED)
     def test_labels_are_not_repeated(self, rubric_id):

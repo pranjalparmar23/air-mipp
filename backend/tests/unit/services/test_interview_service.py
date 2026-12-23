@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from app.agents.shared.evaluation_agent import EvaluationAgent
 from app.agents.shared.memory_agent import MemoryAgent
 from app.services import interview_service as interview_module
 from app.services.delivery_metrics import combine
@@ -78,14 +79,19 @@ class FakeEvaluator:
         self.keywords: list[set[str]] = []  # the keyword arguments of each call
         self.companies: list[str] = []  # the company of each call
         self.spoken_answers: list[int] | None = None  # as of the latest call
+        self.scoring: list[dict] = []  # rubric, level and role_family of each call
 
     async def evaluate_interview(
-        self, history, *, company="", role="", spoken_answers=()
+        self, history, *, company="", role="", spoken_answers=(), **scoring
     ):
         self.calls += 1
-        self.keywords.append({"company", "role", "spoken_answers"})
+        # Only these may come with a rubric; anything else is a mistake in the service.
+        assert set(scoring) <= {"rubric", "level", "role_family"}, scoring
+        self.keywords.append({"company", "role", "spoken_answers", *scoring})
         self.companies.append(company)
         self.spoken_answers = list(spoken_answers)
+        self.scoring.append(scoring)
+        rubric = scoring.get("rubric")
         result = {
             "scores": {
                 "communication": 8.0,
@@ -98,6 +104,11 @@ class FakeEvaluator:
             "improvements": ["Be specific"],
             "summary": "Good.",
         }
+        if rubric is not None:
+            # as the real agent answers: one score for each rubric dimension, and the
+            # entry that says how the interview was scored
+            result["scores"] = {key: 7.0 for key in rubric.keys}
+            result["rubric"] = EvaluationAgent._rubric_info(rubric)
         if self.parse_error:
             result["_parse_error"] = True
         return result
@@ -889,7 +900,10 @@ class TestDeliveryFeedback:
 
         await svc.generate_feedback(sid, USER_ID)
 
-        assert svc.evaluator.keywords == [{"company", "role", "spoken_answers"}]
+        # nothing about delivery: only the answers' numbers and how to score them
+        assert svc.evaluator.keywords == [
+            {"company", "role", "spoken_answers", "rubric", "level", "role_family"}
+        ]
 
     @pytest.mark.asyncio
     async def test_delivery_does_not_change_the_scores(self, svc):
@@ -1439,3 +1453,184 @@ def test_start_session_takes_the_config_as_a_keyword_with_a_default():
 
     assert list(parameters) == ["self", "company", "role", "user_id", "config"]
     assert parameters["config"].default is None
+
+
+# ── Scoring by the rubric of the interview type (Phase 9, task 6, step 5) ────────
+
+
+class TestScoredByTheRubric:
+    @pytest.mark.asyncio
+    async def test_the_default_interview_is_scored_by_the_general_rubric(self, svc):
+        sid = (await _start(svc))["session_id"]
+        await _answer(svc, sid)
+
+        await svc.generate_feedback(sid, USER_ID)
+
+        scoring = svc.evaluator.scoring[0]
+        assert scoring["rubric"].id == "general"
+        assert scoring["level"] == "mid"
+        assert scoring["role_family"] == "general"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "interview_type",
+        ["technical", "behavioral", "situational", "case", "panel", "board"],
+    )
+    async def test_the_rubric_is_the_one_of_the_interview_type(
+        self, svc, interview_type
+    ):
+        config = _config(interview_type=interview_type)
+        sid = (await svc.start_session("Acme", "Analyst", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        await svc.generate_feedback(sid, USER_ID)
+
+        assert svc.evaluator.scoring[0]["rubric"].id == interview_type
+
+    @pytest.mark.asyncio
+    async def test_the_level_and_family_are_those_of_the_session(self, svc):
+        config = _config(role_family="sales", level="senior", interview_type="case")
+        sid = (await svc.start_session("Acme", "AE", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        await svc.generate_feedback(sid, USER_ID)
+
+        scoring = svc.evaluator.scoring[0]
+        assert (scoring["level"], scoring["role_family"]) == ("senior", "sales")
+
+    @pytest.mark.asyncio
+    async def test_the_scores_have_the_rubrics_dimensions(self, svc):
+        config = _config(interview_type="behavioral")
+        sid = (await svc.start_session("Acme", "Nurse", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        result = await svc.generate_feedback(sid, USER_ID)
+
+        assert list(result["scores"]) == [
+            "structure",
+            "ownership",
+            "conflict_pressure",
+            "self_awareness",
+            "motivation_fit",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_the_feedback_says_which_rubric_scored_it(self, svc):
+        config = _config(interview_type="technical")
+        sid = (await svc.start_session("Acme", "Nurse", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        result = await svc.generate_feedback(sid, USER_ID)
+
+        assert result["rubric"]["id"] == "technical"
+        assert result["rubric"]["ref"] == "technical-v1"
+        assert [d["key"] for d in result["rubric"]["dimensions"]] == list(
+            result["scores"]
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_rubric_entry_is_saved_and_served_again_unchanged(self, svc):
+        config = _config(interview_type="situational")
+        sid = (await svc.start_session("Acme", "Nurse", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        first = await svc.generate_feedback(sid, USER_ID)
+        saved = svc.rows[uuid.UUID(sid)]["feedback"]
+        second = await svc.generate_feedback(sid, USER_ID)
+
+        assert saved["rubric"] == first["rubric"]
+        assert second["rubric"] == first["rubric"]
+        assert svc.evaluator.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_cached_feedback_keeps_the_rubric_it_was_scored_with(
+        self, svc, monkeypatch
+    ):
+        config = _config(interview_type="technical")
+        sid = (await svc.start_session("Acme", "Nurse", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+        first = await svc.generate_feedback(sid, USER_ID)
+
+        # a later edit of the rubric file must not rewrite feedback already given
+        monkeypatch.setattr(
+            interview_module,
+            "get_rubric",
+            lambda _type: (_ for _ in ()).throw(AssertionError("not asked again")),
+        )
+        second = await svc.generate_feedback(sid, USER_ID)
+
+        assert second["rubric"] == first["rubric"]
+
+    @pytest.mark.asyncio
+    async def test_a_failed_scoring_is_not_saved(self, svc):
+        svc.evaluator = FakeEvaluator(parse_error=True)
+        config = _config(interview_type="case")
+        sid = (await svc.start_session("Acme", "Analyst", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        result = await svc.generate_feedback(sid, USER_ID)
+
+        assert result["parse_error"] is True
+        assert result["rubric"]["id"] == "case"
+        assert svc.rows[uuid.UUID(sid)]["feedback"] is None
+
+
+class TestScoredAsBeforeWithoutAConfig:
+    @pytest.mark.asyncio
+    async def test_a_session_from_before_set_ups_gets_no_rubric(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None
+        await _answer(svc, sid)
+
+        result = await svc.generate_feedback(sid, USER_ID)
+
+        assert svc.evaluator.scoring == [{}]
+        assert svc.evaluator.keywords == [{"company", "role", "spoken_answers"}]
+        assert "rubric" not in result
+        assert "rubric" not in svc.rows[uuid.UUID(sid)]["feedback"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stored", [{}, "oops", 7, [], {"interview_type": "gone"}])
+    async def test_a_config_that_cannot_be_read_is_scored_as_the_default(
+        self, svc, stored
+    ):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = stored
+        await _answer(svc, sid)
+
+        await svc.generate_feedback(sid, USER_ID)
+
+        scoring = svc.evaluator.scoring[0]
+        assert scoring["rubric"].id == "general"
+        assert (scoring["level"], scoring["role_family"]) == ("mid", "general")
+
+
+class TestScoringOf:
+    def test_no_config_gives_nothing(self):
+        assert InterviewService._scoring_of({"config": None}) == {}
+        assert InterviewService._scoring_of({}) == {}
+
+    def test_a_config_gives_the_rubric_level_and_family(self):
+        stored = _config(
+            role_family="design", level="lead", interview_type="panel"
+        ).to_stored()
+
+        scoring = InterviewService._scoring_of({"config": stored})
+
+        assert scoring["rubric"].id == "panel"
+        assert scoring["level"] == "lead"
+        assert scoring["role_family"] == "design"

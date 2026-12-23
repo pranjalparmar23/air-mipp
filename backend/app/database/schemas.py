@@ -388,6 +388,25 @@ class DeliveryFeedback(BaseModel):
     per_answer: List[DeliveryAnswer] = Field(default_factory=list)
 
 
+class RubricDimension(BaseModel):
+    """One dimension of the rubric that scored an interview."""
+
+    key: str
+    label: str
+    weight: float
+
+
+class RubricUsed(BaseModel):
+    """How an interview was scored (Phase 9, task 6): the rubric and its version, and its
+    dimensions in the order of `scores`. The weights are what turned the scores into
+    `overall_score`."""
+
+    id: str
+    version: int
+    ref: str
+    dimensions: List[RubricDimension] = Field(default_factory=list)
+
+
 class InterviewFeedbackResponse(BaseModel):
     scores: dict
     overall_score: float
@@ -397,6 +416,8 @@ class InterviewFeedbackResponse(BaseModel):
     parse_error: bool = False
     # None when no answer was spoken (or the numbers could not be kept).
     delivery: Optional[DeliveryFeedback] = None
+    # None for feedback saved before rubrics (scored on the four fixed dimensions).
+    rubric: Optional[RubricUsed] = None
 
 
 # ═════════════════════════════════════════════════════════════════════════════

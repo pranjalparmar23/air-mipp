@@ -643,10 +643,57 @@ curl -X POST "http://localhost:8000/api/candidate/interview/$SESSION_ID/speak" \
 #### `GET /api/candidate/interview/{session_id}/feedback`
 
 Response (`InterviewFeedbackResponse`): `scores` (object), `overall_score`,
-`strengths`, `improvements`, `summary`, `parse_error`, `delivery`.
+`strengths`, `improvements`, `summary`, `parse_error`, `delivery`, `rubric`.
 
 Feedback is generated once and cached on the session. Later calls return the same
 result.
+
+**How it is scored.** An interview that was started with a set-up (every interview started
+since Phase 9, task 5) is scored by the rubric of its interview type (`config.interview_type`),
+at its level, in its role family. The keys of `scores` are the dimensions of that rubric, in
+this order, each from 0 to 10:
+
+| Interview type | `scores` keys (weight) |
+|---|---|
+| `general` (the mixed mock interview) | `communication`, `technical_knowledge`, `problem_solving`, `confidence` (0.25 each) |
+| `technical` | `field_knowledge` (0.30), `problem_solving` (0.25), `application` (0.25), `explanation` (0.20) |
+| `behavioral` | `structure` (0.20), `ownership` (0.25), `conflict_pressure` (0.20), `self_awareness` (0.20), `motivation_fit` (0.15) |
+| `situational` | `judgement` (0.25), `prioritising` (0.20), `procedure` (0.20), `communication_under_pressure` (0.15), `ethics` (0.20) |
+| `case` | `structuring` (0.25), `analysis` (0.25), `prioritising` (0.15), `recommendation` (0.20), `communication` (0.15) |
+| `panel` | `consistency` (0.25), `addressing_each_person` (0.20), `follow_ups` (0.30), `composure` (0.25) |
+| `phone-screen` | `introduction` (0.20), `motivation` (0.20), `requirements` (0.25), `logistics` (0.15), `concision` (0.20) |
+| `campus-hr` | `self_introduction` (0.20), `strengths_gaps` (0.20), `studies_projects` (0.25), `company_motivation` (0.15), `communication` (0.20) |
+| `board` | `field_and_rules` (0.25), `judgement_ethics` (0.25), `composure` (0.15), `record` (0.15), `staying_on_question` (0.20) |
+
+Do not hard-code these keys in a client: read them from `rubric.dimensions`, which also gives
+the labels. `overall_score` is the weighted mean of the scores, worked out by the server with
+the weights above. The model gives only the dimension scores and the text, and it is never
+shown the weights. A dimension the model could not score (no evidence in the transcript)
+takes the weighted mean of the others.
+
+`rubric` says how the interview was scored:
+
+```json
+{
+  "id": "technical",
+  "version": 1,
+  "ref": "technical-v1",
+  "dimensions": [
+    { "key": "field_knowledge", "label": "Knowledge of the field", "weight": 0.3 },
+    { "key": "problem_solving", "label": "Problem solving", "weight": 0.25 }
+  ]
+}
+```
+
+| Field | Notes |
+|---|---|
+| `id`, `version`, `ref` | The rubric file and its version, and the two joined (`technical-v1`). Saved with the feedback: a later change to a rubric never changes feedback already given |
+| `dimensions` | One item for each key of `scores`, in the same order: `key`, a `label` to show, and the `weight` of the dimension in `overall_score` (the weights add up to 1) |
+
+`rubric` is `null` for feedback saved before rubrics, and for an interview saved before set-ups
+existed. Those were scored on the four fixed dimensions `communication`, `technical_knowledge`,
+`problem_solving` and `confidence`, with equal weight, so a client without `rubric` can show
+those four.
 
 `delivery` is `null` when no answer was spoken (or the numbers could not be kept). Otherwise:
 
@@ -957,6 +1004,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-23 | 9 | Rubric scoring (task 6). `GET /api/candidate/interview/{session_id}/feedback` returns a new `rubric` object (rubric `id`, `version`, `ref`, and the `dimensions` with `key`, `label` and `weight`; `null` for older feedback). The keys of `scores` now depend on the interview type (see the table under that endpoint): the `general` type keeps the four old keys, so a client that reads them still works for it, but a client must not assume the four keys for the other types. `overall_score` is the weighted mean, computed by the server. No request changes. |
 | 2026-12-22 | 9 | Interview set-up (task 5). `POST /api/candidate/interview/start` accepts optional `role_family`, `level`, `interview_type`, `max_questions`, `language` and `voice`; `company` is now optional; a bad choice is a 422 with the field in `loc`. The start and `GET …/interview/{session_id}` responses return a new `config` object. The number of questions now follows the interview type (6 for a request that chooses nothing, as before). No new endpoint. Needs `alembic upgrade head` (revision `b84f1c6d3a29`, adds `interview_sessions.config`) |
 | 2026-12-17 | 8 | Voice consent (task 12). New `POST` and `DELETE /api/candidate/voice/consent` (agree to, or withdraw, voice recording; total now 32). `GET …/voice/config` returns a new `consent` object. `POST …/transcribe` answers a new `403 consent_required` until the candidate has agreed, before reading or sending anything. The 403 and 409 rows of the status table and the voice error format now cover the consent calls. Older clients keep working, except that `…/transcribe` is refused until the candidate has agreed. |
 | 2026-12-15 | 8 | `POST /api/candidate/interview/{session_id}/respond` accepts an optional `voice_clips` list (up to 10 `clip_id`s from `…/transcribe`), and `GET /api/candidate/interview/{session_id}/feedback` returns a new `delivery` object (pace, filler words, long pauses of the spoken answers; `null` when nothing was spoken). Both are backwards compatible: a body without `voice_clips` works as before, and older clients can ignore `delivery`. New 422 case on `…/respond` for a bad `voice_clips`. |

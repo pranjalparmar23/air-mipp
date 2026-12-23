@@ -679,8 +679,8 @@ takes the weighted mean of the others.
   "version": 1,
   "ref": "technical-v1",
   "dimensions": [
-    { "key": "field_knowledge", "label": "Knowledge of the field", "weight": 0.3 },
-    { "key": "problem_solving", "label": "Problem solving", "weight": 0.25 }
+    { "key": "field_knowledge", "label": "Knowledge of the field", "short": "Knowledge", "weight": 0.3 },
+    { "key": "problem_solving", "label": "Problem solving", "short": "Problem solving", "weight": 0.25 }
   ]
 }
 ```
@@ -688,7 +688,7 @@ takes the weighted mean of the others.
 | Field | Notes |
 |---|---|
 | `id`, `version`, `ref` | The rubric file and its version, and the two joined (`technical-v1`). Saved with the feedback: a later change to a rubric never changes feedback already given |
-| `dimensions` | One item for each key of `scores`, in the same order: `key`, a `label` to show, and the `weight` of the dimension in `overall_score` (the weights add up to 1) |
+| `dimensions` | One item for each key of `scores`, in the same order: `key`, a `label` to show, a `short` name of at most 16 characters for the axes of a chart, and the `weight` of the dimension in `overall_score` (the weights add up to 1) |
 
 `rubric` is `null` for feedback saved before rubrics, and for an interview saved before set-ups
 existed. Those were scored on the four fixed dimensions `communication`, `technical_knowledge`,
@@ -1004,7 +1004,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
-| 2026-12-23 | 9 | Rubric scoring (task 6). `GET /api/candidate/interview/{session_id}/feedback` returns a new `rubric` object (rubric `id`, `version`, `ref`, and the `dimensions` with `key`, `label` and `weight`; `null` for older feedback). The keys of `scores` now depend on the interview type (see the table under that endpoint): the `general` type keeps the four old keys, so a client that reads them still works for it, but a client must not assume the four keys for the other types. `overall_score` is the weighted mean, computed by the server. No request changes. |
+| 2026-12-23 | 9 | Rubric scoring (task 6). `GET /api/candidate/interview/{session_id}/feedback` returns a new `rubric` object (rubric `id`, `version`, `ref`, and the `dimensions` with `key`, `label`, `short` and `weight`; `null` for older feedback). The keys of `scores` now depend on the interview type (see the table under that endpoint): the `general` type keeps the four old keys, so a client that reads them still works for it, but a client must not assume the four keys for the other types. `overall_score` is the weighted mean, computed by the server. No request changes. |
 | 2026-12-22 | 9 | Interview set-up (task 5). `POST /api/candidate/interview/start` accepts optional `role_family`, `level`, `interview_type`, `max_questions`, `language` and `voice`; `company` is now optional; a bad choice is a 422 with the field in `loc`. The start and `GET …/interview/{session_id}` responses return a new `config` object. The number of questions now follows the interview type (6 for a request that chooses nothing, as before). No new endpoint. Needs `alembic upgrade head` (revision `b84f1c6d3a29`, adds `interview_sessions.config`) |
 | 2026-12-17 | 8 | Voice consent (task 12). New `POST` and `DELETE /api/candidate/voice/consent` (agree to, or withdraw, voice recording; total now 32). `GET …/voice/config` returns a new `consent` object. `POST …/transcribe` answers a new `403 consent_required` until the candidate has agreed, before reading or sending anything. The 403 and 409 rows of the status table and the voice error format now cover the consent calls. Older clients keep working, except that `…/transcribe` is refused until the candidate has agreed. |
 | 2026-12-15 | 8 | `POST /api/candidate/interview/{session_id}/respond` accepts an optional `voice_clips` list (up to 10 `clip_id`s from `…/transcribe`), and `GET /api/candidate/interview/{session_id}/feedback` returns a new `delivery` object (pace, filler words, long pauses of the spoken answers; `null` when nothing was spoken). Both are backwards compatible: a body without `voice_clips` works as before, and older clients can ignore `delivery`. New 422 case on `…/respond` for a bad `voice_clips`. |

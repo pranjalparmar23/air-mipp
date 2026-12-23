@@ -15,6 +15,7 @@ audience: >
 dimensions:
   - key: introduction
     label: Short, clear introduction
+    short: Introduction
     weight: 0.20
     definition: >
       How well the candidate says in under a minute who they are, what they have done and
@@ -39,6 +40,7 @@ dimensions:
 
   - key: motivation
     label: Motivation for the role
+    short: Motivation
     weight: 0.20
     definition: >
       How well the candidate explains why they want this role and this kind of work, in
@@ -62,6 +64,7 @@ dimensions:
 
   - key: requirements
     label: Meeting the basic requirements
+    short: Requirements
     weight: 0.25
     definition: >
       How clearly the candidate shows that they meet the stated basic requirements of the
@@ -88,6 +91,7 @@ dimensions:
 
   - key: logistics
     label: Availability and expectations
+    short: Availability
     weight: 0.15
     definition: >
       How clearly and realistically the candidate states practical matters the recruiter
@@ -114,6 +118,7 @@ dimensions:
 
   - key: concision
     label: Concise answers
+    short: Concision
     weight: 0.20
     definition: >
       How well the candidate answers each question briefly and to the point, with the key

@@ -15,6 +15,7 @@ audience: >
 dimensions:
   - key: self_introduction
     label: Clear self-introduction
+    short: Introduction
     weight: 0.20
     definition: >
       How well the candidate tells the interviewer who they are: their course, their main
@@ -40,6 +41,7 @@ dimensions:
 
   - key: strengths_gaps
     label: Awareness of strengths and gaps
+    short: "Strengths & gaps"
     weight: 0.20
     definition: >
       How honestly and specifically the candidate describes what they do well and what
@@ -63,6 +65,7 @@ dimensions:
 
   - key: studies_projects
     label: Talking about studies and projects
+    short: Studies
     weight: 0.25
     definition: >
       How well the candidate explains what they studied and built or did in projects,
@@ -87,6 +90,7 @@ dimensions:
 
   - key: company_motivation
     label: Motivation and knowledge of the company
+    short: Company fit
     weight: 0.15
     definition: >
       How well the candidate explains why they want this job and this employer, using
@@ -111,6 +115,7 @@ dimensions:
 
   - key: communication
     label: Clear and direct communication
+    short: Communication
     weight: 0.20
     definition: >
       How clearly and directly the candidate answers: the point first, honest about what

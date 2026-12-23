@@ -14,6 +14,7 @@ audience: >
 dimensions:
   - key: structure
     label: Clear account of the situation
+    short: Structure
     weight: 0.20
     definition: >
       How clearly the candidate tells what the situation was, what they did, and what
@@ -39,6 +40,7 @@ dimensions:
 
   - key: ownership
     label: Ownership and teamwork
+    short: Ownership
     weight: 0.25
     definition: >
       How clearly the candidate shows what they themselves did, how they worked with
@@ -64,6 +66,7 @@ dimensions:
 
   - key: conflict_pressure
     label: Handling conflict and pressure
+    short: Conflict
     weight: 0.20
     definition: >
       How the candidate dealt with disagreement, difficult people, deadlines or setbacks:
@@ -89,6 +92,7 @@ dimensions:
 
   - key: self_awareness
     label: Self-awareness and learning
+    short: Self-awareness
     weight: 0.20
     definition: >
       How honestly the candidate sees their own strengths and gaps, and what they changed
@@ -113,6 +117,7 @@ dimensions:
 
   - key: motivation_fit
     label: Motivation and fit for the role
+    short: Motivation
     weight: 0.15
     definition: >
       How well the candidate explains why they want this kind of work and how what they

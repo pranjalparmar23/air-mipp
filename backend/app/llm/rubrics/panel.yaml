@@ -15,6 +15,7 @@ audience: >
 dimensions:
   - key: consistency
     label: Consistent answers across the panel
+    short: Consistency
     weight: 0.25
     definition: >
       Whether what the candidate says to one interviewer fits with what they say to the
@@ -40,6 +41,7 @@ dimensions:
 
   - key: addressing_each_person
     label: Answering the person who asked
+    short: Each person
     weight: 0.20
     definition: >
       How well the candidate answers the question that each interviewer actually asked,
@@ -65,6 +67,7 @@ dimensions:
 
   - key: follow_ups
     label: Handling follow-ups from several angles
+    short: Follow-ups
     weight: 0.30
     definition: >
       How well the candidate responds when a second or third interviewer pushes on, or
@@ -90,6 +93,7 @@ dimensions:
 
   - key: composure
     label: Composure under questioning
+    short: Composure
     weight: 0.25
     definition: >
       How steadily the candidate keeps answering well when the questioning is fast,

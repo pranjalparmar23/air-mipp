@@ -15,6 +15,7 @@ audience: >
 dimensions:
   - key: field_knowledge
     label: Knowledge of the field
+    short: Knowledge
     weight: 0.30
     definition: >
       How correct and complete the candidate's knowledge of the role's own field is, as
@@ -41,6 +42,7 @@ dimensions:
 
   - key: problem_solving
     label: Problem solving
+    short: Problem solving
     weight: 0.25
     definition: >
       How the candidate works through a problem in the field: what they ask or assume,
@@ -65,6 +67,7 @@ dimensions:
 
   - key: application
     label: Applying it to real situations
+    short: Application
     weight: 0.25
     definition: >
       How well the candidate turns knowledge into what they would do in a real case:
@@ -90,6 +93,7 @@ dimensions:
 
   - key: explanation
     label: Explaining the reasoning
+    short: Explaining
     weight: 0.20
     definition: >
       How clearly the candidate explains why something is so, so that a colleague from

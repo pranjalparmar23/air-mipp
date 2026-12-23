@@ -15,6 +15,7 @@ audience: >
 dimensions:
   - key: field_and_rules
     label: Knowledge of the field and its rules
+    short: "Field & rules"
     weight: 0.25
     definition: >
       How correct and complete the candidate's knowledge is of their field, and of the
@@ -39,6 +40,7 @@ dimensions:
 
   - key: judgement_ethics
     label: Judgement and ethics
+    short: Judgement
     weight: 0.25
     definition: >
       How sound and principled the candidate's decisions are in a difficult case, and how
@@ -64,6 +66,7 @@ dimensions:
 
   - key: composure
     label: Composure in a formal setting
+    short: Composure
     weight: 0.15
     definition: >
       How steadily the candidate keeps answering well in a formal, serious or testing
@@ -88,6 +91,7 @@ dimensions:
 
   - key: record
     label: Clear account of their record
+    short: Record
     weight: 0.15
     definition: >
       How clearly, honestly and consistently the candidate describes what they have done,
@@ -114,6 +118,7 @@ dimensions:
 
   - key: staying_on_question
     label: Answers that stay on the question
+    short: On the question
     weight: 0.20
     definition: >
       How well the candidate answers the question that was asked, directly and in order,

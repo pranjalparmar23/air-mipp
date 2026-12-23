@@ -14,6 +14,7 @@ audience: >
 dimensions:
   - key: judgement
     label: Judgement
+    short: Judgement
     weight: 0.25
     definition: >
       How sound the candidate's decision is, given what the situation says, and how well
@@ -39,6 +40,7 @@ dimensions:
 
   - key: prioritising
     label: Prioritising
+    short: Priorities
     weight: 0.20
     definition: >
       How well the candidate decides what to do first, what can wait, and what to leave,
@@ -62,6 +64,7 @@ dimensions:
 
   - key: procedure
     label: Following the right procedure
+    short: Procedure
     weight: 0.20
     definition: >
       How well the candidate works within the rules, policies, approvals and chain of
@@ -86,6 +89,7 @@ dimensions:
 
   - key: communication_under_pressure
     label: Communicating under pressure
+    short: Under pressure
     weight: 0.15
     definition: >
       How well the candidate would speak and listen to the people involved when things are
@@ -109,6 +113,7 @@ dimensions:
 
   - key: ethics
     label: Ethics and integrity
+    short: Ethics
     weight: 0.20
     definition: >
       How honestly and fairly the candidate would act, including towards people who are

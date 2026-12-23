@@ -16,6 +16,7 @@ audience: >
 dimensions:
   - key: communication
     label: Communication
+    short: Comm.
     weight: 0.25
     definition: >
       How clearly the answer is organised and put across: a point first, support after
@@ -42,6 +43,7 @@ dimensions:
 
   - key: technical_knowledge
     label: Technical knowledge
+    short: Technical
     weight: 0.25
     definition: >
       How correct and deep the candidate's knowledge of the field or subject the role
@@ -67,6 +69,7 @@ dimensions:
 
   - key: problem_solving
     label: Problem solving
+    short: Problem solving
     weight: 0.25
     definition: >
       How the candidate works through a problem or choice: what they consider, what they
@@ -91,6 +94,7 @@ dimensions:
 
   - key: confidence
     label: Confidence
+    short: Confidence
     weight: 0.25
     definition: >
       Ownership and decisiveness in what is said: takes a position, says what they did

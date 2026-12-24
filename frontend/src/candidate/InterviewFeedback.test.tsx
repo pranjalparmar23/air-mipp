@@ -8,6 +8,7 @@ import {
   candidateAPI,
   type DeliveryNumbers,
   type DeliveryReport,
+  type FeedbackRubric,
   type InterviewFeedback as Feedback,
 } from '../services/api'
 import InterviewFeedback from './InterviewFeedback'
@@ -52,6 +53,38 @@ const feedback = (change: Partial<Feedback> = {}): Feedback => ({
   parse_error: false,
   ...change,
 })
+
+// What the nine shipped rubrics score, in order: key, label, short name. The labels are
+// shortened here; the keys and the short names are the ones of backend/app/llm/rubrics.
+const RUBRICS: Record<string, [string, string][]> = {
+  behavioral: [['structure', 'Structure'], ['ownership', 'Ownership'], ['conflict_pressure', 'Conflict'], ['self_awareness', 'Self-awareness'], ['motivation_fit', 'Motivation']],
+  board: [['field_and_rules', 'Field & rules'], ['judgement_ethics', 'Judgement'], ['composure', 'Composure'], ['record', 'Record'], ['staying_on_question', 'On the question']],
+  'campus-hr': [['self_introduction', 'Introduction'], ['strengths_gaps', 'Strengths & gaps'], ['studies_projects', 'Studies'], ['company_motivation', 'Company fit'], ['communication', 'Communication']],
+  case: [['structuring', 'Structure'], ['analysis', 'Analysis'], ['prioritising', 'Priorities'], ['recommendation', 'Recommendation'], ['communication', 'Communication']],
+  general: [['communication', 'Comm.'], ['technical_knowledge', 'Technical'], ['problem_solving', 'Problem solving'], ['confidence', 'Confidence']],
+  panel: [['consistency', 'Consistency'], ['addressing_each_person', 'Each person'], ['follow_ups', 'Follow-ups'], ['composure', 'Composure']],
+  'phone-screen': [['introduction', 'Introduction'], ['motivation', 'Motivation'], ['requirements', 'Requirements'], ['logistics', 'Availability'], ['concision', 'Concision']],
+  situational: [['judgement', 'Judgement'], ['prioritising', 'Priorities'], ['procedure', 'Procedure'], ['communication_under_pressure', 'Under pressure'], ['ethics', 'Ethics']],
+  technical: [['field_knowledge', 'Knowledge'], ['problem_solving', 'Problem solving'], ['application', 'Application'], ['explanation', 'Explaining']],
+}
+
+/** Feedback scored by a rubric: scores are 8, 7, 6, 5, 4 in the order of its dimensions. */
+const scoredBy = (id: string, change: Partial<Feedback> = {}): Feedback => {
+  const dims = RUBRICS[id]!
+  const rubric: FeedbackRubric = {
+    id,
+    version: 1,
+    ref: `${id}-v1`,
+    dimensions: dims.map(([key, short]) => ({
+      key,
+      label: `${short} (full)`,
+      short,
+      weight: 1 / dims.length,
+    })),
+  }
+  const scores = Object.fromEntries(dims.map(([key], i) => [key, 8 - i]))
+  return feedback({ scores, rubric, ...change })
+}
 
 const ok = <T,>(data: T) => ({ data }) as AxiosResponse<T>
 
@@ -536,5 +569,144 @@ describe('a review with parts missing', () => {
 
     expect(screen.queryByText('Overall score')).toBeNull()
     expect(get).not.toHaveBeenCalled()
+  })
+})
+
+// ── The dimensions come from the rubric (Phase 9, task 8) ───────────────────────
+
+const bars = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.transition-all')]
+const axisTexts = (container: HTMLElement) =>
+  [...container.querySelectorAll('svg[role="img"] text')].map((t) => t.textContent)
+
+describe('a review scored by a rubric', () => {
+  it('shows the labels of the rubric in the breakdown, and not the four fixed ones', async () => {
+    await open(scoredBy('board'))
+
+    for (const name of ['Field & rules (full)', 'Judgement (full)', 'Composure (full)', 'Record (full)', 'On the question (full)']) {
+      expect(await screen.findByText(name)).toBeTruthy()
+    }
+    expect(screen.queryByText('Technical knowledge')).toBeNull()
+    expect(screen.queryByText('Communication')).toBeNull()
+  })
+
+  it('draws one bar for each dimension, with its own score', async () => {
+    const { container } = await open(scoredBy('board'))
+    await screen.findByText('Overall score')
+
+    expect(bars(container).map((bar) => bar.style.width)).toEqual(['80%', '70%', '60%', '50%', '40%'])
+  })
+
+  it('draws the short names beside the chart, in order', async () => {
+    const { container } = await open(scoredBy('campus-hr'))
+    await screen.findByText('Overall score')
+
+    expect(axisTexts(container)).toEqual(['Introduction', 'Strengths & gaps', 'Studies', 'Company fit', 'Communication'])
+  })
+
+  it('describes the chart with the full labels and the scores', async () => {
+    await open(scoredBy('panel'))
+    await screen.findByText('Overall score')
+
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
+      'Radar chart of your scores out of 10: Consistency (full) 8, Each person (full) 7, Follow-ups (full) 6, Composure (full) 5',
+    )
+  })
+
+  it('draws one corner for each dimension, whether there are four or five', async () => {
+    for (const [id, corners] of [['panel', 4], ['behavioral', 5]] as const) {
+      const { container, unmount } = await open(scoredBy(id))
+      await screen.findByText('Overall score')
+
+      const shape = container.querySelector('svg[role="img"] polygon[stroke="#7CFFC4"]')!
+      expect(shape.getAttribute('points')!.split(' ')).toHaveLength(corners)
+      expect(container.querySelectorAll('svg[role="img"] circle')).toHaveLength(corners)
+      unmount()
+    }
+  })
+
+  it('shows a dimension the review did not score as zero, and ignores a score the rubric does not have', async () => {
+    const data = scoredBy('technical', { scores: { field_knowledge: 9, communication: 10 } })
+    const { container } = await open(data)
+    await screen.findByText('Overall score')
+
+    expect(bars(container).map((bar) => bar.style.width)).toEqual(['90%', '0%', '0%', '0%'])
+    expect(screen.queryByText('Communication')).toBeNull()
+  })
+
+  it('colours each bar by its own number', async () => {
+    const data = scoredBy('situational', {
+      scores: { judgement: 9, prioritising: 6, procedure: 3, communication_under_pressure: 7.5, ethics: 5 },
+    })
+    const { container } = await open(data)
+    await screen.findByText('Overall score')
+
+    expect(bars(container).map((bar) => bar.style.background)).toEqual([MINT, AMBER, RED, MINT, AMBER])
+  })
+
+  it('shows the overall score, the summary and the two lists as before', async () => {
+    await open(scoredBy('case', { overall_score: 6.4, summary: 'A careful case.' }))
+
+    expect(await screen.findByText('6.4')).toBeTruthy()
+    expect(screen.getByText('A careful case.')).toBeTruthy()
+    expect(screen.getByText('Clear structure')).toBeTruthy()
+    expect(screen.getByText('Promising, with clear room to grow')).toBeTruthy()
+  })
+
+  it('uses the labels of the general rubric when that is what scored it', async () => {
+    const data = scoredBy('general')
+    await open(data)
+
+    expect(await screen.findByText('Technical (full)')).toBeTruthy()
+    expect(screen.getAllByText(/\(full\)$/)).toHaveLength(4)
+  })
+})
+
+describe('a review with no rubric', () => {
+  it.each([
+    ['null', { rubric: null }],
+    ['missing', {}],
+    ['with no dimensions', { rubric: { id: 'x', version: 1, ref: 'x-v1', dimensions: [] } }],
+  ])('shows the four fixed dimensions when the rubric is %s', async (_name, change) => {
+    const { container } = await open(feedback(change))
+    await screen.findByText('Overall score')
+
+    expect(screen.getByText('Technical knowledge')).toBeTruthy()
+    expect(bars(container).map((bar) => bar.style.width)).toEqual(['80%', '70%', '60%', '90%'])
+    expect(axisTexts(container)).toEqual(['Comm.', 'Technical', 'Problem solving', 'Confidence'])
+  })
+})
+
+describe('the chart fits its names', () => {
+  // The names are about 6.3 px a character at the size of the chart: a conservative width.
+  const CHARACTER = 6.3
+
+  it.each(Object.keys(RUBRICS))('keeps every axis name of the %s rubric inside the picture', async (id) => {
+    const { container } = await open(scoredBy(id))
+    await screen.findByText('Overall score')
+
+    const svg = container.querySelector('svg[role="img"]')!
+    const [, , width] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+    for (const text of svg.querySelectorAll('text')) {
+      const x = Number(text.getAttribute('x'))
+      const size = text.textContent!.length * CHARACTER
+      const anchor = text.getAttribute('text-anchor')
+      const from = anchor === 'end' ? x - size : anchor === 'middle' ? x - size / 2 : x
+      expect(from, text.textContent!).toBeGreaterThanOrEqual(0)
+      expect(from + size, text.textContent!).toBeLessThanOrEqual(width!)
+    }
+  })
+
+  it('is wide enough for the longest short name beside a side corner', async () => {
+    const { container } = await open(scoredBy('campus-hr'))
+    await screen.findByText('Overall score')
+
+    expect(container.querySelector('svg[role="img"]')!.getAttribute('viewBox')).toBe('0 0 480 320')
+  })
+
+  it('is allowed to be as wide as it is drawn, so the names are not shrunk', async () => {
+    const { container } = await open(scoredBy('campus-hr'))
+    await screen.findByText('Overall score')
+
+    expect(classesOf(container.querySelector('svg[role="img"]')!)).toContain('max-w-[480px]')
   })
 })

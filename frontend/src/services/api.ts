@@ -136,6 +136,26 @@ export interface InterviewMessage {
   content: string;
 }
 
+/**
+ * How an interview was set up (Phase 9, task 5): the choices that were made, with the
+ * names understood and the rest filled in. The ids are the ones of the registries; the
+ * labels are what to show.
+ */
+export interface InterviewConfig {
+  role_family: string;
+  role_family_label: string;
+  level: string;
+  level_label: string;
+  interview_type: string;
+  interview_type_label: string;
+  max_questions: number;
+  /** About how long the interview takes. */
+  minutes: number;
+  language: string;
+  /** Whether the candidate planned to speak. It only records the plan: it switches nothing on. */
+  voice: boolean;
+}
+
 export interface InterviewStartResponse {
   session_id: string;
   question: string;
@@ -145,6 +165,8 @@ export interface InterviewStartResponse {
   // The backend also saves them, so the chat screen reads them from the session.
   sources: SourceItem[];
   notice: string | null;
+  /** How the interview was set up. */
+  config?: InterviewConfig | null;
 }
 
 export interface InterviewRespondResponse {
@@ -167,9 +189,37 @@ export interface InterviewSession {
   // Empty (and no notice) for interviews created before these were saved.
   sources: SourceItem[];
   notice: string | null;
+  /** How the interview was set up. Null (or missing) for an interview from before set-ups. */
+  config?: InterviewConfig | null;
+}
+
+/** One dimension of the rubric an interview was scored by (Phase 9, task 6). */
+export interface RubricDimension {
+  /** The key of this dimension in `scores`. */
+  key: string;
+  /** What to call it in a list. */
+  label: string;
+  /** What to call it beside an axis of a chart: 16 characters at most. */
+  short: string;
+  /** How much it counts in `overall_score` (the weights of a rubric add up to 1). */
+  weight: number;
+}
+
+/** How an interview was scored: which rubric and version, and its dimensions in order. */
+export interface FeedbackRubric {
+  id: string;
+  version: number;
+  /** The id and version joined, for example `technical-v1`. */
+  ref: string;
+  dimensions: RubricDimension[];
 }
 
 export interface InterviewFeedback {
+  /**
+   * One score (0 to 10) for each dimension of `rubric`. Do not assume which keys there
+   * are: read them from `rubric.dimensions`. Feedback with no `rubric` has the four
+   * fixed keys `communication`, `technical_knowledge`, `problem_solving` and `confidence`.
+   */
   scores: Record<string, number>;
   overall_score: number;
   strengths: string[];
@@ -178,6 +228,8 @@ export interface InterviewFeedback {
   parse_error: boolean;
   /** How the spoken answers were delivered. Null (or missing) when nothing was spoken. */
   delivery?: DeliveryReport | null;
+  /** How it was scored. Null (or missing) for feedback from before rubrics. */
+  rubric?: FeedbackRubric | null;
 }
 
 /**

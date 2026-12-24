@@ -7,16 +7,9 @@ import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
 import { errorMessage } from '../shared/errors'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import DeliveryCard from './DeliveryCard'
+import { dimensionsOf } from './feedbackDimensions'
 
 const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }
-
-// Display order + labels. Keys match the backend EvaluationAgent dimensions.
-const DIMENSIONS: { key: string; label: string; short: string }[] = [
-  { key: 'communication', label: 'Communication', short: 'Comm.' },
-  { key: 'technical_knowledge', label: 'Technical knowledge', short: 'Technical' },
-  { key: 'problem_solving', label: 'Problem solving', short: 'Problem solving' },
-  { key: 'confidence', label: 'Confidence', short: 'Confidence' },
-]
 
 export default function InterviewFeedback() {
   const { sessionId } = useParams<{ sessionId: string }>()
@@ -109,7 +102,11 @@ export default function InterviewFeedback() {
     )
   }
 
-  const values = DIMENSIONS.map((d) => feedback.scores[d.key] ?? 0)
+  // What the interview was scored on comes with the feedback (its rubric), so a technical
+  // interview and a board interview each show their own axes. Feedback with no rubric shows
+  // the four it always had.
+  const dimensions = dimensionsOf(feedback)
+  const values = dimensions.map((d) => feedback.scores[d.key] ?? 0)
 
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3] font-sans pb-16">
@@ -167,14 +164,14 @@ export default function InterviewFeedback() {
         <section className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.06] border-b border-white/[0.06]">
           <div className="p-8 flex items-center justify-center">
             <Radar
-              labels={DIMENSIONS.map((d) => d.short)}
-              names={DIMENSIONS.map((d) => d.label)}
+              labels={dimensions.map((d) => d.short)}
+              names={dimensions.map((d) => d.label)}
               values={values}
             />
           </div>
           <div className="p-8 space-y-5">
             <h2 className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD]">Breakdown</h2>
-            {DIMENSIONS.map((d, i) => (
+            {dimensions.map((d, i) => (
               <ScoreRow key={d.key} label={d.label} value={values[i]} />
             ))}
           </div>
@@ -268,7 +265,9 @@ function Radar({
   names: string[]
   values: number[]
 }) {
-  const width = 400
+  // Wide enough for the longest axis name of a five-axis rubric ("Strengths & gaps") beside
+  // a corner at the side, which a 400-wide chart cut off.
+  const width = 480
   const height = 320
   const cx = width / 2
   const cy = height / 2
@@ -287,7 +286,7 @@ function Radar({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="w-full max-w-[400px]"
+      className="w-full max-w-[480px]"
       role="img"
       aria-label={`Radar chart of your scores out of 10: ${names.map((n, i) => `${n} ${values[i]}`).join(', ')}`}
     >
@@ -320,7 +319,7 @@ function Radar({
         const anchor = Math.abs(x - cx) < 4 ? 'middle' : x > cx ? 'start' : 'end'
         return (
           <text
-            key={label}
+            key={`${i}:${label}`}
             x={x}
             y={y}
             textAnchor={anchor}

@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Tasks 8 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Task 8 (the interview setup screen) is built, all 6 steps (Decision 8). Tasks 9 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -16,6 +16,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 5 | Interview set-up | **One checked `InterviewConfig`, built from optional fields on the start request and saved with the session.** `{company, role}` alone still starts the interview the app has always run. The number of questions now follows the interview type. The family, level, type, language and voice are saved and returned. The type, level and family steer the evaluator (Decision 6) and the interviewer (Decision 7); language and voice are only recorded. |
 | 6 | Rubrics and the evaluator | **One YAML rubric per interview type** in `backend/app/llm/rubrics/` (nine files). 3 to 5 weighted dimensions with anchored score bands, a note for each level and fairness rules. The model gives a score for each dimension; **the overall score is the weighted mean, worked out in code**. The feedback says which rubric and version produced it. A session with no saved set-up is scored as before. |
 | 7 | The interviewer | **One YAML guide per interview type** in `backend/app/llm/interviewers/` (nine files), turned into a brief for new version 2 prompts. The opening question is grounded in the knowledge layer by domain, level and content type; a panel or board is voiced by named members, **chosen by code, not by the model**; a named company is never described beyond what the candidate says. Every new interview runs on version 2; a session with no saved set-up keeps the old interviewer. |
+| 8 | The setup screen | **The screen holds no list of its own.** The fields, levels, interview types and languages come from `GET /interview/options`; a typed role is matched by `GET /interview/suggest`, and the candidate confirms it with one press. Role is free text, company is optional. A recommendation is advice and never blocks. The feedback screen reads the rubric's dimensions, and the chat and feedback screens say how the interview was set up. The screen does not ask for a job description (P9-26). |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -115,7 +116,7 @@ The loader refuses to start, with a message that names the family or level, when
 
 ### Why not an endpoint yet
 
-The setup screen is the first thing that needs the lists (Task 8), and the interview configuration is the first code that needs the lookups (Task 5). The read-only endpoint is added with Task 8, together with its entry in `docs/api/api-reference.md`.
+The setup screen is the first thing that needs the lists (Task 8), and the interview configuration is the first code that needs the lookups (Task 5). The read-only endpoint was added with Task 8 (`GET /api/candidate/interview/options`, with `…/suggest` for a typed role), together with its entry in `docs/api/api-reference.md`.
 
 ## Tests (Task 1)
 
@@ -411,7 +412,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 ### Limits
 
 - **Judgement, not data.** The descriptions, the fit tables and the sizes are written by hand. They have not been checked against real sessions. A fit table can be wrong without any test failing.
-- **Only the set-up checks call the lookups so far.** `InterviewConfig` (Task 5, Decision 5) uses them to check a request. The interviewer (Task 7) and the setup screen (Task 8) are the other callers, and neither exists yet.
+- **Only the set-up checks call the lookups so far.** `InterviewConfig` (Task 5, Decision 5) uses them to check a request. The interviewer (Task 7), the two set-up endpoints and the setup screen (Task 8) are the other callers.
 - **Short aliases can match more than you mean.** `case`, `board`, `panel` and `gd` are aliases, so `resolve_interview_type("use case for a feature")` finds the case interview. It is meant for a type field, not for job titles or free text.
 - **Interview types are not question categories.** The recruiter-side question agent's categories (technical, skill-gap, experience, behavioral) are a different list and are left as they are.
 
@@ -462,7 +463,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 
 - **Only the size changed how an interview ran when this task was built.** Tasks 6 and 7 have since made the evaluator (Decision 6) and the interviewer (Decision 7) use the family, level and type. See open item P9-19.
 - **Language and voice are recorded only** (P9-20).
-- **No endpoint lists the families, levels and types** for the setup screen. Task 8 adds it.
+- **No endpoint listed the families, levels and types** for the setup screen when this task was built. Task 8 added `GET /interview/options` (Decision 8).
 - **The frontend is unchanged.** It still sends `{company, role}` and ignores `config`.
 
 ### How it is checked
@@ -534,7 +535,7 @@ The nine rubrics:
 ### Limits
 
 - **The rubrics are unvalidated.** No rubric has been compared with human scores yet (P9-21).
-- **The feedback screen still reads the four fixed keys.** It must read `feedback.rubric.dimensions` before the setup screen goes live (P9-24).
+- **The feedback screen read the four fixed keys when this task was built.** Task 8 made it read `feedback.rubric.dimensions` (Decision 8, P9-24 closed).
 
 ### Steps
 
@@ -603,6 +604,66 @@ The interviewer asked the same mixed questions whatever was chosen on the start 
 | 5 of 6 | The service passes the saved config to the interviewer. **Done 2026-12-24** |
 | 6 of 6 | This page, the two authoring skills and the open items. **Done 2026-12-24** |
 
+## Decision 8: the interview setup screen (Task 8)
+
+**Status:** done 2026-12-24, all 6 steps: the feedback screen reads the rubric, the two set-up endpoints, the frontend calls, hooks and searchable picker, the setup screen, the set-up shown afterwards, and this page. The tracker asked for: "Interview setup UI v2: Domain, role, level, type, optional company / JD, language, voice. Searchable, data-driven lists".
+
+### The problem
+
+The setup screen asked for a company and a role and offered eight big-tech company chips and seven software role chips. It said "Six questions", and it could not send any of the choices that Tasks 5 to 7 added: the field, the level, the interview type, the number of questions, the language and the voice. A nurse, a sales manager or a fresher had nothing to pick. The feedback screen could show only four score keys, so the score sheets of Task 6 would not have shown.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where the lists come from | **The server.** `GET /candidate/interview/options` gives the families, levels, interview types and languages; the screen holds none of its own. The answer is checked when it arrives (`readOptions`): a list that is missing, empty, or has an item with no id or label is refused. | Adding a family or a type in a data file then needs no change to the screen. |
+| b | If the lists cannot be loaded | The screen says so, offers "Try again", and still lets a **general** interview start from the role alone. | The start request has always worked with `{company, role}`. |
+| c | Role and company | **The role is free text** (up to 100 characters) and **the company is optional**. The company chips and the role chips are gone. | The role is whatever the person is preparing for. |
+| d | The suggestion | `GET /candidate/interview/suggest?role=` says which field and level a typed role most likely means. The screen shows "This looks like Healthcare · Senior" with a **Use this** button, and notes the two items "Suggested". **Nothing is chosen until the button is pressed.** It offers only the part that differs from what is chosen, and ignores an id the lists do not have. | An unchosen field is sent as nothing, and the server then uses `general`. The person decides. |
+| e | How often it asks | After 600 ms without typing, from 3 characters, **once for each text** (the last 30 answers are remembered), cancelling a call that is no longer wanted. A failure is silent. | The rate limit is 100 requests a minute for each address, shared by all routes. |
+| f | The lists | A **searchable** card list for the field (found by its name, its description and its example job titles), a list for the level, and cards for the interview type. Each has a "Not sure" or "No preference" choice that names the server's default. A search only narrows the list and never changes the choice; the chosen item stays in view. | "Searchable, data-driven lists". |
+| g | What is offered | Only what the options endpoint lists, which is only the selectable types. **Group discussion, presentation and aptitude screen are never shown** (P9-16). | They cannot run. |
+| h | "Recommended" | A type is marked "Recommended" when everything chosen so far (the field, the level) is on the type's `recommended_families` and `recommended_levels`. It is **advice**: every type can be chosen with every field and level, and it is sent as chosen. | The same rule as Decision 4. |
+| i | Number of questions | A slider **inside the range of the chosen type**, shown only once a type is chosen. It is sent only when the person moved it; otherwise the server uses the type's own number. A new type resets it. | Without a type the range is not known, so the number is shown as text. |
+| j | How long it takes | "About N minutes": the type's `minutes` scaled by questions over the usual number, to the nearest 5, never under 5. | The server gives minutes for the usual number of questions only. |
+| k | Language | **English, shown as fixed text.** If the server ever offers more than one, the screen shows a list. | Only `en` is accepted until Task 12. |
+| l | Voice | A box "I plan to answer by voice", shown **only when `GET /voice/config` says voice is on**. `voice: true` is sent only when it is ticked. It stays **a recorded flag**: it switches nothing on, and the screen says "You can switch voice on or off during the interview". | This is the decision P9-20 asked for. The routes stay governed by the consent and `VOICE_ENABLED`. |
+| m | When the server refuses | A 422 puts each message **under the choice it is about**, and the message goes when that choice changes. A message about a choice that is not on the screen is shown at the top. Any other error is a toast, as before. | The messages of `build_config` say what to send instead. |
+| n | The feedback screen | It reads `feedback.rubric.dimensions` (`key`, `label`, `short`) and falls back to the four old keys when `rubric` is missing. The radar is 480 wide so five names fit. | Closes P9-24. |
+| o | After the interview starts | The chat header shows "Panel interview · Senior · Healthcare" under the role. The feedback screen shows "Staff Nurse at Acme · Panel interview · Senior · Healthcare" above the score. The feedback response has no set-up, so the screen reads the interview once; if that call fails the line is left out without a message. The "general" field is not shown, because it only means none was chosen. | The person sees what they were asked and scored on. |
+| p | An interview with no company | The session stores `""` (documented in the API reference). The header and the page title now show the role alone, with no dangling "·" or "at". | Found while doing (o). |
+| q | The job description | **Not in this task** (P9-26). | The start request has no field for it. |
+
+### What it does not do yet
+
+- **No job description field** (P9-26).
+- **`language` is English only and `voice` is only recorded** (P9-20).
+- **An interview from before set-ups looks like one where nothing was chosen** (P9-27), because the server gives both the default set-up.
+- **The screen has been checked by tests, not by eye** (P9-28).
+
+### How it is checked
+
+- Backend, for the two endpoints: `tests/unit/services/test_interview_options.py` and `tests/unit/api/test_interview_options_routes.py`. The route order is pinned, because `GET /interview/{session_id}` takes any text as an id and would answer for `options` and `suggest`.
+- Frontend (1902 tests before the task, 2274 after): `feedbackDimensions.test.ts` and `InterviewFeedback.test.tsx` (the rubric dimensions, all nine rubrics' short names fit the radar), `pickerFilter.test.ts` and `SearchablePicker.test.tsx` (the search rule and the picker), `useInterviewOptions.test.tsx`, `api.interview.test.ts` and `errors.test.ts` (the calls, the body, the 422 messages), `interviewSetupModel.test.ts` and `InterviewSetup.test.tsx` (the screen, 95 tests), `interviewSetupLine.test.ts`, `InterviewChat.test.tsx` and `InterviewFeedback.test.tsx` (the header and the line).
+- Each step was also checked by breaking the code on purpose: 24, 19, 64, 90 and 27 breaks in steps 2, 1, 3, 4 and 5. Every break that changed behaviour was caught after the tests were strengthened; the ones that were not caught changed nothing a person could see.
+
+### Limits
+
+- **A suggestion is a guess from keywords** (P9-1, P9-25). It never chooses for the person.
+- **The minutes and the recommendations come from hand-written tables** (P9-18), and the screen now shows them to candidates.
+- **The screen asks the server for the lists every time it opens.** Nothing is cached, so a change in a data file shows at once.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 6 | The feedback screen reads the dimensions of the rubric. **Done 2026-12-24** |
+| 2 of 6 | `GET /interview/options` and `GET /interview/suggest`. **Done 2026-12-24** |
+| 3 of 6 | The frontend calls, the 422 reader, the hooks and the searchable picker. **Done 2026-12-24** |
+| 4 of 6 | The setup screen. **Done 2026-12-24** |
+| 5 of 6 | The set-up shown in the chat header and on the feedback screen. **Done 2026-12-24** |
+| 6 of 6 | This page and the open items. **Done 2026-12-24** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
@@ -613,18 +674,18 @@ The interviewer asked the same mixed questions whatever was chosen on the start 
 | 5 | `InterviewConfig` schema and service changes. **Done 2026-12-22** (Decision 5) | `role_family`, `level` and `interview_type`, checked against the registries |
 | 6 | Per-type rubric files and EvaluationAgent v2. **Done 2026-12-23** (Decision 6) | level notes for each rubric |
 | 7 | InterviewAgent v2. **Done 2026-12-24** (Decision 7) | filters from `knowledge_filters`, level notes for each guide |
-| 8 | Interview setup UI v2 | the lists, through the endpoint added then |
+| 8 | Interview setup UI v2. **Done 2026-12-24** (Decision 8) | the lists, through `GET /interview/options` |
 | 9 to 18 | Roadmap, fresher path, recruiter side, i18n, accessibility, fairness, coverage, calibration, QA, docs | the same lists and filters |
 
 ## Open items
 
 | # | Item | When it matters |
 |---|---|---|
-| P9-1 | **The keyword lists are a starting set, in English.** Plurals are not matched ("nurses" does not find `nurse`), and a role no keyword covers returns `None`. This is safe (the person chooses a family from the list), but the lists should grow from the roles people really type. | Task 8, and after the first real use |
+| P9-1 | **The keyword lists are a starting set, in English.** Plurals are not matched ("nurses" does not find `nurse`), and a role no keyword covers returns `None`. This is safe (the person chooses a family from the list), but the lists should grow from the roles people really type. **Task 8 (2026-12-24):** the setup screen shows no suggestion when no keyword matches, and the person uses the field list, which is searchable by job title. Nothing is lost, but nothing is learned either: the roles people type are not recorded. | After the first real use |
 | P9-2 | **The typical years are rough.** They are only shown or put in prompts, but "lead 8 to 12" and "executive 10 and above" overlap and mean different things for a technical and a non-technical path. | Task 6 (level anchors) |
 | P9-3 | **`support`, `healthcare` and `education` have no stored content yet.** Until ingestion adds some, retrieval for them returns only `general` chunks. | Task 15 (coverage matrix) |
 | P9-4 | **`DOMAINS_STARTER` in `ingest/schema.py` is a separate list.** A test keeps it inside the registry, but it could be read from the registry instead. Left alone so the ingestion code stays untouched in this task. | Any time |
-| P9-5 | **The business analyst case is open.** "Business analyst" matches no family on purpose, because it fits finance, data or product depending on the job. | Task 8 |
+| P9-5 | **The business analyst case is open.** "Business analyst" matches no family on purpose, because it fits finance, data or product depending on the job. **Closed 2026-12-24 (Task 8):** it stays unmatched on purpose. The setup screen shows no suggestion for it, and the person picks a field from the searchable list. | Done |
 | P9-6 | **Closed 2026-12-20: the ESCO licence was read on the official FAQ.** ESCO can be downloaded, used, reproduced and reused for any purpose free of charge, under Commission Decision 2011/833/EU. Conditions: show the credit line, and mark any modified or adapted version as such. Both are in `docs/attribution.md`. | Done |
 | P9-7 | **Mapping has no fuzzy or semantic fallback.** A misspelling or an unusual phrase returns `None`. A live ESCO lookup through the MCP gateway (cached and rate-limited) could be an optional fallback later. It is not built, and each use needs its own review. **Measured 2026-12-20:** exact matching answers about 0.42 of typical phrases, so a fallback has room to help; `python -m evals.run_skills` is how to see what it adds and what it breaks (watch `false_hit` and `precision` first). | When a caller needs more coverage (Tasks 9 and 11) |
 | P9-8 | **Two small things were not read in full.** The O*NET licence page wording (compare the credit line with it when the files are downloaded), and the ESCO FAQ entry "Can implementers change the ESCO concepts in their use case?" (we keep ESCO's labels unchanged, so it should not matter). | Step 3 of task 2 |
@@ -635,15 +696,19 @@ The interviewer asked the same mixed questions whatever was chosen on the start 
 | P9-13 | **The `experience_years` rule is not defined for clinical placements, teaching practice, apprenticeships and overlapping jobs.** The resume prompt sums "professional (non-internship, non-project)" years. Changing it moves scores for everyone, so it needs its own measurement. Not changed in Task 3. | Task 6 or the golden set (Task 16) |
 | P9-14 | **An empty `skills_required` gives a 0% gap.** `SkillGapAgent` returns 0.0 and a note with no model call, and the UI cannot tell "nothing missing" from "nothing could be read". Task 3 makes an empty list less likely (the JD prompt now covers non-technical skills) but did not change the result. | The recruiter work (Task 11) |
 | P9-15 | **A held licence shows as missing.** The JD prompt now lists required licences and certificates in `skills_required`, but `candidate_graph.py` passes only the resume's `skills` to the skill-gap agent (three places). A nurse with an RN licence in `certifications` sees it as a gap, and the roadmap would plan to learn it. Proposed fix: pass skills plus certifications at those three places, with a test. It changes the gap input for technical users who hold a certificate, so it needs a decision. | Before the non-technical path is shown to users |
-| P9-16 | **Three listed interview types cannot run.** Group discussion, presentation and aptitude screen have `selectable: false`. No Phase 9 task builds their flows (Task 7 is the one-interviewer chat; an aptitude screen is scored by code; a group discussion needs several speakers). Decide whether a later phase builds them or they are dropped. Until then they appear only in the coverage plan. | Task 8 (the setup screen must not offer them) and Task 15 |
+| P9-16 | **Three listed interview types cannot run.** Group discussion, presentation and aptitude screen have `selectable: false`. No Phase 9 task builds their flows (Task 7 is the one-interviewer chat; an aptitude screen is scored by code; a group discussion needs several speakers). Decide whether a later phase builds them or they are dropped. Until then they appear only in the coverage plan. **Task 8 (2026-12-24):** the setup screen never offers them, because `GET /interview/options` lists only selectable types. Whether a later phase builds them is still open. | Task 15 |
 | P9-17 | **No interview-type tag on knowledge chunks.** The knowledge layer has 5 content types for 11 interview types, so several types share material: `experience` can feed 8 of the 11 and `company_pattern` only one. **Counted 2026-12-22:** the 8 selectable types use only 6 different sets of content types (`technical` and `case` are the same set, and so are `behavioral` and `phone-screen`), so a matrix counted from content types cannot tell those pairs apart. Whether chunks should get an `interview_type` tag (a schema version change and a re-ingest) is for Task 15 to decide, once it shows how much the sharing matters. | Task 15 |
-| P9-18 | **The fit tables, sizes and aliases are judgement.** Which families and levels a type is recommended for, the question counts and minutes, and the aliases were written by hand and checked only for being valid, not for being right. No real session has used a type yet. Check them against what people choose and type in the setup screen, and against the first real sessions. | After Task 8, and in the end-to-end QA (Task 17) |
-| P9-19 | **Partly closed 2026-12-24: the type, level and family now steer the evaluator (Task 6) and the interviewer (Task 7).** What is left: `language` and `voice` are still only recorded (P9-20), the feedback screen still reads four fixed keys (P9-24), and nothing has been checked on real sessions (P9-21, P9-22). A candidate who picks a type now gets a different interview and a different score sheet, so **the setup screen (Task 8) must not go live before P9-24 is done.** | Task 8 |
-| P9-20 | **`voice` and `language` are only recorded.** `voice: true` does not switch on `/transcribe` or `/speak`, which stay governed by the consent and `VOICE_ENABLED`. Whether the flag should be checked by those routes, or dropped from the request in favour of `GET /voice/config`, is for Task 8 to decide. `language` accepts only `en` until Task 12. | Task 8, Task 12 |
+| P9-18 | **The fit tables, sizes and aliases are judgement.** Which families and levels a type is recommended for, the question counts and minutes, and the aliases were written by hand and checked only for being valid, not for being right. No real session has used a type yet. Check them against what people choose and type in the setup screen, and against the first real sessions. **Task 8 (2026-12-24):** the screen now shows them to candidates ("Recommended", "about N minutes"), so a wrong table is visible. | After the first real use, and in the end-to-end QA (Task 17) |
+| P9-19 | **Closed 2026-12-24 (Task 8): the type, level and family steer the evaluator (Task 6) and the interviewer (Task 7), and the setup screen and the feedback screen use them.** What was left now has its own rows: `language` and `voice` are only recorded (P9-20), and nothing has been checked on real sessions (P9-21, P9-22). | Done |
+| P9-20 | **`voice` and `language` are only recorded.** `voice: true` does not switch on `/transcribe` or `/speak`, which stay governed by the consent and `VOICE_ENABLED`. Whether the flag should be checked by those routes, or dropped from the request in favour of `GET /voice/config`, is for Task 8 to decide. `language` accepts only `en` until Task 12. **Decided 2026-12-24 (Task 8):** the flag stays a record. The setup screen shows the box only when `GET /voice/config` says voice is on, sends `voice: true` only when it is ticked, and says that voice can be switched on or off during the interview. Whether the routes should check the flag is still open. | Task 12 |
 | P9-21 | **The rubrics are unvalidated.** The nine rubrics, their weights and their level notes were written by hand and checked only for being valid, not for being right. No rubric has been compared with human scores. The authoring skill asks for at least 10 hand-scored transcripts for each rubric, within 1 point of a human on most dimensions. The human-rated comparison is Task 16; the later steps of Task 16 are deferred. Until then, treat a score from a non-`general` rubric as a guide, not a measurement. | Task 16 |
 | P9-22 | **The guide and prompt wording has not met a real transcript.** The nine guides and the version 2 prompts were checked by tests of their shape and by pins of their wording, never by reading what the model asks when it follows them. Whether a panel member sounds like a separate person, whether an intern is really asked easier questions, and whether the opening is grounded, can only be seen on real sessions. | The first real sessions, Task 16 |
 | P9-23 | **The company-claims rule is an instruction only.** The prompt tells the model never to state or imply anything about a company's products, culture, values, pay, size, news or interview process. Nothing in code checks the questions it writes, so a model can still break the rule. A check would need a list of claims to look for, or a second model call. Not built. | If a real session breaks the rule |
-| P9-24 | **The feedback screen reads four fixed keys.** `InterviewFeedback.tsx` and `services/api.ts` still expect `communication`, `technical_knowledge`, `problem_solving` and `confidence`. A rubric other than `general` has other keys, so its scores would not show. Fix: read the dimensions from `feedback.rubric.dimensions` (`key`, `label`, `short`, `weight`: the radar uses `short`, the breakdown uses `label`), with the four old keys as the fallback when `rubric` is `null` or missing, and update `InterviewFeedback.test.tsx`. | First step of Task 8's frontend work, before the setup screen goes live |
+| P9-24 | **The feedback screen reads four fixed keys.** `InterviewFeedback.tsx` and `services/api.ts` still expect `communication`, `technical_knowledge`, `problem_solving` and `confidence`. A rubric other than `general` has other keys, so its scores would not show. Fix: read the dimensions from `feedback.rubric.dimensions` (`key`, `label`, `short`, `weight`: the radar uses `short`, the breakdown uses `label`), with the four old keys as the fallback when `rubric` is `null` or missing, and update `InterviewFeedback.test.tsx`. **Closed 2026-12-24 (Task 8, step 1):** `feedbackDimensions.ts` reads the dimensions, with the four old keys as the fallback, and the radar is 480 wide so five names fit. | Done |
+| P9-25 | **The level words misread some job titles.** The level aliases read "staff" and "executive" as levels: "Staff Nurse" and "Staff Accountant" are suggested as `lead`, and "Sales Executive" and "Executive Assistant" as `executive`. `normalise_level` is also used by the job-description analyzer and by the set-up check, so a change there moves more than the suggestion. A test in `test_interview_options.py` pins "Staff Nurse" to `lead`, and the `suggest_for_role` docstring names this item. The setup screen shows the level as a suggestion to confirm, so a wrong one is seen and can be ignored. Fix: change the alias words in `roles.yaml`, check what the analyzer does with them, and update the pin. | Before real use, and before the analyzer is relied on (Task 11) |
+| P9-26 | **The setup screen has no job description field.** The tracker lists "optional company / JD". The start request has no field for it, so adding one needs a backend change (a field, a size limit, a place in the interviewer's brief) and a review for prompt injection, because pasted text would go into a prompt. The recruiter side already has a JD analyzer. Not built in Task 8. | Task 11, or when a candidate asks for it |
+| P9-27 | **An interview from before set-ups looks like one where nothing was chosen.** The server gives both the default set-up (mixed interview, mid level, 6 questions), so the header and the feedback line say "Mixed mock interview · Mid level" for an old interview that was run on the old interviewer. A flag on the session saying whether the set-up was saved would tell them apart. Not built. | If old interviews matter to people |
+| P9-28 | **The setup screen has been seen only by tests.** Nobody has used it in a browser: the layout at a narrow width, the keyboard path through the lists, a screen reader reading the cards and the "Suggested" and "Recommended" notes, and how 12 field cards look when the list is long are all unchecked. | Task 13 (accessibility) and Task 17 (QA) |
 
 ## Changelog
 
@@ -667,3 +732,7 @@ The interviewer asked the same mixed questions whatever was chosen on the start 
 | 2026-12-23 | Task 7, steps 1 and 2 of 6: the interviewer guide registry (`app/registry/interviewers.py`) and the nine guide files |
 | 2026-12-24 | Task 7, steps 3 to 5 of 6: the brief and the version 2 prompts, InterviewAgent v2, and the service passing the saved config to the interviewer |
 | 2026-12-24 | Task 7, step 6 of 6: Decisions 6 and 7, open items P9-21 to P9-24, P9-19 brought up to date, the new `interviewer-guide-authoring` skill and the rewritten steps 6 and 7 of `interview-rubric-authoring`. Task 7 is complete |
+| 2026-12-24 | Task 8, step 1 of 6: the feedback screen reads `feedback.rubric.dimensions` (with the four old keys as the fallback) and the radar is 480 wide. P9-24 closed |
+| 2026-12-24 | Task 8, step 2 of 6: `GET /interview/options` and `GET /interview/suggest` (`app/services/interview_options.py`), with the route order pinned by a test and both added to the API reference. Open item P9-25 found |
+| 2026-12-24 | Task 8, steps 3 to 5 of 6: the frontend calls, the 422 reader, the hooks and the searchable picker; the setup screen on the server's lists; the set-up shown in the chat header and on the feedback screen; an interview with no company no longer leaves a dangling "·" |
+| 2026-12-24 | Task 8, step 6 of 6: Decision 8, the stale Task 8 statements brought up to date, P9-1, P9-5, P9-16, P9-18, P9-19 and P9-20 updated, P9-24 closed, open items P9-25 to P9-28 added. Task 8 is complete |

@@ -11,6 +11,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   candidateAPI,
+  type InterviewConfig,
   type InterviewMessage,
   type InterviewRespondResponse,
   type InterviewSession,
@@ -2758,5 +2759,100 @@ describe('an address with no interview number', () => {
 
     expect(getSession).not.toHaveBeenCalled()
     expect(screen.queryByPlaceholderText(/Type your answer/)).toBeNull()
+  })
+})
+
+// ── The set-up of the interview, shown in the header (Phase 9, task 8) ─────────
+
+const PANEL: InterviewConfig = {
+  role_family: 'healthcare',
+  role_family_label: 'Healthcare',
+  level: 'senior',
+  level_label: 'Senior',
+  interview_type: 'panel',
+  interview_type_label: 'Panel interview',
+  max_questions: 6,
+  minutes: 45,
+  language: 'en',
+  voice: false,
+}
+
+describe('the set-up in the header', () => {
+  /** Opens an interview and waits for its heading, whatever the heading says. */
+  async function openAs(change: Partial<InterviewSession>) {
+    vi.spyOn(candidateAPI, 'getVoiceConfig').mockRejectedValue(new Error('down'))
+    vi.spyOn(candidateAPI, 'getInterviewSession').mockResolvedValue(ok(session(change)))
+    const view = render(
+      <MemoryRouter initialEntries={[`/candidate/interview/${SESSION}`]} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/candidate/interview/:sessionId" element={<InterviewChat />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { level: 1 })
+    await act(async () => {})
+    return view
+  }
+
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent
+  const setupText = () => document.querySelector('header p')?.textContent ?? null
+
+  it('shows the type, the level and the field under the role', async () => {
+    await openAs({ config: PANEL })
+
+    expect(setupText()).toBe('Panel interview · Senior · Healthcare')
+    expect(heading()).toBe('Backend Engineer · Amazon')
+  })
+
+  it('shows the type and the level when no field was chosen', async () => {
+    await openAs({
+      config: {
+        ...PANEL,
+        role_family: 'general',
+        role_family_label: 'General',
+        interview_type_label: 'Mixed mock interview',
+        level_label: 'Mid level',
+      },
+    })
+
+    expect(setupText()).toBe('Mixed mock interview · Mid level')
+  })
+
+  it.each([null, undefined])('shows nothing about the set-up when the interview has none (%s)', async (config) => {
+    await openAs({ config })
+
+    expect(setupText()).toBeNull()
+    expect(heading()).toBe('Backend Engineer · Amazon')
+  })
+
+  it('keeps showing it after an answer is sent', async () => {
+    vi.spyOn(candidateAPI, 'respondToInterview').mockResolvedValue(reply())
+    await openAs({ config: PANEL })
+
+    type('I rolled back the deploy.')
+    fireEvent.click(send())
+    await screen.findByText(QUESTION_2)
+
+    expect(setupText()).toBe('Panel interview · Senior · Healthcare')
+  })
+
+  it('names the role alone, with no dot after it, when there was no company', async () => {
+    await openAs({ company: '', config: PANEL })
+
+    expect(heading()).toBe('Backend Engineer')
+    expect(document.title).toContain('Backend Engineer')
+    expect(document.title).not.toMatch(/ at\s*$/)
+  })
+
+  it('names the role and the company in the page title when there is a company', async () => {
+    await openAs({ config: PANEL })
+
+    expect(document.title).toContain('Interview: Backend Engineer at Amazon')
+  })
+
+  it('says in the page title that the interview is complete', async () => {
+    await openAs({ config: PANEL, session_complete: true })
+
+    expect(document.title).toContain('Interview complete: Backend Engineer at Amazon')
   })
 })

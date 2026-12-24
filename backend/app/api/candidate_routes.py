@@ -11,6 +11,7 @@ from fastapi import (
     File,
     Header,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -20,11 +21,13 @@ from fastapi import (
 from app.database.schemas import (
     ATSScoreResponse,
     InterviewFeedbackResponse,
+    InterviewOptionsResponse,
     InterviewRespondRequest,
     InterviewRespondResponse,
     InterviewSessionResponse,
     InterviewStartRequest,
     InterviewStartResponse,
+    InterviewSuggestionResponse,
     JDCreateRequest,
     JDSummary,
     JDUploadResponse,
@@ -45,6 +48,7 @@ from app.middleware.auth import get_current_user
 from app.services.jd_service import JDService
 from app.services.resume_service import ResumeService
 from app.services.interview_config import InterviewConfigError, build_config
+from app.services.interview_options import build_options, suggest_for_role
 from app.services.interview_service import InterviewService
 from app.services.voice_consent import VoiceConsentService
 from app.services.voice_service import VoiceService
@@ -220,6 +224,28 @@ async def start_interview(
     return await interview_service.start_session(
         body.company, body.role, current_user["id"], config=config
     )
+
+
+# These two are read before `/interview/{session_id}` on purpose: that route takes any text
+# as a session id, so "options" and "suggest" would be looked up as sessions and answered
+# with a 404 if it came first. A test pins the order.
+
+
+@router.get("/interview/options", response_model=InterviewOptionsResponse)
+async def get_interview_options(current_user: dict = Depends(get_current_user)):
+    """Everything the start request accepts, for the set-up screen: the role families, the
+    levels, the interview types and the languages, and the default set-up."""
+    return build_options()
+
+
+@router.get("/interview/suggest", response_model=InterviewSuggestionResponse)
+async def suggest_interview_setup(
+    role: str = Query(default="", max_length=100),
+    current_user: dict = Depends(get_current_user),
+):
+    """The role family and level that a typed role most likely means (each `null` when
+    the text does not say), so the screen can pre-fill them. Advice only."""
+    return suggest_for_role(role)
 
 
 @router.get("/interview/{session_id}", response_model=InterviewSessionResponse)

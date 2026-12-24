@@ -10,6 +10,7 @@ import {
   VOICE_FALLBACK_MESSAGE,
   errorMessage,
   errorStatus,
+  fieldErrors,
   voiceError,
 } from './errors'
 
@@ -362,5 +363,90 @@ describe('voiceError: always a usable result', () => {
     await voiceError(new Error('x'))
 
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+// ── fieldErrors (Phase 9, task 8) ───────────────────────────────────────────────
+
+describe('fieldErrors', () => {
+  const unprocessable = (detail: unknown) => failure(422, { detail })
+
+  it('reads the field and the message of a 422', () => {
+    const err = unprocessable([
+      { type: 'value_error', loc: ['body', 'interview_type'], msg: 'Pick one of: technical.' },
+    ])
+
+    expect(fieldErrors(err)).toEqual({ interview_type: 'Pick one of: technical.' })
+  })
+
+  it('reads several fields', () => {
+    const err = unprocessable([
+      { loc: ['body', 'level'], msg: 'Not a level.' },
+      { loc: ['body', 'max_questions'], msg: 'Between 3 and 10.' },
+    ])
+
+    expect(fieldErrors(err)).toEqual({ level: 'Not a level.', max_questions: 'Between 3 and 10.' })
+  })
+
+  it('keeps the first message of a field', () => {
+    const err = unprocessable([
+      { loc: ['body', 'role'], msg: 'First.' },
+      { loc: ['body', 'role'], msg: 'Second.' },
+    ])
+
+    expect(fieldErrors(err)).toEqual({ role: 'First.' })
+  })
+
+  it('names a query parameter by its name too', () => {
+    expect(fieldErrors(unprocessable([{ loc: ['query', 'role'], msg: 'Too long.' }]))).toEqual({
+      role: 'Too long.',
+    })
+  })
+
+  it('trims the message', () => {
+    expect(fieldErrors(unprocessable([{ loc: ['body', 'a'], msg: '  Fix it.  ' }]))).toEqual({
+      a: 'Fix it.',
+    })
+  })
+
+  it('skips an item with no usable field or message, and keeps the others', () => {
+    const err = unprocessable([
+      null,
+      'text',
+      { msg: 'No loc.' },
+      { loc: [], msg: 'Empty loc.' },
+      { loc: ['body', 3], msg: 'Number field.' },
+      { loc: ['body', ''], msg: 'Blank field.' },
+      { loc: ['body', 'a'] },
+      { loc: ['body', 'b'], msg: '   ' },
+      { loc: ['body', 'c'], msg: 7 },
+      { loc: 'body', msg: 'Not a list.' },
+      { loc: ['body', 'good'], msg: 'Kept.' },
+    ])
+
+    expect(fieldErrors(err)).toEqual({ good: 'Kept.' })
+  })
+
+  it.each([
+    ['a text detail', 'Interview session not found.'],
+    ['an object detail', { code: 'busy', message: 'Wait.' }],
+    ['no detail', undefined],
+    ['a null detail', null],
+    ['an empty list', []],
+  ])('is empty for %s', (_name, detail) => {
+    expect(fieldErrors(unprocessable(detail))).toEqual({})
+  })
+
+  it.each([
+    ['an error with no response', new AxiosError('x')],
+    ['an ordinary error', new Error('x')],
+    ['nothing', undefined],
+    ['text', 'oops'],
+  ])('is empty for %s', (_name, err) => {
+    expect(fieldErrors(err)).toEqual({})
+  })
+
+  it('does not throw for a response with no body', () => {
+    expect(fieldErrors(failure(500, undefined))).toEqual({})
   })
 })

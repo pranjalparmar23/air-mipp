@@ -9,6 +9,8 @@ import {
   type DeliveryNumbers,
   type DeliveryReport,
   type FeedbackRubric,
+  type InterviewConfig,
+  type InterviewSession,
   type InterviewFeedback as Feedback,
 } from '../services/api'
 import InterviewFeedback from './InterviewFeedback'
@@ -88,10 +90,17 @@ const scoredBy = (id: string, change: Partial<Feedback> = {}): Feedback => {
 
 const ok = <T,>(data: T) => ({ data }) as AxiosResponse<T>
 
-async function open(data: Feedback | Error = feedback()) {
+async function open(
+  data: Feedback | Error = feedback(),
+  about: InterviewSession | Error | Promise<AxiosResponse<InterviewSession>> = new Error('no session'),
+) {
   const get = vi.spyOn(candidateAPI, 'getInterviewFeedback')
   if (data instanceof Error) get.mockRejectedValue(data)
   else get.mockResolvedValue(ok(data))
+  const session = vi.spyOn(candidateAPI, 'getInterviewSession')
+  if (about instanceof Error) session.mockRejectedValue(about)
+  else if (about instanceof Promise) session.mockReturnValue(about)
+  else session.mockResolvedValue(ok(about))
   const view = render(
     <MemoryRouter initialEntries={[`/candidate/interview/${SESSION}/feedback`]} future={ROUTER_FUTURE}>
       <Routes>
@@ -102,7 +111,7 @@ async function open(data: Feedback | Error = feedback()) {
       </Routes>
     </MemoryRouter>,
   )
-  return { ...view, get }
+  return { ...view, get, session }
 }
 
 const card = () => screen.queryByTestId('delivery-card')
@@ -708,5 +717,118 @@ describe('the chart fits its names', () => {
     await screen.findByText('Overall score')
 
     expect(classesOf(container.querySelector('svg[role="img"]')!)).toContain('max-w-[480px]')
+  })
+})
+
+// ── What the interview was, above the score (Phase 9, task 8) ──────────────────
+
+const PANEL: InterviewConfig = {
+  role_family: 'healthcare',
+  role_family_label: 'Healthcare',
+  level: 'senior',
+  level_label: 'Senior',
+  interview_type: 'panel',
+  interview_type_label: 'Panel interview',
+  max_questions: 6,
+  minutes: 45,
+  language: 'en',
+  voice: false,
+}
+
+const interview = (change: Partial<InterviewSession> = {}): InterviewSession => ({
+  session_id: SESSION,
+  company: 'Acme',
+  role: 'Staff Nurse',
+  messages: [],
+  question_number: 6,
+  max_questions: 6,
+  session_complete: true,
+  feedback_ready: true,
+  sources: [],
+  notice: null,
+  config: PANEL,
+  ...change,
+})
+
+describe('what the interview was', () => {
+  const strip = () => screen.queryByText(/Panel interview|Mixed mock|Staff Nurse/)
+
+  it('asks for the interview of this feedback', async () => {
+    const { session } = await open(feedback(), interview())
+    await screen.findByText('Overall score')
+
+    expect(session).toHaveBeenCalledWith(SESSION)
+  })
+
+  it('shows the role, the company, the type, the level and the field', async () => {
+    await open(feedback(), interview())
+    await screen.findByText('Overall score')
+
+    expect((await screen.findByText(/Staff Nurse/)).textContent).toBe(
+      'Staff Nurse at Acme · Panel interview · Senior · Healthcare',
+    )
+  })
+
+  it('shows the role alone when there was no company', async () => {
+    await open(feedback(), interview({ company: '' }))
+    await screen.findByText('Overall score')
+
+    expect((await screen.findByText(/Staff Nurse/)).textContent).toBe(
+      'Staff Nurse · Panel interview · Senior · Healthcare',
+    )
+  })
+
+  it('shows only the role and the company when the interview has no set-up', async () => {
+    await open(feedback(), interview({ config: null }))
+    await screen.findByText('Overall score')
+
+    expect((await screen.findByText(/Staff Nurse/)).textContent).toBe('Staff Nurse at Acme')
+  })
+
+  it('shows nothing, and says nothing, when the interview cannot be read', async () => {
+    await open(feedback(), new Error('gone'))
+    await screen.findByText('Overall score')
+    await act(async () => {})
+
+    expect(strip()).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.getByText('A solid interview.')).toBeTruthy()
+  })
+
+  it('shows nothing when the interview has no role, no company and no set-up', async () => {
+    await open(feedback(), interview({ role: '', company: '', config: null }))
+    await screen.findByText('Overall score')
+    await act(async () => {})
+
+    expect(document.querySelector('main > p')).toBeNull()
+  })
+
+  it('adds the line when the interview comes after the feedback', async () => {
+    let arrive!: (value: AxiosResponse<InterviewSession>) => void
+    await open(feedback(), new Promise((resolve) => (arrive = resolve)))
+    await screen.findByText('Overall score')
+    expect(strip()).toBeNull()
+
+    await act(async () => arrive(ok(interview())))
+
+    expect(strip()).not.toBeNull()
+  })
+
+  it('does not ask for the interview again when the feedback is tried again', async () => {
+    const { get, session } = await open(feedback({ parse_error: true }), interview())
+    await screen.findByText("We couldn't score this one.")
+    get.mockResolvedValue(ok(feedback()))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText('Overall score')
+
+    expect(session).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not show the line on the page that says the review failed', async () => {
+    await open(feedback({ parse_error: true }), interview())
+    await screen.findByText("We couldn't score this one.")
+
+    expect(strip()).toBeNull()
   })
 })

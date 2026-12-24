@@ -8,6 +8,7 @@ import { errorMessage } from '../shared/errors'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import DeliveryCard from './DeliveryCard'
 import { dimensionsOf } from './feedbackDimensions'
+import { roleAndCompany, setupLine } from './interviewSetupLine'
 
 const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }
 
@@ -43,6 +44,26 @@ export default function InterviewFeedback() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // What the interview was: the role and how it was set up. The feedback does not carry it,
+  // so it is read from the interview itself. It is only a line of context: if it does not
+  // come, the page is as it was, with no message about it.
+  const [about, setAbout] = useState('')
+  useEffect(() => {
+    if (!sessionId) return
+    let current = true
+    candidateAPI
+      .getInterviewSession(sessionId)
+      .then(({ data }) => {
+        if (!current) return
+        const place = roleAndCompany(data.role, data.company, ' at ')
+        setAbout([place, setupLine(data.config)].filter((part) => part !== '').join(' · '))
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [sessionId])
 
   useEffect(() => {
     if (!loading) headingRef.current?.focus()
@@ -131,6 +152,10 @@ export default function InterviewFeedback() {
         <h1 ref={headingRef} tabIndex={-1} className="sr-only">
           Your interview feedback
         </h1>
+
+        {about !== '' && (
+          <p className="px-8 pt-8 text-xs tracking-wide text-[#8996AD]">{about}</p>
+        )}
 
         {/* ── Overall ───────────────────────────────────────── */}
         <section className="px-8 py-16 border-b border-white/[0.06] grid grid-cols-1 md:grid-cols-[auto_1fr] gap-10 items-center">

@@ -5,7 +5,7 @@ description: Write or revise a scoring rubric for mock interviews in AIR-MIPP �
 
 # Authoring an interview rubric
 
-A rubric tells the evaluator what "good" looks like for one interview type, so scores are consistent, explainable and fair. Today's evaluator scores four dimensions from 0 to 10 (`communication`, `technical_knowledge`, `problem_solving`, `confidence`). Phase 9 extends interviews to every kind of role, so each interview type needs its own rubric.
+A rubric tells the evaluator what "good" looks like for one interview type, so scores are consistent, explainable and fair. Each interview type has its own rubric file in `backend/app/llm/rubrics/<type id>.yaml`, loaded and checked by `backend/app/registry/rubrics.py` (Phase 9, task 6). The `general` rubric holds the four dimensions the app always scored (`communication`, `technical_knowledge`, `problem_solving`, `confidence`) and is the fallback for a type with no file. How the interviewer behaves is a separate file, the guide (see the `interviewer-guide-authoring` skill): one owner for each thing.
 
 Principles: **evidence over impression, anchored levels, content over delivery, fair across roles and speakers.**
 
@@ -21,7 +21,7 @@ Write down, before any scoring text:
 
 - Use **3 to 5** dimensions. More dimensions blur together and the model scores them inconsistently.
 - Each dimension gets a one-line **definition**, and a one-line **not this** that keeps it apart from its neighbours (for example, `communication` is not the same as technical correctness).
-- Prefer keeping the existing four where they fit; rename or replace them only when they do not describe the role (for example a sales rubric may use `discovery_questions` and `objection_handling`).
+- Take the dimensions from what the interview type looks at (the `focus` list of the type in `interview_types.yaml`): about one dimension for each focus item. Reuse a key from another rubric only when it means the same thing. Each dimension also gets a `label` and a `short` axis name (16 characters at most, for the corner of a chart), and a `weight`; the weights of a rubric add up to 1 and no dimension is a token or dominates.
 - Keys are `snake_case` and stable. Changing a key later breaks stored feedback and the UI.
 
 ## Step 3 — Anchor every level
@@ -62,40 +62,54 @@ Rules that keep scoring honest:
 - **Never trust the model for arithmetic.** The overall score is computed in code from the dimension scores. Scores are clamped to 0–10 and coerced from strings.
 - Parse with `parse_llm_json`. On any failure the agent returns the zeroed fallback with `_parse_error: True`.
 
-## Step 6 — Author the rubric as a block
+## Step 6 — Write the file
 
-Write each rubric as one self-contained, versioned block, so it can move into whatever loader Phase 9 chooses:
+One self-contained, versioned YAML file, `backend/app/llm/rubrics/<interview type id>.yaml` (the file name is the `id`):
 
 ```
-id: <interview_type>            # e.g. behavioural, technical-backend, sales
+id: <interview type id>
 version: 1
-audience: <who and what role family>
-dimensions:
-  <key>:
-    definition: <one line>
-    not_this: <one line>
-    anchors:
-      "0-2": <observable behaviour>
-      "3-4": ...
-      "5-6": ...
-      "7-8": ...
-      "9-10": ...
-fairness_notes: <anything specific to this type>
+audience: >                      # who is scored, in which setting
+dimensions:                      # 3 to 5, as a list
+  - key: <snake_case>            # stable: it is stored in feedback and shown by the app
+    label: <name shown in the breakdown>
+    short: <axis name, 16 characters at most>
+    weight: 0.25                 # all weights add up to 1
+    definition: >
+    not_this: >                  # what is NOT scored here, so neighbours stay apart
+    anchors:                     # exactly these five bands, quoted
+      "0-2": >
+      "3-4": >
+      "5-6": >
+      "7-8": >
+      "9-10": >
+level_notes:                     # one line for each level in roles.yaml: intern, entry, mid,
+  intern: >                      # senior, lead, executive. The anchors are written for a
+  ...                            # typical mid-level candidate; this line moves the bar
+fairness_notes:                  # a non-empty list of lines
+  - ...
 ```
 
-Increase `version` whenever wording or dimensions change, and record the id and version wherever feedback is stored, so scores from different versions are never compared as if equal.
+Rules the loader enforces (it refuses the file and names it): no unknown keys, 3 to 5 dimensions with unique keys, weights adding up to 1, all five bands on every dimension, all six levels in `level_notes`, non-empty lines. The wording goes into the prompt as a variable, so a curly brace is only text; still, avoid them.
 
-## Step 7 — Wire it in (checklist when dimensions change)
+Increase `version` whenever wording or a dimension changes. The id and version are stored with the feedback (the `rubric` object), so scores from different versions are never compared as if equal. Remember that a score the model leaves out is filled with the weighted mean of the others, so every dimension must be observable in a conversation.
 
-- `backend/app/llm/prompts/evaluation_prompts.py`: the prompt text and JSON shape.
-- `backend/app/agents/shared/evaluation_agent.py`: the `DIMENSIONS` tuple and `_normalize` (the `InterviewFeedbackResponse.scores` field is a plain dict, so the schema needs no change).
-- `frontend/src/candidate/InterviewFeedback.tsx`: it names the dimensions.
-- Tests: `tests/unit/agents/test_evaluation_agent.py` and `tests/unit/services/test_interview_service.py` reference the current keys.
+Never score delivery (accent, pauses, filler words, nervousness), and never score who the candidate appears to be. The tests check the basics of the fairness notes and that no rubric scores delivery.
+
+## Step 7 — Wire it in (checklist)
+
+- The file itself, in `backend/app/llm/rubrics/`. A new selectable interview type needs a rubric (`types_without_rubric` reports a gap) and a guide (see the `interviewer-guide-authoring` skill).
+- `backend/tests/unit/registry/test_shipped_rubrics.py`: update `EXPECTED` (version, dimension keys and weights) and `SHORTS` in the **same commit**. A rubric file that is added or removed fails the test until you do.
+- The prompt text and the JSON shape come from `backend/app/llm/prompts/rubric_block.py` and `evaluation_prompts.py` (`EVALUATION_PROMPT_V2`). A new rubric needs no code change; changing how any rubric is rendered does.
+- The score is worked out in `backend/app/agents/shared/evaluation_agent.py` (`_normalize_with_rubric`): the weighted mean of the dimension scores, never from the model. The `DIMENSIONS` tuple there belongs to the old four-dimension path only.
+- The API returns the rubric in the feedback (`rubric.dimensions`: `key`, `label`, `short`, `weight`). **The feedback screen must read its dimensions from there** (`frontend/src/candidate/InterviewFeedback.tsx` and `frontend/src/services/api.ts`), with the four old keys only as the fallback when `rubric` is missing. Open item P9-24 in `docs/architecture/universal-interviews.md` tracks this until it is done.
+- `docs/architecture/universal-interviews.md` (Decision 6) and `docs/api/api-reference.md` if a field changes.
 - The golden set and evals (see the `eval-golden-set` skill).
+- Check with: `cd backend && pytest tests/unit/registry tests/unit/agents/test_evaluation_agent_rubric.py --no-cov -q`.
 
 ## Step 8 — Validate before shipping
 
-1. **Hand-score** at least 10 transcripts per rubric, covering weak, middling and strong answers and several role types.
+1. **Hand-score** at least 10 transcripts per rubric, covering weak, middling and strong answers and several role types. Use synthetic transcripts or your own practice sessions, never a real person's. Open item P9-21 stays open until this has been done for every rubric.
 2. Run the evaluator on the same transcripts and compare. Aim for most scores within ±1 of the human score; investigate every larger gap, then fix the **anchors**, not the data.
 3. **Fairness probes:** take one strong answer and rewrite the surface (different name, a non-native phrasing, added filler words). The scores should not change materially.
 4. Keep these cases as part of the golden set so later prompt or model changes are caught.
@@ -107,4 +121,6 @@ Increase `version` whenever wording or dimensions change, and record the id and 
 - Letting the model compute the overall score.
 - One technical rubric reused for every role.
 - Scoring delivery when the role does not need it.
-- Changing keys or wording without bumping `version`.
+- Changing keys or wording without bumping `version` and updating the pins.
+- A dimension the conversation cannot show, which the code then fills with a neutral value.
+- Leaving the feedback screen on the four old keys when a rubric has others.

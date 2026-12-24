@@ -22,6 +22,7 @@ import {
   ReadAloudSwitch,
   SpeechNotice,
 } from '../voice/VoiceControls'
+import { roleAndCompany, setupLine } from './interviewSetupLine'
 
 /** The most the answer box takes (its maxLength). */
 const DRAFT_LIMIT = 4000
@@ -34,6 +35,8 @@ const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, ser
 type Meta = {
   company: string
   role: string
+  /** How the interview was set up, as one line ("Panel interview · Senior"). Empty for none. */
+  setup: string
   questionNumber: number
   maxQuestions: number
   complete: boolean
@@ -134,6 +137,7 @@ export default function InterviewChat() {
       setMeta({
         company: data.company,
         role: data.role,
+        setup: setupLine(data.config),
         questionNumber: data.question_number,
         maxQuestions: data.max_questions,
         complete: data.session_complete,
@@ -399,7 +403,7 @@ export default function InterviewChat() {
   useDocumentTitle(
     loading || !meta
       ? 'Loading interview…'
-      : `${meta.complete ? 'Interview complete' : 'Interview'}: ${meta.role} at ${meta.company}`,
+      : `${meta.complete ? 'Interview complete' : 'Interview'}: ${roleAndCompany(meta.role, meta.company, ' at ')}`,
   )
 
   const answered = messages.filter((m) => m.role === 'candidate').length
@@ -446,8 +450,11 @@ export default function InterviewChat() {
         </button>
         <div className="text-center min-w-0">
           <h1 className="text-sm font-normal truncate" style={SERIF}>
-            {meta.role} · {meta.company}
+            {roleAndCompany(meta.role, meta.company, ' · ')}
           </h1>
+          {meta.setup !== '' && (
+            <p className="text-[11px] text-[#8996AD] mt-0.5 truncate">{meta.setup}</p>
+          )}
           <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-0.5">
             {meta.complete
               ? 'Interview complete'

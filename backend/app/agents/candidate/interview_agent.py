@@ -17,6 +17,19 @@ Design notes:
   - search() is synchronous (embedding + Chroma HTTP), so it runs in a worker thread.
   - Only the opening question uses reference material. Follow-ups work from the
     transcript.
+
+Interviews with a saved set-up (Phase 9, task 7). Pass `config` (an InterviewConfig) to
+`start_session()` and `followup()` and the interviewer is run by the version 2 prompts:
+  - it knows the interview type, the level and the field. How to behave comes from the
+    interviewer guide of the type, built into a brief (app/llm/prompts/interview_brief.py);
+  - the opening question searches only reviewed material that fits the field, the level and
+    the type. If nothing fits at that level, the search is repeated once without the
+    level, and after that the question rests on general knowledge, with the same notice
+    as before;
+  - the company is only a name: the prompt forbids claims about it;
+  - for a panel or board interview each question is written as one member's, and the
+    member's name is put in front of it by this code (the model never chooses who asks).
+Without `config` nothing changes: the old prompts, the old search, the old fallbacks.
 """
 
 import asyncio
@@ -29,14 +42,31 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.ingest.schema import INTERVIEW_COLLECTION
 from app.llm.models import get_llm
-from app.llm.prompts.interview_prompts import FOLLOWUP_PROMPT, INTERVIEW_PROMPT
+from app.llm.prompts.family_hint import family_hint, with_family_hint
+from app.llm.prompts.interview_brief import (
+    InterviewBrief,
+    build_brief,
+    render_company_note,
+    render_followup_brief,
+    render_opening_brief,
+)
+from app.llm.prompts.interview_prompts import (
+    FOLLOWUP_HINT_BEFORE,
+    FOLLOWUP_PROMPT,
+    FOLLOWUP_PROMPT_V2,
+    INTERVIEW_HINT_BEFORE,
+    INTERVIEW_PROMPT,
+    INTERVIEW_PROMPT_V2,
+)
 from app.mcp import security
 from app.rag.fallback import (
     GENERAL_KNOWLEDGE_PROMPT_NOTE,
     GENERAL_KNOWLEDGE_USER_NOTE,
+    REASON_RETRIEVAL_ERROR,
     retrieve_with_fallback,
 )
 from app.rag.retriever import RAGRetriever
+from app.services.interview_config import InterviewConfig
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +79,10 @@ MAX_CONTEXT_CHARS = 3000
 MAX_CHUNK_CHARS = 700
 MIN_CHUNK_CHARS = 200  # a chunk with less room than this is left out, not squeezed in
 MAX_HISTORY_MESSAGES = 12  # last 6 exchanges is plenty of context
+
+# What a version 2 interview says when the model gives nothing. It fits every interview
+# type, so it does not ask for an example (a case or a phone screen has no such thing).
+FALLBACK_FOLLOWUP_V2 = "Thanks for that. Could you tell me a little more about how you reached that answer?"
 
 
 @dataclass(frozen=True)
@@ -88,13 +122,29 @@ class InterviewAgent:
         self.start_chain = self.start_prompt | self.llm
         self.followup_chain = self.followup_prompt | self.llm
         self.retriever = RAGRetriever()
+        # Version 2 (an interview with a saved set-up): the same two chains on the new
+        # prompts, plus one chain for each (prompt, role-family hint), built when first
+        # needed. Tests replace the two chains, or put fakes into `_family_chains`.
+        self.start_chain_v2 = (
+            ChatPromptTemplate.from_template(INTERVIEW_PROMPT_V2) | self.llm
+        )
+        self.followup_chain_v2 = (
+            ChatPromptTemplate.from_template(FOLLOWUP_PROMPT_V2) | self.llm
+        )
+        self._family_chains: dict[tuple[str, str], Any] = {}
 
     # ── Public API ─────────────────────────────────────────────────────────
 
     async def start_session(
-        self, company: str, role: str, max_questions: int = 6
+        self,
+        company: str,
+        role: str,
+        max_questions: int = 6,
+        *,
+        config: InterviewConfig | None = None,
     ) -> dict[str, Any]:
-        """Ask the opening question.
+        """Ask the opening question. With `config` the interview is run by the
+        version 2 prompts (see the module docstring); without it, as it always was.
 
         Returns:
             {
@@ -107,6 +157,9 @@ class InterviewAgent:
         """
         company = (company or "").strip() or "the company"
         role = (role or "").strip() or "the role"
+
+        if config is not None:
+            return await self._start_v2(company, role, max_questions, config)
 
         reference = await asyncio.to_thread(self._retrieve_context, company, role)
         logger.info(
@@ -160,13 +213,27 @@ class InterviewAgent:
         role: str = "the role",
         question_number: int = 2,
         max_questions: int = 6,
+        config: InterviewConfig | None = None,
     ) -> str:
         """Ask the next question given the transcript (which already includes the
-        candidate's latest answer) and where we are in the interview."""
+        candidate's latest answer) and where we are in the interview. With `config` the
+        interview is run by the version 2 prompts; without it, as it always was."""
         if question_number >= max_questions:
             pacing = "This is the FINAL question, so make it count."
         else:
             pacing = f"{max_questions - question_number} question(s) will remain after this one."
+
+        if config is not None:
+            return await self._followup_v2(
+                conversation_history,
+                candidate_response,
+                company=company,
+                role=role,
+                question_number=question_number,
+                max_questions=max_questions,
+                pacing=pacing,
+                config=config,
+            )
 
         try:
             response = await self.followup_chain.ainvoke(
@@ -189,6 +256,172 @@ class InterviewAgent:
             "Thanks for that. Could you walk me through a specific example "
             "from your own experience that illustrates it?"
         )
+
+    # ── Version 2: an interview with a saved set-up ───────────────────────
+
+    async def _start_v2(
+        self, company: str, role: str, max_questions: int, config: InterviewConfig
+    ) -> dict[str, Any]:
+        brief = build_brief(config, company)
+        reference = await asyncio.to_thread(self._retrieve_for_brief, brief, role)
+        logger.info(
+            "InterviewAgent v2 start guide=%s level=%s sources=%d grounded=%s",
+            brief.guide.ref,
+            brief.level_id,
+            len(reference.sources),
+            reference.grounded,
+        )
+
+        try:
+            response = await self._chain_v2("start", config.family.id).ainvoke(
+                {
+                    "role": role,
+                    "company_note": render_company_note(brief),
+                    "interviewer_brief": render_opening_brief(brief),
+                    "experiences": reference.prompt_text(),
+                    "max_questions": max_questions,
+                }
+            )
+            question = self._speaker_free(
+                self._clean(getattr(response, "content", response)), brief
+            )
+        except Exception as e:
+            logger.error(f"InterviewAgent.start_session (v2) LLM call failed: {e}")
+            question = ""
+
+        if not question:
+            # As in version 1, the canned opener rests on nothing we retrieved.
+            return {
+                "question": self._with_speaker(
+                    self._canned_opener(role, brief), brief, 1
+                ),
+                "session_started": True,
+                "grounded": False,
+                "sources": [],
+                "notice": None,
+            }
+
+        return {
+            "question": self._with_speaker(question, brief, 1),
+            "session_started": True,
+            "grounded": reference.grounded,
+            "sources": reference.sources,
+            "notice": None if reference.grounded else GENERAL_KNOWLEDGE_USER_NOTE,
+        }
+
+    async def _followup_v2(
+        self,
+        conversation_history: list[dict],
+        candidate_response: str,
+        *,
+        company: str,
+        role: str,
+        question_number: int,
+        max_questions: int,
+        pacing: str,
+        config: InterviewConfig,
+    ) -> str:
+        brief = build_brief(config, company)
+        try:
+            response = await self._chain_v2("followup", config.family.id).ainvoke(
+                {
+                    "role": role,
+                    "company_note": render_company_note(brief),
+                    "interviewer_brief": render_followup_brief(brief, question_number),
+                    "history": self.format_history(conversation_history),
+                    "candidate_response": candidate_response,
+                    "question_number": question_number,
+                    "max_questions": max_questions,
+                    "pacing_note": pacing,
+                }
+            )
+            question = self._speaker_free(
+                self._clean(getattr(response, "content", response)), brief
+            )
+        except Exception as e:
+            logger.error(f"InterviewAgent.followup (v2) LLM call failed: {e}")
+            question = ""
+
+        return self._with_speaker(
+            question or FALLBACK_FOLLOWUP_V2, brief, question_number
+        )
+
+    def _chain_v2(self, kind: str, role_family: str | None) -> Any:
+        """The chain for the opening ("start") or a later ("followup") question: the
+        plain version 2 chain when the field gives no hint (or is unknown), otherwise
+        the same prompt with the field's hint, built once for each field."""
+        hint = family_hint(role_family)
+        if kind == "start":
+            plain, prompt, anchor = (
+                self.start_chain_v2,
+                INTERVIEW_PROMPT_V2,
+                INTERVIEW_HINT_BEFORE,
+            )
+        else:
+            plain, prompt, anchor = (
+                self.followup_chain_v2,
+                FOLLOWUP_PROMPT_V2,
+                FOLLOWUP_HINT_BEFORE,
+            )
+        if not hint:
+            return plain
+        chain = self._family_chains.get((kind, hint))
+        if chain is None:
+            text = with_family_hint(prompt, role_family, before=anchor)
+            chain = ChatPromptTemplate.from_template(text) | self.llm
+            self._family_chains[(kind, hint)] = chain
+        return chain
+
+    def _retrieve_for_brief(self, brief: InterviewBrief, role: str) -> _Reference:
+        """Sync: search the reviewed material that fits this interview.
+
+        The brief lists the searches to try, most specific first (all filters, then the
+        same without the level). The first one that finds something wins. A type that no
+        reviewed material applies to is not searched at all. Any failure is swallowed, as
+        in version 1: reviewed material is enrichment, never a requirement.
+        """
+        query = " ".join(
+            part
+            for part in (brief.company, role, brief.type_label, "questions")
+            if part
+        )
+        for attempt in brief.retrieval_attempts():
+            try:
+                retrieval = retrieve_with_fallback(
+                    query, COLLECTION, retriever=self.retriever, top_k=TOP_K, **attempt
+                )
+            except Exception as e:
+                logger.warning(f"InterviewAgent: retrieval failed: {e}")
+                return _Reference()
+            if retrieval.grounded:
+                return self._build_reference(retrieval)
+            if retrieval.reason == REASON_RETRIEVAL_ERROR:
+                break  # the store or the model is down: a second search would fail too
+        return _Reference()
+
+    @staticmethod
+    def _canned_opener(role: str, brief: InterviewBrief) -> str:
+        where = f" at {brief.company}" if brief.company else ""
+        return (
+            f"Thanks for joining. To start, could you walk me through your "
+            f"background and what draws you to the {role} role{where}?"
+        )
+
+    @staticmethod
+    def _speaker_free(question: str, brief: InterviewBrief) -> str:
+        """The question without a panel member's name the model wrote in front of it
+        (the name is chosen and added by `_with_speaker`, never by the model)."""
+        if not brief.guide.voices or not question:
+            return question
+        names = "|".join(re.escape(v.name) for v in brief.guide.voices)
+        return re.sub(rf"^\s*(?:{names})\s*:\s*", "", question, flags=re.I).strip()
+
+    @staticmethod
+    def _with_speaker(question: str, brief: InterviewBrief, number: int) -> str:
+        """For a panel or board, "<member>: <question>" for question `number`; for a
+        single interviewer, the question as it is."""
+        voice = brief.guide.voice_for(number)
+        return question if voice is None else f"{voice.name}: {question}"
 
     # ── Helpers ────────────────────────────────────────────────────────────
 
@@ -217,6 +450,11 @@ class InterviewAgent:
             logger.warning(f"InterviewAgent: retrieval failed: {e}")
             return _Reference()
 
+        return self._build_reference(retrieval)
+
+    @staticmethod
+    def _build_reference(retrieval: Any) -> _Reference:
+        """The capped prompt block and one source for each page, from a Retrieval."""
         blocks: list[str] = []
         sources: list[dict] = []
         listed: set[str] = set()

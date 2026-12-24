@@ -1,8 +1,9 @@
-"""Role-family, seniority, interview-type and rubric registries for Phase 9.
+"""Role-family, seniority, interview-type, rubric and interviewer-guide registries for
+Phase 9.
 
-The data is in `roles.yaml`, `interview_types.yaml` and the rubric files in
-`app/llm/rubrics/`; the loaders and lookups are in `roles.py`, `interview_types.py` and
-`rubrics.py`.
+The data is in `roles.yaml`, `interview_types.yaml`, the rubric files in
+`app/llm/rubrics/` and the interviewer guides in `app/llm/interviewers/`; the loaders and
+lookups are in `roles.py`, `interview_types.py`, `rubrics.py` and `interviewers.py`.
 See docs/architecture/universal-interviews.md.
 """
 
@@ -18,6 +19,17 @@ from app.registry.interview_types import (
     list_interview_types,
     load_interview_types,
     resolve_interview_type,
+)
+from app.registry.interviewers import (
+    FALLBACK_GUIDE,
+    GuideRegistry,
+    GuideRegistryError,
+    InterviewerGuide,
+    Voice,
+    get_interviewer_guide,
+    get_interviewer_guides,
+    load_interviewer_guides,
+    types_without_guide,
 )
 from app.registry.roles import (
     FALLBACK_FAMILY,
@@ -53,10 +65,14 @@ __all__ = [
     "FALLBACK_RUBRIC",
     "Dimension",
     "FALLBACK_FAMILY",
+    "FALLBACK_GUIDE",
     "FALLBACK_TYPE",
+    "GuideRegistry",
+    "GuideRegistryError",
     "InterviewType",
     "InterviewTypeRegistry",
     "InterviewTypeRegistryError",
+    "InterviewerGuide",
     "QuestionRange",
     "RoleFamily",
     "RoleRegistry",
@@ -65,10 +81,13 @@ __all__ = [
     "RubricRegistry",
     "RubricRegistryError",
     "SeniorityLevel",
+    "Voice",
     "content_types_for",
     "get_family",
     "get_interview_type",
     "get_interview_types",
+    "get_interviewer_guide",
+    "get_interviewer_guides",
     "get_level",
     "get_registry",
     "get_rubric",
@@ -78,10 +97,12 @@ __all__ = [
     "list_interview_types",
     "list_levels",
     "load_interview_types",
+    "load_interviewer_guides",
     "load_registry",
     "load_rubrics",
     "normalise_level",
     "resolve_family",
     "resolve_interview_type",
+    "types_without_guide",
     "types_without_rubric",
 ]

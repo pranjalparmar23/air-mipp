@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Tasks 6 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Tasks 8 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -13,7 +13,9 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 2 | Skills taxonomy | **Built offline from downloaded files, not from live APIs.** ESCO skills are the canonical ids (`esco:<id>`); O*NET Software Skills add tool names ESCO lacks. English only. Matching is exact and conservative: an unknown skill returns `None`, never a guess. The agents are not changed in this task. |
 | 3 | Domain-neutral prompts | **Fix the wording where the audit found a tech-only assumption, and add a short role-family hint when the family is known.** The hint is built from the registry and inserted into the prompt text; each of the five agents takes an optional `role_family` on each call. With no family the agent works as before. Prompt text is pinned by tests. |
 | 4 | Interview types | **One data file, `backend/app/registry/interview_types.yaml`.** 11 types plus a hidden fallback `general` (what the app runs today). 8 are selectable now; group discussion, presentation and aptitude screen are listed but cannot run yet. Which families and levels a type fits is advice, never a block. Types name the existing knowledge content types, not a new tag. |
-| 5 | Interview set-up | **One checked `InterviewConfig`, built from optional fields on the start request and saved with the session.** `{company, role}` alone still starts the interview the app has always run. The number of questions now follows the interview type. The family, level, type, language and voice are saved and returned, but only the size changes how an interview runs until Tasks 6 and 7. |
+| 5 | Interview set-up | **One checked `InterviewConfig`, built from optional fields on the start request and saved with the session.** `{company, role}` alone still starts the interview the app has always run. The number of questions now follows the interview type. The family, level, type, language and voice are saved and returned. The type, level and family steer the evaluator (Decision 6) and the interviewer (Decision 7); language and voice are only recorded. |
+| 6 | Rubrics and the evaluator | **One YAML rubric per interview type** in `backend/app/llm/rubrics/` (nine files). 3 to 5 weighted dimensions with anchored score bands, a note for each level and fairness rules. The model gives a score for each dimension; **the overall score is the weighted mean, worked out in code**. The feedback says which rubric and version produced it. A session with no saved set-up is scored as before. |
+| 7 | The interviewer | **One YAML guide per interview type** in `backend/app/llm/interviewers/` (nine files), turned into a brief for new version 2 prompts. The opening question is grounded in the knowledge layer by domain, level and content type; a panel or board is voiced by named members, **chosen by code, not by the model**; a named company is never described beyond what the candidate says. Every new interview runs on version 2; a session with no saved set-up keeps the old interviewer. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -458,7 +460,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 
 ### What it does not do yet
 
-- **Only the size changes how an interview runs.** The interviewer still asks the same mixed questions and the evaluator still scores the same four things, whatever the family, level or type. A `panel` interview today is a longer or shorter version of the old one. Tasks 6 and 7 use the rest. See open item P9-19.
+- **Only the size changed how an interview ran when this task was built.** Tasks 6 and 7 have since made the evaluator (Decision 6) and the interviewer (Decision 7) use the family, level and type. See open item P9-19.
 - **Language and voice are recorded only** (P9-20).
 - **No endpoint lists the families, levels and types** for the setup screen. Task 8 adds it.
 - **The frontend is unchanged.** It still sends `{company, role}` and ignores `config`.
@@ -487,6 +489,120 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 3 of 4 | The service and route: saved config, size from the config, optional company, the 422. **Done 2026-12-22** |
 | 4 of 4 | `docs/api/api-reference.md`, this page and the tracker note. **Done 2026-12-22** |
 
+## Decision 6: per-type rubrics and the evaluator (Task 6)
+
+**Status:** done 2026-12-23, all 6 steps: the rubric registry and the `general` rubric, the rubrics for the eight selectable types, EvaluationAgent v2, the service wiring, and the short axis names. The tracker asked for: "Per-type rubric files and EvaluationAgent v2".
+
+### The problem
+
+The evaluator scored every interview on four fixed things (`communication`, `technical_knowledge`, `problem_solving`, `confidence`), whatever the field, level or type. A sales candidate in a case interview and a nurse in a board interview were measured by the same engineer's yardstick, and nothing recorded how a score was produced.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where a rubric lives | **One YAML file per interview type** in `backend/app/llm/rubrics/<type id>.yaml` (nine files: the eight selectable types and `general`), loaded and checked by `app/registry/rubrics.py`. | Same pattern as the other registries: data in a file, a loader that refuses a bad file by name, no code change to add or reword one. |
+| b | What a file holds | `id`, `version`, `audience`, 3 to 5 `dimensions`, `level_notes` for the six levels and `fairness_notes`. A dimension has a stable snake_case `key`, a `label`, a `short` axis name (16 characters at most), a `weight`, a `definition`, a `not_this`, and `anchors` for the five score bands (0-2 to 9-10). The weights add up to 1. | The anchors say what an answer looks like in each band, so a 6 and a 7 mean something. `not_this` keeps neighbouring dimensions apart. |
+| c | The fallback | `general` holds the four old dimensions with a weight of 0.25 each. A type with no file is scored with it. | It is the interview the app has always run. |
+| d | Who adds up the score | **Code.** The model gives a score for each dimension and never sees the weights. The overall score is the weighted mean, worked out in `EvaluationAgent`. Scores are clamped to 0 to 10. | The same rule as the ATS score in Phase 5: the model is not trusted with arithmetic. |
+| e | A dimension the model leaves out | It takes the weighted mean of the others, so it neither helps nor hurts. If no dimension has a score, the result is the zeroed fallback (with `_parse_error`). | An unfair 0 for something the model did not rate is worse than a neutral value. |
+| f | The level | The candidate's level selects one `level_notes` line, which moves the bar up or down. The anchors are written for a typical mid-level candidate. | One file per type, not one per type and level. |
+| g | Role family | When the family is known, the same short family hint as in Decision 3 is put into the prompt (a chain for each hint, built once). | No tech-only yardstick for a non-technical role. |
+| h | The prompt | `EVALUATION_PROMPT_V2`, with the rubric and the JSON shape passed as variables (`app/llm/prompts/rubric_block.py`), so a brace in a rubric file is only text. The old `EVALUATION_PROMPT` is unchanged and pinned. | The rubric files can be reworded without touching prompt code. |
+| i | What is stored and returned | Feedback carries a `rubric` object: `id`, `version`, `ref` and the dimensions with `key`, `label`, `short` and `weight`. `scores` has one entry for each dimension of that rubric. | A score from one version is never compared with another by mistake, and a screen need not know the dimensions. |
+| j | Old sessions | The service passes a rubric only for a session that has a saved config (`InterviewService._scoring_of`). A row with no config is scored exactly as before, and its feedback has `rubric: null`. | Old history stays readable and comparable. |
+
+The nine rubrics:
+
+| Type | Dimensions (key) |
+|---|---|
+| `general` | communication, technical_knowledge, problem_solving, confidence |
+| `technical` | field_knowledge, problem_solving, application, explanation |
+| `behavioral` | structure, ownership, conflict_pressure, self_awareness, motivation_fit |
+| `situational` | judgement, prioritising, procedure, communication_under_pressure, ethics |
+| `case` | structuring, analysis, prioritising, recommendation, communication |
+| `panel` | consistency, addressing_each_person, follow_ups, composure |
+| `phone-screen` | introduction, motivation, requirements, logistics, concision |
+| `campus-hr` | self_introduction, strengths_gaps, studies_projects, company_motivation, communication |
+| `board` | field_and_rules, judgement_ethics, composure, record, staying_on_question |
+
+### How it is checked
+
+- `tests/unit/registry/test_rubrics.py` (179 tests, broken files of every kind), `test_shipped_rubrics.py` (149 tests, the nine real files), `tests/unit/agents/test_evaluation_agent_rubric.py` (87 tests), and the prompt-block and service tests.
+- Each code step was also checked by breaking the code on purpose, and every break that changed behaviour was caught.
+
+### Limits
+
+- **The rubrics are unvalidated.** No rubric has been compared with human scores yet (P9-21).
+- **The feedback screen still reads the four fixed keys.** It must read `feedback.rubric.dimensions` before the setup screen goes live (P9-24).
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 6 | The rubric registry (`app/registry/rubrics.py`) and the `general` rubric. **Done 2026-12-23** |
+| 2 of 6 | Rubrics for technical, behavioral, situational and case. **Done 2026-12-23** |
+| 3 of 6 | Rubrics for panel, phone-screen, campus-hr and board. **Done 2026-12-23** |
+| 4 of 6 | EvaluationAgent v2 and `EVALUATION_PROMPT_V2`. **Done 2026-12-23** |
+| 5 of 6 | The service scores a session by its rubric and returns it with the feedback. **Done 2026-12-23** |
+| 6 of 6 | A short axis name for each dimension, in the files, the tests and the API reference. **Done 2026-12-23** |
+
+## Decision 7: the interviewer and its guides (Task 7)
+
+**Status:** done 2026-12-24, all 6 steps: the guide registry, the eight guides, the brief and the version 2 prompts, InterviewAgent v2, the service wiring, and this page. The tracker asked for: "InterviewAgent v2: grounded and adaptive. Questions grounded in retrieved data per domain / type; no company-specific claims without a source; difficulty follows level".
+
+### The problem
+
+The interviewer asked the same mixed questions whatever was chosen on the start request. It had no idea of the interview type, the level or the field, it searched the knowledge layer with only the company and the role, and its prompt invited it to speak as if it knew the company. A `panel` interview was one voice, and an intern was asked what a director is asked.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where the behaviour lives | **One YAML guide per interview type** in `backend/app/llm/interviewers/<type id>.yaml` (nine files: the eight selectable types and `general`), loaded and checked by `app/registry/interviewers.py`. A guide holds `persona`, `style`, `opening`, `next_question`, `avoid` (1 to 8 lines), `voices` and `level_notes` (one line for each of the six levels). | Same pattern as the rubrics. Reword a guide without touching code. |
+| b | One owner for each thing | What an interview looks at is the `focus` of the type in `interview_types.yaml`; how an answer is scored is the rubric; how the interviewer behaves is the guide. Nothing is written twice. | Two copies of a rule drift apart. |
+| c | The fallback | A type with no guide, and a session with no type, use `general`. | It is the interview the app has always run. |
+| d | The prompt | `INTERVIEW_PROMPT_V2` and `FOLLOWUP_PROMPT_V2`, fed a **brief** (`app/llm/prompts/interview_brief.py`): the guide, the type and its focus, the field, the level, the filters for retrieval and the company note. The old prompts are unchanged and pinned byte for byte. | The old path must stay exactly as it was for old rows. |
+| e | Grounding | The **opening** question is grounded in the knowledge layer. The query is the company, the role, the type and the word "questions". The filters come from the config: domain, role family, level, and the content types of the interview type. The first search that returns something wins. | "Questions grounded in retrieved data per domain / type". |
+| f | When a search finds nothing | Try once more without the level (keeping the field), then fall back to general knowledge with the notice the interviewer already used. A search error stops the retries. | A narrow filter should not leave a field without material, and a dead store should not be asked twice. |
+| g | Follow-ups | **They do not search.** They follow the answer in front of them and the guide. | Follow-up sources would be a new field on `/respond`, so an API change. A possible later item. |
+| h | Level | The guide's `level_notes` line for the candidate's level is in the brief, and the level label is stated. | "Difficulty follows level". |
+| i | Company claims | A named company may be used by name, but the prompt says never to state or imply anything about its products, culture, values, pay, size, news or interview process, and not to claim to speak for its real interviewers. With no company: "No company was named. Do not mention or invent a company; ask about the role and the field." | "No company-specific claims without a source". It is an instruction only (P9-23). |
+| j | Panel and board | The guide lists 2 to 5 voices (panel: Hiring manager, HR representative, Subject expert; board: Chair, Subject expert, Independent member). **The code, not the model, picks the speaker**, in file order, cycling. The question text begins with the speaker's name and a colon, and a name the model wrote itself is stripped first. | The model cannot be trusted to rotate fairly, and the label must be right for the screen. |
+| k | Old sessions | A session with no saved config is run on the old prompts and the old chains. Every **new** session has a config (a request that chooses nothing saves the default), so every new interview runs on the version 2 prompts with the `general` guide. | One change of behaviour for new interviews, none for history. |
+| l | How the config reaches the agent | `InterviewService.start_session` passes `config` to the interviewer, and `process_response` reads it from the session row (`_interview_of`). A config that cannot be read is passed as the default config. | One source of truth, the row. |
+
+### What it does not do yet
+
+- **`language` and `voice` still change nothing** (P9-20).
+- **Group discussion, presentation and aptitude screen have no interviewer** (P9-16).
+- **Nothing says which company facts are true.** The rule is an instruction to the model (P9-23).
+
+### How it is checked
+
+- `tests/unit/registry/test_interviewers.py` (132 tests, broken files of every kind) and `test_shipped_interviewers.py` (107 tests, the nine real files: version and voice pins, every selectable type has a guide, no orphan file, voices only for a panel delivery, no line repeated across guides, personal topics only inside `avoid`, no software words).
+- `tests/unit/llm/test_interview_brief.py` (98 tests) and `test_interview_prompts_v2.py` (97 tests): the brief, the retrieval attempts, the company note, and the pinned prompt text.
+- `tests/unit/agents/test_interview_agent_v2.py` (60 tests): the real agent with the model replaced by a function that raises, so a test can never reach the network; retrieval fallback, speaker labels, the old path.
+- `tests/unit/services/test_interview_service.py`: what the interviewer is told, old rows, and four runs through the real agent.
+- Each step was also checked by breaking the code on purpose: 37, 31, 44, 39 and 8 breaks in steps 1 to 5. Every break that changed behaviour was caught after the tests were strengthened.
+
+### Limits
+
+- **The guide and prompt wording has not met a real transcript** (P9-22).
+- **A list line in a guide that contains a colon and a space is read as a mapping by YAML.** The loader refuses the file and names it. Reword the line (see the authoring skill).
+- **A change to a guide needs a new `version`** and an update to the pin in `test_shipped_interviewers.py`.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 6 | The guide registry (`app/registry/interviewers.py`) and the `general` guide. **Done 2026-12-23** |
+| 2 of 6 | The eight guides for the selectable types. **Done 2026-12-23** |
+| 3 of 6 | The brief and the version 2 prompts. **Done 2026-12-24** |
+| 4 of 6 | InterviewAgent v2. **Done 2026-12-24** |
+| 5 of 6 | The service passes the saved config to the interviewer. **Done 2026-12-24** |
+| 6 of 6 | This page, the two authoring skills and the open items. **Done 2026-12-24** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
@@ -495,8 +611,8 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 3 | Audit Phase 3 and 5 prompts for tech-only wording. **Done 2026-12-21** (Decision 3) | family hints in the prompts |
 | 4 | Interview-type registry. **Done 2026-12-22** (Decision 4) | which types fit which family |
 | 5 | `InterviewConfig` schema and service changes. **Done 2026-12-22** (Decision 5) | `role_family`, `level` and `interview_type`, checked against the registries |
-| 6 | Per-type rubric files and EvaluationAgent v2 | level anchors |
-| 7 | InterviewAgent v2 | filters from `knowledge_filters` |
+| 6 | Per-type rubric files and EvaluationAgent v2. **Done 2026-12-23** (Decision 6) | level notes for each rubric |
+| 7 | InterviewAgent v2. **Done 2026-12-24** (Decision 7) | filters from `knowledge_filters`, level notes for each guide |
 | 8 | Interview setup UI v2 | the lists, through the endpoint added then |
 | 9 to 18 | Roadmap, fresher path, recruiter side, i18n, accessibility, fairness, coverage, calibration, QA, docs | the same lists and filters |
 
@@ -522,8 +638,12 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | P9-16 | **Three listed interview types cannot run.** Group discussion, presentation and aptitude screen have `selectable: false`. No Phase 9 task builds their flows (Task 7 is the one-interviewer chat; an aptitude screen is scored by code; a group discussion needs several speakers). Decide whether a later phase builds them or they are dropped. Until then they appear only in the coverage plan. | Task 8 (the setup screen must not offer them) and Task 15 |
 | P9-17 | **No interview-type tag on knowledge chunks.** The knowledge layer has 5 content types for 11 interview types, so several types share material: `experience` can feed 8 of the 11 and `company_pattern` only one. **Counted 2026-12-22:** the 8 selectable types use only 6 different sets of content types (`technical` and `case` are the same set, and so are `behavioral` and `phone-screen`), so a matrix counted from content types cannot tell those pairs apart. Whether chunks should get an `interview_type` tag (a schema version change and a re-ingest) is for Task 15 to decide, once it shows how much the sharing matters. | Task 15 |
 | P9-18 | **The fit tables, sizes and aliases are judgement.** Which families and levels a type is recommended for, the question counts and minutes, and the aliases were written by hand and checked only for being valid, not for being right. No real session has used a type yet. Check them against what people choose and type in the setup screen, and against the first real sessions. | After Task 8, and in the end-to-end QA (Task 17) |
-| P9-19 | **The set-up is saved but mostly not used.** Only the number of questions changes how an interview runs. The interviewer and the evaluator do not read the family, level or type, so a `panel` interview for a senior finance role asks the same kind of mixed questions as any other, only longer or shorter. A candidate who picks a type will expect more, so the setup screen (Task 8) should not go live before Tasks 6 and 7. | Task 6, Task 7, Task 8 |
+| P9-19 | **Partly closed 2026-12-24: the type, level and family now steer the evaluator (Task 6) and the interviewer (Task 7).** What is left: `language` and `voice` are still only recorded (P9-20), the feedback screen still reads four fixed keys (P9-24), and nothing has been checked on real sessions (P9-21, P9-22). A candidate who picks a type now gets a different interview and a different score sheet, so **the setup screen (Task 8) must not go live before P9-24 is done.** | Task 8 |
 | P9-20 | **`voice` and `language` are only recorded.** `voice: true` does not switch on `/transcribe` or `/speak`, which stay governed by the consent and `VOICE_ENABLED`. Whether the flag should be checked by those routes, or dropped from the request in favour of `GET /voice/config`, is for Task 8 to decide. `language` accepts only `en` until Task 12. | Task 8, Task 12 |
+| P9-21 | **The rubrics are unvalidated.** The nine rubrics, their weights and their level notes were written by hand and checked only for being valid, not for being right. No rubric has been compared with human scores. The authoring skill asks for at least 10 hand-scored transcripts for each rubric, within 1 point of a human on most dimensions. The human-rated comparison is Task 16; the later steps of Task 16 are deferred. Until then, treat a score from a non-`general` rubric as a guide, not a measurement. | Task 16 |
+| P9-22 | **The guide and prompt wording has not met a real transcript.** The nine guides and the version 2 prompts were checked by tests of their shape and by pins of their wording, never by reading what the model asks when it follows them. Whether a panel member sounds like a separate person, whether an intern is really asked easier questions, and whether the opening is grounded, can only be seen on real sessions. | The first real sessions, Task 16 |
+| P9-23 | **The company-claims rule is an instruction only.** The prompt tells the model never to state or imply anything about a company's products, culture, values, pay, size, news or interview process. Nothing in code checks the questions it writes, so a model can still break the rule. A check would need a list of claims to look for, or a second model call. Not built. | If a real session breaks the rule |
+| P9-24 | **The feedback screen reads four fixed keys.** `InterviewFeedback.tsx` and `services/api.ts` still expect `communication`, `technical_knowledge`, `problem_solving` and `confidence`. A rubric other than `general` has other keys, so its scores would not show. Fix: read the dimensions from `feedback.rubric.dimensions` (`key`, `label`, `short`, `weight`: the radar uses `short`, the breakdown uses `label`), with the four old keys as the fallback when `rubric` is `null` or missing, and update `InterviewFeedback.test.tsx`. | First step of Task 8's frontend work, before the setup screen goes live |
 
 ## Changelog
 
@@ -543,3 +663,7 @@ The loader and the lookups were also broken on purpose in 16 ways; 15 were caugh
 | 2026-12-22 | Task 5, step 2 of 4: the `interview_sessions.config` column and migration `b84f1c6d3a29`, the optional start-request fields and the `config` response schema |
 | 2026-12-22 | Task 5, step 3 of 4: the service and route use the config (saved, size from it, optional company, 422 for a bad choice) and the test doubles were updated |
 | 2026-12-22 | Task 5, step 4 of 4: Decision 5, the API reference (start request, `config`, errors, limits, changelog) and open items P9-19 and P9-20. Task 5 is complete |
+| 2026-12-23 | Task 6 (rubrics and the evaluator), all 6 steps: the rubric registry and nine rubric files, EvaluationAgent v2, the service scores by the rubric of the type, and a short axis name for each dimension. Written up as Decision 6 on 2026-12-24 |
+| 2026-12-23 | Task 7, steps 1 and 2 of 6: the interviewer guide registry (`app/registry/interviewers.py`) and the nine guide files |
+| 2026-12-24 | Task 7, steps 3 to 5 of 6: the brief and the version 2 prompts, InterviewAgent v2, and the service passing the saved config to the interviewer |
+| 2026-12-24 | Task 7, step 6 of 6: Decisions 6 and 7, open items P9-21 to P9-24, P9-19 brought up to date, the new `interviewer-guide-authoring` skill and the rewritten steps 6 and 7 of `interview-rubric-authoring`. Task 7 is complete |

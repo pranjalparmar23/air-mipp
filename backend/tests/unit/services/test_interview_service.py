@@ -19,7 +19,7 @@ from app.agents.shared.memory_agent import MemoryAgent
 from app.services import interview_service as interview_module
 from app.services.delivery_metrics import combine
 from app.services.delivery_report import answer_entry
-from app.services.interview_config import build_config, default_config
+from app.services.interview_config import build_config, default_config, from_stored
 from app.services.interview_service import (
     CLOSING_MESSAGE,
     MAX_QUESTIONS,
@@ -55,9 +55,10 @@ class FakeInterviewer:
         self.followup_calls: list[dict] = []
         self.start_calls: list[dict] = []
 
-    async def start_session(self, company, role, max_questions=6):
+    async def start_session(self, company, role, max_questions=6, **extra):
+        # `extra` is the config, which only a session with a set-up is started with
         self.start_calls.append(
-            {"company": company, "role": role, "max_questions": max_questions}
+            {"company": company, "role": role, "max_questions": max_questions, **extra}
         )
         return {
             "question": f"Opening for {role} at {company}",
@@ -252,7 +253,7 @@ class TestStart:
         """An agent result with only a question gives an empty list and no notice."""
 
         class BareInterviewer(FakeInterviewer):
-            async def start_session(self, company, role, max_questions=6):
+            async def start_session(self, company, role, max_questions=6, **extra):
                 return {"question": "Opening"}
 
         svc.interviewer = BareInterviewer()
@@ -1634,3 +1635,260 @@ class TestScoringOf:
         assert scoring["rubric"].id == "panel"
         assert scoring["level"] == "lead"
         assert scoring["role_family"] == "design"
+
+
+# ── The interviewer is told the set-up (Phase 9, task 7, step 5) ─────────────
+
+
+class TestTheInterviewerIsToldTheSetUp:
+    @pytest.mark.asyncio
+    async def test_a_request_that_chooses_nothing_passes_the_default_config(self, svc):
+        await _start(svc)
+
+        call = svc.interviewer.start_calls[0]
+        assert call["config"] == default_config()
+        assert call["max_questions"] == default_config().max_questions
+
+    @pytest.mark.asyncio
+    async def test_the_chosen_config_is_passed_as_it_was_checked(self, svc):
+        config = _config(
+            role_family="healthcare",
+            level="senior",
+            interview_type="panel",
+            max_questions=5,
+        )
+
+        await svc.start_session("Acme Clinic", "Staff Nurse", USER_ID, config=config)
+
+        call = svc.interviewer.start_calls[0]
+        assert call["config"] is config
+        assert call["max_questions"] == 5
+        assert (call["company"], call["role"]) == ("Acme Clinic", "Staff Nurse")
+
+    @pytest.mark.asyncio
+    async def test_the_interviewer_gets_the_config_that_is_saved(self, svc):
+        config = _config(role_family="sales", level="lead", interview_type="case")
+
+        result = await svc.start_session(
+            "Acme", "Head of Sales", USER_ID, config=config
+        )
+
+        saved = svc.rows[uuid.UUID(result["session_id"])]["config"]
+        assert from_stored(saved) == svc.interviewer.start_calls[0]["config"]
+
+    @pytest.mark.asyncio
+    async def test_every_follow_up_gets_the_saved_config(self, svc):
+        config = _config(
+            role_family="finance", level="entry", interview_type="situational"
+        )
+        sid = (await svc.start_session("Acme", "Analyst", USER_ID, config=config))[
+            "session_id"
+        ]
+
+        for _ in range(3):
+            await _answer(svc, sid)
+
+        calls = svc.interviewer.followup_calls
+        assert len(calls) == 3
+        assert all(call["config"] == config for call in calls)
+
+    @pytest.mark.asyncio
+    async def test_a_follow_up_gets_the_set_up_from_the_row_not_a_default(self, svc):
+        first = _config(role_family="design", interview_type="technical")
+        second = _config(role_family="education", interview_type="board")
+        one = (await svc.start_session("A", "Designer", USER_ID, config=first))[
+            "session_id"
+        ]
+        two = (await svc.start_session("B", "Teacher", USER_ID, config=second))[
+            "session_id"
+        ]
+
+        await _answer(svc, two)
+        await _answer(svc, one)
+
+        configs = [call["config"] for call in svc.interviewer.followup_calls]
+        assert configs == [second, first]
+
+    @pytest.mark.asyncio
+    async def test_the_other_follow_up_arguments_are_as_before(self, svc):
+        config = _config(interview_type="behavioral", max_questions=4)
+        sid = (await svc.start_session("", "Nurse", USER_ID, config=config))[
+            "session_id"
+        ]
+
+        await _answer(svc, sid)
+
+        call = svc.interviewer.followup_calls[0]
+        assert set(call) == {
+            "history",
+            "company",
+            "role",
+            "question_number",
+            "max_questions",
+            "config",
+        }
+        assert call["company"] == NO_COMPANY
+        assert call["role"] == "Nurse"
+        assert (call["question_number"], call["max_questions"]) == (2, 4)
+
+    @pytest.mark.asyncio
+    async def test_a_config_that_cannot_be_read_is_passed_as_the_default(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = {"interview_type": "gone"}
+
+        await _answer(svc, sid)
+
+        assert svc.interviewer.followup_calls[0]["config"] == default_config()
+
+
+class TestAnOldSessionIsRunAsBefore:
+    @pytest.mark.asyncio
+    async def test_a_session_from_before_set_ups_gets_no_config(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None  # how an old row reads
+
+        await _answer(svc, sid)
+
+        call = svc.interviewer.followup_calls[0]
+        assert "config" not in call
+        assert set(call) == {
+            "history",
+            "company",
+            "role",
+            "question_number",
+            "max_questions",
+        }
+
+    @pytest.mark.asyncio
+    async def test_an_old_session_goes_on_to_its_end_without_a_config(self, svc):
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None
+
+        for _ in range(MAX_QUESTIONS):
+            result = await _answer(svc, sid)
+
+        assert result["session_complete"] is True
+        assert len(svc.interviewer.followup_calls) == MAX_QUESTIONS - 1
+        assert all("config" not in c for c in svc.interviewer.followup_calls)
+
+
+class TestInterviewOf:
+    def test_no_config_gives_nothing(self):
+        assert InterviewService._interview_of({"config": None}) == {}
+        assert InterviewService._interview_of({}) == {}
+
+    def test_a_config_gives_the_checked_config(self):
+        config = _config(role_family="design", level="lead", interview_type="panel")
+
+        got = InterviewService._interview_of({"config": config.to_stored()})
+
+        assert got == {"config": config}
+
+    @pytest.mark.parametrize("stored", [{}, "oops", 7, [], {"interview_type": "gone"}])
+    def test_a_config_that_cannot_be_read_gives_the_default(self, stored):
+        assert InterviewService._interview_of({"config": stored}) == {
+            "config": default_config()
+        }
+
+
+class TestThroughTheRealInterviewer:
+    """The service and the real InterviewAgent together, with the model and the
+    knowledge search replaced. Nothing here goes near the network."""
+
+    @staticmethod
+    def _agent(monkeypatch):
+        from langchain_core.runnables import RunnableLambda
+
+        from app.agents.candidate.interview_agent import InterviewAgent
+        from app.rag.retriever import SearchResult
+        from tests.unit.agents._fakes import FakeChain, FakeMsg
+
+        class Empty:
+            def search(self, query, collection, **options):
+                return SearchResult(collection=collection)
+
+        def no_model(_):
+            raise AssertionError("the real model was called in a unit test")
+
+        agent = InterviewAgent()
+        agent.llm = RunnableLambda(no_model)
+        agent.retriever = Empty()
+        agent.start_chain_v2 = FakeChain(response=FakeMsg("Why this role?"))
+        agent.followup_chain_v2 = FakeChain(response=FakeMsg("Tell me more."))
+        agent.start_chain = FakeChain(response=FakeMsg("Old opening?"))
+        agent.followup_chain = FakeChain(response=FakeMsg("Old follow-up?"))
+        return agent
+
+    @pytest.mark.asyncio
+    async def test_a_panel_interview_is_asked_by_the_members_in_turn(
+        self, svc, monkeypatch
+    ):
+        svc.interviewer = agent = self._agent(monkeypatch)
+        config = _config(interview_type="panel", max_questions=4)
+
+        result = await svc.start_session("Acme", "Manager", USER_ID, config=config)
+        sid = result["session_id"]
+        questions = [result["question"]]
+        for _ in range(3):
+            questions.append((await _answer(svc, sid))["question"])
+
+        assert questions[:3] == [
+            "Hiring manager: Why this role?",
+            "HR representative: Tell me more.",
+            "Subject expert: Tell me more.",
+        ]
+        history = svc.rows[uuid.UUID(sid)]["history"]
+        assert history[0]["content"] == "Hiring manager: Why this role?"
+        assert agent.start_chain.calls == []
+        assert agent.followup_chain.calls == []
+
+    @pytest.mark.asyncio
+    async def test_the_default_request_now_runs_on_the_new_prompts(
+        self, svc, monkeypatch
+    ):
+        svc.interviewer = agent = self._agent(monkeypatch)
+
+        result = await _start(svc)
+        await _answer(svc, result["session_id"])
+
+        assert result["question"] == "Why this role?"  # no label: one interviewer
+        assert len(agent.start_chain_v2.calls) == 1
+        assert len(agent.followup_chain_v2.calls) == 1
+        assert agent.start_chain.calls == []
+        assert agent.followup_chain.calls == []
+        assert "Interview type: Mixed mock interview." in (
+            agent.start_chain_v2.calls[0]["interviewer_brief"]
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_level_and_the_type_reach_the_prompt(self, svc, monkeypatch):
+        svc.interviewer = agent = self._agent(monkeypatch)
+        config = _config(level="executive", interview_type="situational")
+
+        sid = (await svc.start_session("Acme", "Director", USER_ID, config=config))[
+            "session_id"
+        ]
+        await _answer(svc, sid)
+
+        brief = agent.followup_chain_v2.calls[0]["interviewer_brief"]
+        assert "Interview type: Situational interview." in brief
+        assert "The candidate's level: Director or executive." in brief
+        assert (
+            "No company was named"
+            not in agent.followup_chain_v2.calls[0]["company_note"]
+        )
+
+    @pytest.mark.asyncio
+    async def test_an_old_session_is_still_asked_by_the_old_prompts(
+        self, svc, monkeypatch
+    ):
+        svc.interviewer = agent = self._agent(monkeypatch)
+        sid = (await _start(svc))["session_id"]
+        svc.rows[uuid.UUID(sid)]["config"] = None
+
+        result = await _answer(svc, sid)
+
+        assert result["question"] == "Old follow-up?"
+        assert len(agent.followup_chain.calls) == 1
+        assert agent.followup_chain.calls[0]["company"] == "Amazon"
+        assert agent.followup_chain_v2.calls == []

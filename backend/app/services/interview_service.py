@@ -18,7 +18,11 @@ called, and saved on the session row (`config`). The size sets the length of the
 The evaluator scores a session that has a config by the rubric of its interview type, at
 its level and in its role family (Phase 9 task 6; `_scoring_of`), and the feedback says
 which rubric and version scored it. A session with no config is scored as it always was.
-The interviewer does not use the family, level or type yet (task 7).
+The interviewer (Phase 9 task 7) runs a session that has a config as a mock interview of
+that type, at that level, in that field: `_interview_of` gives it the config. A session with
+no config is run by the interviewer exactly as before. Every session started now has a
+config (a request that chooses nothing saves the default one), so in practice only a row
+saved before configs existed takes the old path.
 
 Knowledge sources (Phase 7): the opening question may be based on reviewed interview
 material. start_session() returns the agent's `sources` and `notice` to the caller and
@@ -98,7 +102,7 @@ class InterviewService:
 
         # Generate the opening question first so a failure never leaves an orphan row.
         result = await self.interviewer.start_session(
-            company, role, max_questions=config.max_questions
+            company, role, max_questions=config.max_questions, config=config
         )
         question = result["question"]
 
@@ -166,6 +170,7 @@ class InterviewService:
                 role=row["role"],
                 question_number=answers + 1,
                 max_questions=limit,
+                **self._interview_of(row),
             )
             complete = False
 
@@ -324,6 +329,18 @@ class InterviewService:
             "level": config.level,
             "role_family": config.role_family,
         }
+
+    @classmethod
+    def _interview_of(cls, row: dict[str, Any]) -> dict[str, Any]:
+        """How the interviewer is told to run this session (Phase 9, task 7).
+
+        A session with a saved set-up passes it on, so the interviewer knows the type,
+        the level and the field. A session saved before set-ups existed (no config) gets
+        no extra argument, so it is run exactly as it always was.
+        """
+        if row.get("config") is None:
+            return {}
+        return {"config": cls._config_of(row)}
 
     @staticmethod
     def _config_of(row: dict[str, Any]) -> InterviewConfig:

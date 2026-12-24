@@ -381,11 +381,114 @@ Response (`LearningPlanResponse`):
 ### Mock interview
 
 A session has 6 questions unless the start request chooses an interview type or a number of
-questions (see `…/interview/start`). The flow is: start, then respond repeatedly, then
-fetch feedback. A candidate who prefers to speak can send a recording to `…/transcribe`
+questions (see `…/interview/start`). The flow is: optionally read the choices
+(`…/interview/options`, and `…/interview/suggest` for a typed role), start, then respond
+repeatedly, then fetch feedback. A candidate who prefers to speak can send a recording to `…/transcribe`
 first, edit the text it returns, and send that text through `…/respond`, together with the
 `clip_id` of the recording (`voice_clips`). The feedback then also shows how the spoken answers
 were delivered.
+
+#### `GET /api/candidate/interview/options`
+
+The choices of the start request, for a set-up screen: the role families, the levels, the
+interview types and the languages, each with its name and the advice that goes with it, and
+the set-up of a request that chooses nothing. Needs sign-in, takes no parameters, and reads
+only the registries (no database, no Redis, no model), so it is cheap to call. The answer
+does not change while the server runs.
+
+Response (`InterviewOptionsResponse`, shortened: each list has more items, and `example_roles`, `focus` and the recommendations are longer):
+
+```json
+{
+  "families": [
+    {
+      "id": "healthcare",
+      "label": "Healthcare",
+      "track": "non_technical",
+      "description": "Caring for patients and supporting clinical and health services.",
+      "example_roles": ["Staff Nurse", "Physician", "Pharmacist"]
+    }
+  ],
+  "levels": [
+    { "id": "intern", "label": "Intern or trainee", "years_min": 0, "years_max": 0 },
+    { "id": "executive", "label": "Director or executive", "years_min": 10, "years_max": null }
+  ],
+  "interview_types": [
+    {
+      "id": "panel",
+      "label": "Panel interview",
+      "description": "Several interviewers question you together, each from their own angle.",
+      "delivery": "panel",
+      "focus": ["consistent answers to different interviewers", "addressing the person who asked", "composure"],
+      "minutes": 45,
+      "questions": { "minimum": 4, "default": 6, "maximum": 10 },
+      "recommended_families": ["software-engineering", "data", "healthcare"],
+      "recommended_levels": ["mid", "senior", "lead", "executive"]
+    }
+  ],
+  "languages": [{ "id": "en", "label": "English" }],
+  "defaults": {
+    "role_family": "general",
+    "role_family_label": "General",
+    "level": "mid",
+    "level_label": "Mid level",
+    "interview_type": "general",
+    "interview_type_label": "Mixed mock interview",
+    "max_questions": 6,
+    "minutes": 30,
+    "language": "en",
+    "voice": false
+  }
+}
+```
+
+| Part | Notes |
+|---|---|
+| `families` | The 12 role families that can be chosen, in the order to show them. `id` is what to send as `role_family`. `track` is `technical` or `non_technical`. `example_roles` are typical job titles. The family `general` is not listed: it means "no family" |
+| `levels` | The six levels, lowest first. `id` is what to send as `level`. `years_max` is `null` for "and above" |
+| `interview_types` | The 8 types that can be chosen (not `group-discussion`, `presentation` or `aptitude`, which cannot run yet, and not the mixed type `general`). `id` is what to send as `interview_type`. `delivery` is `conversation` or `panel` (several named interviewers). `focus` says what the interview looks at. `minutes` is about how long it takes. `questions` is the range for `max_questions`: send a whole number from `minimum` to `maximum`, or nothing for `default` |
+| `recommended_families`, `recommended_levels` | Which families and levels the type suits. **Advice only**: any type can be chosen with any family and level |
+| `languages` | The languages that can be chosen (`language`). Only English for now |
+| `defaults` | The set-up of a request that chooses nothing (same shape as `config` in the start response). Its family `general` and type `general` are not in the lists above: to take them, leave the field out of the request |
+
+What is listed is exactly what `POST …/interview/start` accepts: every `id` above can be sent,
+and a choice that is not listed (apart from the free-text names that `start` also understands)
+is not offered. When a family, level or type is added to the registries it appears here with
+no change to the API.
+
+Errors: 401 without sign-in. Any method but GET is 405.
+
+#### `GET /api/candidate/interview/suggest`
+
+The role family and level that a typed role most likely means, so a screen can pre-fill them
+while the person types a job title. **Advice only**: the person can change both. Needs
+sign-in, reads only the registries, and costs nothing.
+
+Query: `role` (optional text, at most 100 characters; longer is a 422 whose `loc` is
+`["query", "role"]`). Blank or left out gives no suggestion.
+
+Response (`InterviewSuggestionResponse`):
+
+```json
+{
+  "role_family": { "id": "sales", "label": "Sales and business development" },
+  "level": { "id": "senior", "label": "Senior" }
+}
+```
+
+Each part is `null` when the text does not say. `"Teacher"` gives a family and no level;
+`"intern"` gives a level and no family. `"Business Analyst"` gives neither, on purpose: it
+fits finance, data or product depending on the job, so the person chooses. The ids are those
+of `…/interview/options`, and can be sent to `…/interview/start`.
+
+Known limits: the words are matched the way the registry matches them, in English, and plurals
+are not matched ("nurses"). The level words "staff" and "executive" are read as levels, so
+`"Staff Nurse"` suggests `lead` and `"Sales Executive"` suggests `executive`. A screen should
+show the suggestion as one to confirm, not as a fact. Every call counts toward the rate limit
+(100 requests a minute for each address, shared with the rest of the API), so a screen should
+wait until the person stops typing and not ask again for the same text.
+
+Errors: 401 without sign-in; 422 for a `role` over 100 characters. Any method but GET is 405.
 
 #### `POST /api/candidate/interview/start`
 
@@ -405,6 +508,7 @@ optional.
 | `voice` | no | `true` or `false` (default `false`). It records whether the candidate plans to speak their answers. It does not switch voice on: that stays with the voice consent and `GET …/voice/config` |
 
 A recommendation never blocks: any interview type works with any role family and level.
+`GET …/interview/options` lists these choices, with their names and the advice, for a screen.
 
 | `interview_type` | Name | Questions: least | default | most | About (minutes) |
 |---|---|---|---|---|---|
@@ -976,6 +1080,8 @@ See `docs/architecture/mcp.md` for the gateway design.
 | GET | `/api/candidate/skill-gap` | Logged in | [6](#6-candidate-endpoints) |
 | GET | `/api/candidate/learning-plan` | Logged in | [6](#6-candidate-endpoints) |
 | POST | `/api/candidate/interview/start` | Logged in | [6](#6-candidate-endpoints) |
+| GET | `/api/candidate/interview/options` | Logged in | [6](#6-candidate-endpoints) |
+| GET | `/api/candidate/interview/suggest` | Logged in | [6](#6-candidate-endpoints) |
 | GET | `/api/candidate/interview/{session_id}` | Logged in | [6](#6-candidate-endpoints) |
 | POST | `/api/candidate/interview/{session_id}/respond` | Logged in | [6](#6-candidate-endpoints) |
 | POST | `/api/candidate/interview/{session_id}/transcribe` | Logged in | [6](#6-candidate-endpoints) |
@@ -994,7 +1100,7 @@ See `docs/architecture/mcp.md` for the gateway design.
 | DELETE | `/api/admin/users/{user_id}` | `admin` (stub) | [8](#8-admin-endpoints-stubs) |
 | GET | `/api/health/mcp` | Public | [9](#9-health-endpoints) |
 
-Total: 32 endpoints (3 of them admin stubs).
+Total: 34 endpoints (3 of them admin stubs).
 
 ---
 
@@ -1004,6 +1110,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-24 | 9 | Set-up lists (task 8). New `GET /api/candidate/interview/options` (the role families, levels, interview types and languages that `…/interview/start` accepts, with their names, sizes and advice, and the default set-up) and `GET /api/candidate/interview/suggest?role=` (the family and level a typed role most likely means; each `null` when the text does not say). Both need sign-in and read only the registries; total now 34. No change to any existing endpoint. |
 | 2026-12-24 | 9 | InterviewAgent v2 (task 7). No new endpoint, field or error. The interview type, level and role family saved in `config` now steer the questions of `POST /api/candidate/interview/start` and `POST …/interview/{session_id}/respond`. For `panel` and `board` interviews the `question` text begins with the speaking member's name and a colon (for example `Hiring manager: …`). Sessions saved before Phase 9 task 5 (no `config`) are asked as before. |
 | 2026-12-23 | 9 | Rubric scoring (task 6). `GET /api/candidate/interview/{session_id}/feedback` returns a new `rubric` object (rubric `id`, `version`, `ref`, and the `dimensions` with `key`, `label`, `short` and `weight`; `null` for older feedback). The keys of `scores` now depend on the interview type (see the table under that endpoint): the `general` type keeps the four old keys, so a client that reads them still works for it, but a client must not assume the four keys for the other types. `overall_score` is the weighted mean, computed by the server. No request changes. |
 | 2026-12-22 | 9 | Interview set-up (task 5). `POST /api/candidate/interview/start` accepts optional `role_family`, `level`, `interview_type`, `max_questions`, `language` and `voice`; `company` is now optional; a bad choice is a 422 with the field in `loc`. The start and `GET …/interview/{session_id}` responses return a new `config` object. The number of questions now follows the interview type (6 for a request that chooses nothing, as before). No new endpoint. Needs `alembic upgrade head` (revision `b84f1c6d3a29`, adds `interview_sessions.config`) |

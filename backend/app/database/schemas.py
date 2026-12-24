@@ -301,6 +301,82 @@ class InterviewConfigResponse(BaseModel):
     voice: bool
 
 
+class InterviewFamilyOption(BaseModel):
+    """A role family the set-up screen can offer."""
+
+    id: str
+    label: str
+    # "technical" or "non_technical".
+    track: str
+    description: str
+    example_roles: List[str] = Field(default_factory=list)
+
+
+class InterviewLevelOption(BaseModel):
+    """A seniority level the set-up screen can offer."""
+
+    id: str
+    label: str
+    years_min: int
+    # None means "and above".
+    years_max: Optional[int] = None
+
+
+class InterviewQuestionRange(BaseModel):
+    """How many questions an interview type allows, and how many it asks by default."""
+
+    minimum: int
+    default: int
+    maximum: int
+
+
+class InterviewTypeOption(BaseModel):
+    """An interview type that can be chosen, with the advice that goes with it."""
+
+    id: str
+    label: str
+    description: str
+    # "conversation" or "panel": how the interview is run.
+    delivery: str
+    # What the interview looks at, in plain phrases.
+    focus: List[str] = Field(default_factory=list)
+    # About how long it takes.
+    minutes: int
+    questions: InterviewQuestionRange
+    # Advice only: a type can be chosen for any family and level.
+    recommended_families: List[str] = Field(default_factory=list)
+    recommended_levels: List[str] = Field(default_factory=list)
+
+
+class InterviewLanguageOption(BaseModel):
+    id: str
+    label: str
+
+
+class InterviewOptionsResponse(BaseModel):
+    """Everything `POST /interview/start` accepts, for the set-up screen."""
+
+    families: List[InterviewFamilyOption]
+    levels: List[InterviewLevelOption]
+    interview_types: List[InterviewTypeOption]
+    languages: List[InterviewLanguageOption]
+    # The set-up of a request that chooses nothing.
+    defaults: InterviewConfigResponse
+
+
+class InterviewSuggestedChoice(BaseModel):
+    id: str
+    label: str
+
+
+class InterviewSuggestionResponse(BaseModel):
+    """The family and level that a typed role most likely means. Each is None when the
+    text does not say."""
+
+    role_family: Optional[InterviewSuggestedChoice] = None
+    level: Optional[InterviewSuggestedChoice] = None
+
+
 class InterviewStartResponse(BaseModel):
     session_id: str
     question: str

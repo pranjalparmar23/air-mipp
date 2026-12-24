@@ -9,6 +9,30 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+/**
+ * The problems the server found in each field of a request, as `{ field: message }`.
+ * FastAPI answers a 422 with `detail` as a list of `{ loc: ["body", "<field>"], msg }`
+ * (the interview start request does the same for its own checks), and this reads that.
+ * Only the first message of a field is kept. Anything else (a text `detail`, no response,
+ * a body that is not a list) gives an empty object, so the caller falls back to
+ * `errorMessage`.
+ */
+export function fieldErrors(err: unknown): Record<string, string> {
+  if (!axios.isAxiosError(err)) return {}
+  const detail: unknown = err.response?.data?.detail
+  if (!Array.isArray(detail)) return {}
+  const found: Record<string, string> = {}
+  for (const item of detail as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue
+    const { loc, msg } = item as { loc?: unknown; msg?: unknown }
+    if (!Array.isArray(loc) || typeof msg !== 'string' || msg.trim() === '') continue
+    const field = loc[loc.length - 1]
+    if (typeof field !== 'string' || field === '' || field in found) continue
+    found[field] = msg.trim()
+  }
+  return found
+}
+
 /** HTTP status of an Axios error, if any. */
 export function errorStatus(err: unknown): number | undefined {
   return axios.isAxiosError(err) ? err.response?.status : undefined

@@ -193,6 +193,91 @@ export interface InterviewSession {
   config?: InterviewConfig | null;
 }
 
+// ── The choices of the interview set-up (Phase 9, task 8) ────────────────────
+
+/** A role family that can be chosen. `id` is what to send as `role_family`. */
+export interface InterviewFamilyOption {
+  id: string;
+  label: string;
+  /** "technical" or "non_technical". */
+  track: string;
+  description: string;
+  /** Typical job titles in this family. */
+  example_roles: string[];
+}
+
+/** A seniority level that can be chosen. `id` is what to send as `level`. */
+export interface InterviewLevelOption {
+  id: string;
+  label: string;
+  years_min: number;
+  /** Null means "and above". */
+  years_max: number | null;
+}
+
+/** How many questions an interview type allows, and how many it asks if nothing is chosen. */
+export interface InterviewQuestionRange {
+  minimum: number;
+  default: number;
+  maximum: number;
+}
+
+/** An interview type that can be chosen. `id` is what to send as `interview_type`. */
+export interface InterviewTypeOption {
+  id: string;
+  label: string;
+  description: string;
+  /** "conversation", or "panel" when several named interviewers take turns. */
+  delivery: string;
+  /** What the interview looks at, in plain phrases. */
+  focus: string[];
+  /** About how long it takes. */
+  minutes: number;
+  questions: InterviewQuestionRange;
+  /** Advice only: any type can be chosen with any family and level. */
+  recommended_families: string[];
+  recommended_levels: string[];
+}
+
+export interface InterviewLanguageOption {
+  id: string;
+  label: string;
+}
+
+/** GET /candidate/interview/options: everything the start request accepts. */
+export interface InterviewOptions {
+  families: InterviewFamilyOption[];
+  levels: InterviewLevelOption[];
+  interview_types: InterviewTypeOption[];
+  languages: InterviewLanguageOption[];
+  /** The set-up of a request that chooses nothing. Its family and type mean "no choice". */
+  defaults: InterviewConfig;
+}
+
+export interface SuggestedChoice {
+  id: string;
+  label: string;
+}
+
+/** GET /candidate/interview/suggest: what a typed role most likely means. Advice only. */
+export interface InterviewSuggestion {
+  role_family: SuggestedChoice | null;
+  level: SuggestedChoice | null;
+}
+
+/**
+ * The optional choices of POST /candidate/interview/start. A field that is left out (or
+ * undefined or null) is not sent, and the server fills it in.
+ */
+export interface InterviewStartChoices {
+  role_family?: string | null;
+  level?: string | null;
+  interview_type?: string | null;
+  max_questions?: number | null;
+  language?: string | null;
+  voice?: boolean | null;
+}
+
 /** One dimension of the rubric an interview was scored by (Phase 9, task 6). */
 export interface RubricDimension {
   /** The key of this dimension in `scores`. */
@@ -418,6 +503,28 @@ export const authAPI = {
 // Candidate
 // ═════════════════════════════════════════════════════════════
 
+/**
+ * The body of POST /candidate/interview/start. `role` is always sent; `company` only when
+ * it has text; each choice only when it was made. `voice: false` and `max_questions: 0`
+ * are choices (the server then refuses the zero), so only undefined and null are left out.
+ */
+export function buildStartBody(
+  company: string | null | undefined,
+  role: string,
+  choices: InterviewStartChoices = {},
+): Record<string, string | number | boolean> {
+  const body: Record<string, string | number | boolean> = {};
+  const name = typeof company === "string" ? company.trim() : "";
+  if (name !== "") body.company = name;
+  body.role = role.trim();
+  for (const [key, value] of Object.entries(choices)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    body[key] = typeof value === "string" ? value.trim() : value;
+  }
+  return body;
+}
+
 export const candidateAPI = {
   // Resumes
   uploadResume: (file: File) => {
@@ -454,10 +561,34 @@ export const candidateAPI = {
     }),
 
   // Interview (Phase 4)
-  startInterview: (company: string, role: string) =>
-    api.post<InterviewStartResponse>("/candidate/interview/start", {
-      company,
-      role,
+  /**
+   * Starts an interview. With only `company` and `role` the body is what it has always
+   * been. `company` may be left out (null, undefined or blank): the interviewer then speaks
+   * of "the company". `choices` are the optional fields of the set-up.
+   */
+  startInterview: (
+    company: string | null | undefined,
+    role: string,
+    choices: InterviewStartChoices = {},
+  ) =>
+    api.post<InterviewStartResponse>(
+      "/candidate/interview/start",
+      buildStartBody(company, role, choices),
+    ),
+
+  /** The choices of the set-up screen: families, levels, interview types, languages. */
+  getInterviewOptions: () =>
+    api.get<InterviewOptions>("/candidate/interview/options"),
+
+  /**
+   * The role family and level that a typed role most likely means. Advice for the screen
+   * to pre-fill. Each call counts toward the rate limit, so ask only after the person
+   * stops typing. `signal` lets the caller give up on a call that is no longer wanted.
+   */
+  suggestInterview: (role: string, signal?: AbortSignal) =>
+    api.get<InterviewSuggestion>("/candidate/interview/suggest", {
+      params: { role },
+      signal,
     }),
 
   getInterviewSession: (sessionId: string) =>

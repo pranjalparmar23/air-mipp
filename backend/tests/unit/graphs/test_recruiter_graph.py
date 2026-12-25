@@ -165,6 +165,7 @@ class TestRunFullPipeline:
             "jd_id": JD_ID,
             "jd_title": "Backend Engineer",
             "role_family": "general",
+            "weights": {"skills": 0.5, "experience": 0.2, "semantic": 0.3},
             "total_candidates": 0,
             "ranked_candidates": [],
         }

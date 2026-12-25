@@ -57,6 +57,8 @@ class FakeGraph:
         return {
             "jd_id": jd_id,
             "jd_title": "Backend",
+            "role_family": "software-engineering",
+            "weights": {"skills": 0.5, "experience": 0.2, "semantic": 0.3},
             "total_candidates": 1,
             "ranked_candidates": [
                 {"rank": 1, "candidate_id": CANDIDATE_ID, "match_score": 91.2}
@@ -171,6 +173,22 @@ class TestRankCandidates:
         assert body["total_candidates"] == 1
         assert body["ranked_candidates"][0]["rank"] == 1
         assert fakes[1].calls == [("rank", JD_ID, RECRUITER["id"], None)]
+
+    async def test_the_family_and_the_weights_are_returned(self, http):
+        response = await http.post(f"/api/recruiter/jd/{JD_ID}/rank-candidates")
+        body = response.json()
+        assert body["role_family"] == "software-engineering"
+        assert body["weights"] == {"skills": 0.5, "experience": 0.2, "semantic": 0.3}
+
+    async def test_a_result_without_them_still_validates(self, http, fakes):
+        async def old_result(jd_id, user_id, top_n=None):
+            return {"jd_id": jd_id, "total_candidates": 0, "ranked_candidates": []}
+
+        fakes[1].run_full_pipeline = old_result
+        response = await http.post(f"/api/recruiter/jd/{JD_ID}/rank-candidates")
+        assert response.status_code == 200
+        assert response.json()["role_family"] is None
+        assert response.json()["weights"] is None
 
     async def test_top_n_is_forwarded(self, http, fakes):
         response = await http.post(

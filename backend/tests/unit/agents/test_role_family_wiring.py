@@ -1,4 +1,4 @@
-"""The six agents accept an optional `role_family` (Phase 9, task 3, step 3; task 9).
+"""The seven agents accept an optional `role_family` (Phase 9, task 3, step 3; tasks 9 and 11).
 
 What is pinned here:
   - With no family, an unknown one or `general`, each agent runs the chain it always
@@ -21,6 +21,7 @@ from app.agents.candidate.roadmap_agent import RoadmapAgent
 from app.agents.candidate.skill_gap_agent import SkillGapAgent
 from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
 from app.agents.recruiter.question_agent import QuestionGenerationAgent
+from app.agents.recruiter.recommendation_agent import HiringRecommendationAgent
 from app.rag.retriever import SearchResult
 from app.registry import list_families
 from tests.unit.agents._fakes import FakeChain, FakeMsg
@@ -68,6 +69,12 @@ CASES = {
     "question": (
         QuestionGenerationAgent,
         lambda a, **kw: a.generate({"title": "t"}, {"skills": ["x"]}, ["g"], **kw),
+    ),
+    "recommendation": (
+        HiringRecommendationAgent,
+        lambda a, **kw: a.recommend(
+            {"skills": ["x"]}, {"match_score": 60.0}, 7.0, jd_data={"title": "t"}, **kw
+        ),
     ),
 }
 

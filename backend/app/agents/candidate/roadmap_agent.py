@@ -37,8 +37,10 @@ from app.agents._family_chain import FamilyChainMixin
 from app.ingest.schema import LEARNING_COLLECTION
 from app.llm.models import get_llm
 from app.llm.prompts.roadmap_prompts import (
+    FREE_ONLY_TEXT,
     HINT_BEFORE,
     NO_BUDGET_TEXT,
+    PAID_ALLOWED_TEXT,
     ROADMAP_PROMPT,
 )
 from app.mcp import security
@@ -130,10 +132,28 @@ SOURCE_TRUST: dict[str, float] = {
 }
 DEFAULT_TRUST = 0.5
 
+# ── Free only (Phase 9, task 9) ──────────────────────────────────────────
+# Which sources are free for the learner to use. The chunk has no cost field (adding one
+# would mean a new schema version and a re-ingest), so the answer lives here, by source.
+# A source that is not listed counts as NOT free, so a new source is left out of a free
+# plan until someone decides on purpose; a test makes sure every source is listed.
+# True = free to use. False = a source that is known to cost money.
+SOURCE_FREE: dict[str, bool] = {
+    "official-docs": True,  # the makers' own documentation is free to read
+    "roadmap-sh": True,  # free community roadmaps
+    "freecodecamp": True,  # a non-profit, all of its material is free
+    "tech-interview-handbook": True,  # an open, free handbook
+}
+
 # A page confirmed today scores 1, and the score falls evenly to 0 at this age. It
 # matches the 90 day expiry, so a page that is about to expire counts as stale.
 FRESH_HORIZON_SECONDS = 90 * 24 * 3600
 NEUTRAL_FRESHNESS = 0.5  # when a chunk has no usable date
+
+
+def is_free(metadata: Mapping[str, Any]) -> bool:
+    """True when the chunk comes from a source known to be free. Unknown means not free."""
+    return SOURCE_FREE.get(str(metadata.get("source_id") or ""), False)
 
 
 def source_trust(metadata: Mapping[str, Any]) -> float:
@@ -169,6 +189,7 @@ _ROADMAP_FALLBACK: dict[str, Any] = {
     "total_weeks": 4,
     "total_hours": 0,
     "hours_per_week": None,
+    "free_only": True,
     "weeks": [],
     "summary": "Roadmap unavailable — please try again",
     "_parse_error": True,
@@ -246,6 +267,16 @@ def clean_resource_type(value: Any) -> str:
     return text if text in RESOURCE_TYPES else DEFAULT_RESOURCE_TYPE
 
 
+def clean_free_only(value: Any) -> bool:
+    """Free only is on unless the caller says False. Anything unclear stays on."""
+    return value if isinstance(value, bool) else True
+
+
+def cost_text(free_only: bool) -> str:
+    """The `cost_policy` input of the prompt."""
+    return FREE_ONLY_TEXT if free_only else PAID_ALLOWED_TEXT
+
+
 def clean_hours_per_week(value: Any) -> int | None:
     """The weekly budget as a whole number of hours, or None when there is none.
 
@@ -299,6 +330,7 @@ class RoadmapAgent(FamilyChainMixin):
         target_role: str,
         role_family: str | None = None,
         hours_per_week: int | None = None,
+        free_only: bool = True,
     ) -> dict[str, Any]:
         """Generate a learning roadmap for the given gaps.
 
@@ -310,6 +342,11 @@ class RoadmapAgent(FamilyChainMixin):
             hours_per_week: the most hours the candidate can give a week (2 to 40). The
                 prompt asks for it, and no week of the plan goes over it. None means no
                 budget: the prompt's own pace applies.
+            free_only: True (the default) keeps the plan to free resources: a page from a
+                source that is not free is not offered to the model, and the prompt
+                asks for free kinds in the entries with no link. False allows paid kinds
+                in those entries (never a product name or a price). Anything that is not
+                a bool counts as True.
 
         Returns:
             Dict matching the roadmap schema. On failure returns fallback with
@@ -318,6 +355,7 @@ class RoadmapAgent(FamilyChainMixin):
         skill_gaps = self._clean_skills(skill_gaps)
         target_role = (target_role or "target role").strip() or "target role"
         hours_per_week = clean_hours_per_week(hours_per_week)
+        free_only = clean_free_only(free_only)
 
         # Edge case: no gaps means no roadmap needed
         if not skill_gaps:
@@ -327,13 +365,16 @@ class RoadmapAgent(FamilyChainMixin):
                 "total_weeks": 0,
                 "total_hours": 0,
                 "hours_per_week": hours_per_week,
+                "free_only": free_only,
                 "weeks": [],
                 "summary": "No skill gaps identified — resume already matches the JD requirements.",
             }
 
         # Retrieve resources per skill and dedupe (weak matches are dropped by search()).
         # Blocking work (embedding + Chroma HTTP), so it runs off the event loop.
-        context = await asyncio.to_thread(self._retrieve_resources, skill_gaps)
+        context = await asyncio.to_thread(
+            self._retrieve_resources, skill_gaps, free_only
+        )
         logger.info(
             "RoadmapAgent retrieved %d resources for %d gaps (grounded=%s)",
             len(context.resources),
@@ -347,6 +388,7 @@ class RoadmapAgent(FamilyChainMixin):
                     "skill_gaps": json.dumps(skill_gaps, ensure_ascii=False),
                     "target_role": target_role,
                     "hours_budget": budget_text(hours_per_week),
+                    "cost_policy": cost_text(free_only),
                     "resources": context.prompt_text(),
                 }
             )
@@ -356,6 +398,7 @@ class RoadmapAgent(FamilyChainMixin):
                 **_ROADMAP_FALLBACK,
                 "target_role": target_role,
                 "hours_per_week": hours_per_week,
+                "free_only": free_only,
                 "_error_reason": str(e)[:200],
             }
 
@@ -367,14 +410,21 @@ class RoadmapAgent(FamilyChainMixin):
             target_role=target_role,
             titles_by_url=context.titles_by_url(),
             hours_per_week=hours_per_week,
+            free_only=free_only,
         )
         self._add_sources(plan, context)
         return plan
 
     # ── RAG retrieval ────────────────────────────────────────────────────
 
-    def _retrieve_resources(self, skill_gaps: list[str]) -> _Context:
-        """Query ChromaDB once per skill, merge results, rank them, apply the cap."""
+    def _retrieve_resources(
+        self, skill_gaps: list[str], free_only: bool = True
+    ) -> _Context:
+        """Query ChromaDB once per skill, merge results, rank them, apply the cap.
+
+        With `free_only`, a chunk from a source that is not free (see SOURCE_FREE) is
+        dropped before ranking, so it can neither reach the prompt nor be linked.
+        """
         if len(skill_gaps) > MAX_SKILLS_SEARCHED:
             logger.info(
                 "RoadmapAgent: %d gaps, searching the first %d",
@@ -401,6 +451,11 @@ class RoadmapAgent(FamilyChainMixin):
 
             for chunk in retrieval.chunks:
                 if chunk.id in seen_ids:
+                    continue
+                if free_only and not is_free(chunk.metadata):
+                    logger.info(
+                        "RoadmapAgent: dropped a page from a source not known to be free"
+                    )
                     continue
                 seen_ids.add(chunk.id)
                 citation = chunk.citation
@@ -463,6 +518,7 @@ class RoadmapAgent(FamilyChainMixin):
         target_role: str,
         titles_by_url: dict[str, str] | None = None,
         hours_per_week: int | None = None,
+        free_only: bool = True,
     ) -> dict[str, Any]:
         """Enforce shape invariants on LLM output.
 
@@ -517,6 +573,7 @@ class RoadmapAgent(FamilyChainMixin):
             "total_weeks": total_weeks,
             "total_hours": total_hours,
             "hours_per_week": hours_per_week,
+            "free_only": free_only,
             "weeks": clean_weeks,
             "summary": summary,
         }

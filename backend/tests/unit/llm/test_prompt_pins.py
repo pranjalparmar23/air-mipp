@@ -21,7 +21,7 @@ import pytest
 from app.llm.prompts.family_hint import with_family_hint
 
 # prompt module -> (constant name, SHA-256 of the text; the first five as of 2026-12-21
-# (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 2))
+# (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 3))
 PINS = {
     "resume_prompts": (
         "RESUME_PARSE_PROMPT",
@@ -45,7 +45,7 @@ PINS = {
     ),
     "roadmap_prompts": (
         "ROADMAP_PROMPT",
-        "adb01bc576fc6a525a02fa9fa76be8cfb018af7ac44b5ea3216de077c27593a6",
+        "5e0d470f5c0d0c66b18d87cb8e4a4801732360e48af9eb241f0ed783b37bd050",
     ),
 }
 

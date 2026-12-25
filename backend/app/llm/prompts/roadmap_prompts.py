@@ -19,6 +19,24 @@ HINT_BEFORE = "## Actual Inputs"
 # the other wording (see roadmap_agent.budget_text).
 NO_BUDGET_TEXT = "Not set. Use the normal pace from the rules."
 
+# What the `cost_policy` input says (roadmap_agent.cost_text picks one). Links are held to
+# the policy in code (a page from a source that is not free is never retrieved when the
+# plan is free only); these texts cover the entries that have no link.
+FREE_ONLY_TEXT = (
+    "Free only. Every resource in the plan must be free to use. A resource with no link "
+    "names a free kind: official documentation, a free video, a free article, a library "
+    "book, a free community or study group. Never name a paid course, a paid book, a "
+    "subscription or a paid tool. For a certification week, prepare with free material "
+    "(the syllabus, free practice questions, a study group). You may say that the exam "
+    "itself has a fee, but never state an amount, and do not count the fee in the plan."
+)
+PAID_ALLOWED_TEXT = (
+    "Paid options allowed. A resource with no link may name a paid kind (a paid course, "
+    "a paid book, a certification prep course). Name no product, no company and no "
+    "price, and prefer a free kind when it does the job as well. Links still come only "
+    "from the provided resources."
+)
+
 ROADMAP_PROMPT = """You are a learning mentor building a personalized learning roadmap for a candidate preparing for a role. The role can be in any field, technical or not.
 
 ## Task
@@ -133,6 +151,10 @@ knowledge base (each with a title, a url and a short description), produce a wee
 9. **Certifications.** For a `certification` week, plan the preparation: what the exam covers,
    practice questions, and a mock exam under time. Never promise a pass. Never state fees, dates,
    pass marks or entry requirements unless they are in the provided resources.
+
+10. **Cost.** The Cost input says whether every resource must be free. Follow it for every
+   entry, also those with no link. A paid option never replaces a link from the provided
+   resources.
 
 ## Example
 
@@ -357,6 +379,9 @@ Target role:
 
 Weekly time budget:
 {hours_budget}
+
+Cost:
+{cost_policy}
 
 Available resources:
 {resources}

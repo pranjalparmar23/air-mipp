@@ -8,6 +8,8 @@ Roadmap has the most complex output (nested weeks + resources). Tests focus on:
   - Links: only retrieved links survive, and they carry their real titles
   - `sources` and `notice`: what the plan cites, and the general-knowledge notice
   - Each week has a `kind` and each resource a `type`, both checked against fixed lists
+  - Free only: a page from a source that is not free is not offered or linked, and the
+    prompt asks for free kinds in the entries with no link
   - An hours-per-week budget goes into the prompt, and no week of the plan goes over it
   - A role family adds its hint to the prompt; no family leaves the prompt as it was
   - Malformed weeks are cleaned up by _normalize
@@ -29,19 +31,24 @@ from app.agents.candidate.roadmap_agent import (
     MIN_HOURS_PER_WEEK,
     NEUTRAL_FRESHNESS,
     RESOURCE_TYPES,
+    SOURCE_FREE,
     SOURCE_TRUST,
     WEEK_KINDS,
     RoadmapAgent,
     budget_text,
+    clean_free_only,
     clean_hours_per_week,
     clean_kind,
     clean_resource_type,
+    cost_text,
     freshness,
+    is_free,
     rank_score,
     source_trust,
 )
 from app.ingest import run as run_module
 from app.ingest.schema import LEARNING_COLLECTION
+from app.llm.prompts.roadmap_prompts import FREE_ONLY_TEXT, PAID_ALLOWED_TEXT
 from app.mcp.security import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from app.rag.fallback import (
     GENERAL_KNOWLEDGE_PROMPT_NOTE,
@@ -63,6 +70,7 @@ def make_chunk(chunk_id, url, title, similarity, text="Reference text."):
         metadata={
             "title": title,
             "url": url,
+            "source_id": "official-docs",  # a free source, as real chunks always have one
             "licence": "CC BY-NC-SA 4.0",
             "attribution": f"{title} (example.com)",
         },
@@ -172,11 +180,13 @@ def plan_with_resources(resources):
     )
 
 
-async def run(agent, retriever, llm_text, skills=("Kubernetes",), role="Backend"):
+async def run(
+    agent, retriever, llm_text, skills=("Kubernetes",), role="Backend", **options
+):
     """Run generate() with a stand-in retriever and a scripted LLM reply."""
     agent.retriever = retriever
     agent.chain = FakeChain(response=FakeMsg(llm_text))
-    return await agent.generate(skill_gaps=list(skills), target_role=role)
+    return await agent.generate(skill_gaps=list(skills), target_role=role, **options)
 
 
 # ── Happy path ────────────────────────────────────────────────────────
@@ -747,6 +757,9 @@ def ranked_chunk(chunk_id, similarity, source=None, age_days=0, title=None):
     chunk = make_chunk(
         chunk_id, f"https://example.com/{chunk_id}", title or chunk_id, similarity
     )
+    chunk.metadata.pop(
+        "source_id"
+    )  # a ranking test sets the source itself, or has none
     chunk.metadata.update(meta(source, age_days))
     return chunk
 
@@ -1022,7 +1035,13 @@ class TestRankingInTheAgent:
         ]
         official = ranked_chunk("docs", 0.49, "official-docs")
         chunks = {"learning resources for Docker": [*crowd, official]}
-        await run(agent, FakeRetriever(chunks), full_llm_response, skills=["Docker"])
+        await run(
+            agent,
+            FakeRetriever(chunks),
+            full_llm_response,
+            skills=["Docker"],
+            free_only=False,  # "unknown-source" is not a free source
+        )
 
         titles = [r["title"] for r in sent_resources(agent)]
         assert len(titles) == roadmap_module.MAX_TOTAL_RESOURCES
@@ -1044,7 +1063,13 @@ class TestRankingInTheAgent:
             chunks[f"learning resources for Weak{n}"] = [
                 ranked_chunk(f"w{n}", 0.35, "unknown-source")
             ]
-        await run(agent, FakeRetriever(chunks), full_llm_response, skills=skills)
+        await run(
+            agent,
+            FakeRetriever(chunks),
+            full_llm_response,
+            skills=skills,
+            free_only=False,  # "unknown-source" is not a free source
+        )
 
         resources = sent_resources(agent)
         assert len(resources) == roadmap_module.MAX_TOTAL_RESOURCES
@@ -1276,6 +1301,7 @@ class TestRoleFamily:
         chain = agent._chain_for("education")
 
         assert sorted(chain.first.input_variables) == [
+            "cost_policy",
             "hours_budget",
             "resources",
             "skill_gaps",
@@ -1532,3 +1558,285 @@ class TestTotalHours:
         assert result["_parse_error"] is True
         assert result["total_hours"] == 0
         assert result["hours_per_week"] == 10
+
+
+# ── Free only (Phase 9, task 9, step 3) ─────────────────────────────────────
+
+
+def sourced_chunk(chunk_id, source, similarity=0.8):
+    chunk = make_chunk(
+        chunk_id, f"https://example.com/{chunk_id}", chunk_id, similarity
+    )
+    if source is None:
+        chunk.metadata.pop("source_id")
+    else:
+        chunk.metadata["source_id"] = source
+    return chunk
+
+
+def one_week_with_link(url) -> str:
+    return plan_with_resources([{"title": "x", "url": url, "type": "course"}])
+
+
+class TestSourceFree:
+    def test_every_ingest_source_is_listed_on_purpose(self):
+        """A new source must be decided on, not left to the "not free" default."""
+        assert set(run_module.SOURCES) <= set(SOURCE_FREE)
+
+    def test_the_table_names_only_real_sources(self):
+        assert set(SOURCE_FREE) <= set(run_module.SOURCES)
+
+    def test_every_link_source_is_listed(self):
+        link_sources = {n for n, s in run_module.SOURCES.items() if s.link_only}
+        assert link_sources <= set(SOURCE_FREE)
+
+    def test_the_values_are_flags(self):
+        assert all(isinstance(v, bool) for v in SOURCE_FREE.values())
+
+    @pytest.mark.parametrize(
+        "source",
+        ["official-docs", "roadmap-sh", "freecodecamp", "tech-interview-handbook"],
+    )
+    def test_the_current_sources_are_free(self, source):
+        assert is_free({"source_id": source}) is True
+
+    @pytest.mark.parametrize("meta_", [{}, {"source_id": ""}, {"source_id": None}])
+    def test_a_missing_source_is_not_free(self, meta_):
+        assert is_free(meta_) is False
+
+    def test_an_unknown_source_is_not_free(self):
+        assert is_free({"source_id": "some-paid-academy"}) is False
+
+    def test_a_source_marked_false_is_not_free(self, monkeypatch):
+        monkeypatch.setitem(SOURCE_FREE, "freecodecamp", False)
+
+        assert is_free({"source_id": "freecodecamp"}) is False
+
+    @pytest.mark.parametrize("junk", [1, ["official-docs"], {"a": 1}])
+    def test_a_source_that_is_not_text_is_not_free(self, junk):
+        assert is_free({"source_id": junk}) is False
+
+
+class TestCleanFreeOnly:
+    @pytest.mark.parametrize("value, expected", [(True, True), (False, False)])
+    def test_a_bool_is_kept(self, value, expected):
+        assert clean_free_only(value) is expected
+
+    @pytest.mark.parametrize("value", [None, 0, 1, "false", "", [], {}])
+    def test_anything_else_is_on(self, value):
+        assert clean_free_only(value) is True
+
+
+class TestCostText:
+    def test_free_only_wording(self):
+        assert cost_text(True) == FREE_ONLY_TEXT
+        assert "Free only." in FREE_ONLY_TEXT
+        assert "Never name a paid course" in FREE_ONLY_TEXT
+
+    def test_a_certification_week_prepares_with_free_material(self):
+        assert "certification week" in FREE_ONLY_TEXT
+        assert "never state an amount" in FREE_ONLY_TEXT
+        assert "do not count the fee" in FREE_ONLY_TEXT
+
+    def test_paid_allowed_wording(self):
+        assert cost_text(False) == PAID_ALLOWED_TEXT
+        assert "Paid options allowed." in PAID_ALLOWED_TEXT
+        assert "Name no product" in PAID_ALLOWED_TEXT
+        assert "no price" in PAID_ALLOWED_TEXT
+
+    def test_the_two_texts_differ(self):
+        assert FREE_ONLY_TEXT != PAID_ALLOWED_TEXT
+
+    def test_the_prompt_has_the_input_once_and_a_rule_for_it(self):
+        from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+
+        assert ROADMAP_PROMPT.count("{cost_policy}") == 1
+        assert ROADMAP_PROMPT.index("Cost:") > ROADMAP_PROMPT.index("## Actual Inputs")
+        assert "**Cost.**" in ROADMAP_PROMPT
+
+
+class TestFreeOnlyInThePrompt:
+    @pytest.mark.asyncio
+    async def test_free_only_is_the_default(self, agent, sample_chunks):
+        await run(agent, FakeRetriever(sample_chunks), one_week_with_link(K8S_URL))
+
+        assert agent.chain.calls[0]["cost_policy"] == FREE_ONLY_TEXT
+
+    @pytest.mark.asyncio
+    async def test_free_only_off_sends_the_paid_wording(self, agent, sample_chunks):
+        await run(
+            agent,
+            FakeRetriever(sample_chunks),
+            one_week_with_link(K8S_URL),
+            free_only=False,
+        )
+
+        assert agent.chain.calls[0]["cost_policy"] == PAID_ALLOWED_TEXT
+
+    @pytest.mark.parametrize("junk", [None, 0, "no", ""])
+    @pytest.mark.asyncio
+    async def test_a_value_that_is_not_a_bool_counts_as_on(
+        self, agent, sample_chunks, junk
+    ):
+        result = await run(
+            agent,
+            FakeRetriever(sample_chunks),
+            one_week_with_link(K8S_URL),
+            free_only=junk,
+        )
+
+        assert agent.chain.calls[0]["cost_policy"] == FREE_ONLY_TEXT
+        assert result["free_only"] is True
+
+    def test_the_family_chain_keeps_the_cost_input(self, agent):
+        assert "cost_policy" in agent._chain_for("finance").first.input_variables
+
+
+class TestFreeOnlyFiltersRetrieval:
+    @pytest.fixture
+    def mixed(self):
+        return {
+            "learning resources for Excel": [
+                sourced_chunk("free1", "freecodecamp", 0.7),
+                sourced_chunk("paid1", "some-paid-academy", 0.9),
+                sourced_chunk("nosrc", None, 0.8),
+            ]
+        }
+
+    @pytest.mark.asyncio
+    async def test_non_free_pages_never_reach_the_model(self, agent, mixed):
+        await run(
+            agent, FakeRetriever(mixed), plan_with_resources([]), skills=["Excel"]
+        )
+
+        assert [r["title"] for r in sent_resources(agent)] == ["free1"]
+
+    @pytest.mark.asyncio
+    async def test_with_free_only_off_every_page_is_offered(self, agent, mixed):
+        await run(
+            agent,
+            FakeRetriever(mixed),
+            plan_with_resources([]),
+            skills=["Excel"],
+            free_only=False,
+        )
+
+        titles = {r["title"] for r in sent_resources(agent)}
+        assert titles == {"free1", "paid1", "nosrc"}
+
+    @pytest.mark.asyncio
+    async def test_a_link_to_a_non_free_page_is_dropped_from_the_plan(
+        self, agent, mixed
+    ):
+        """The model may name a link it was never given; it is removed as any made-up one."""
+        reply = one_week_with_link("https://example.com/paid1")
+        result = await run(agent, FakeRetriever(mixed), reply, skills=["Excel"])
+
+        assert result["weeks"][0]["resources"] == []
+        assert result["sources"] == []
+
+    @pytest.mark.asyncio
+    async def test_a_link_to_a_free_page_stays(self, agent, mixed):
+        reply = one_week_with_link("https://example.com/free1")
+        result = await run(agent, FakeRetriever(mixed), reply, skills=["Excel"])
+
+        assert result["weeks"][0]["resources"][0]["url"] == "https://example.com/free1"
+        assert [s["url"] for s in result["sources"]] == ["https://example.com/free1"]
+
+    @pytest.mark.asyncio
+    async def test_with_free_only_off_a_non_free_link_stays(self, agent, mixed):
+        reply = one_week_with_link("https://example.com/paid1")
+        result = await run(
+            agent, FakeRetriever(mixed), reply, skills=["Excel"], free_only=False
+        )
+
+        assert result["weeks"][0]["resources"][0]["url"] == "https://example.com/paid1"
+
+    @pytest.mark.asyncio
+    async def test_when_only_non_free_pages_match_the_plan_is_general_knowledge(
+        self, agent
+    ):
+        chunks = {
+            "learning resources for Excel": [sourced_chunk("paid1", "some-academy")]
+        }
+        result = await run(
+            agent,
+            FakeRetriever(chunks),
+            plan_with_resources(
+                [{"title": "Free tutorial", "url": "", "type": "video"}]
+            ),
+            skills=["Excel"],
+        )
+
+        assert agent.chain.calls[0]["resources"] == GENERAL_KNOWLEDGE_PROMPT_NOTE
+        assert result["notice"] == GENERAL_KNOWLEDGE_USER_NOTE
+
+    @pytest.mark.asyncio
+    async def test_a_dropped_page_does_not_hide_the_same_page_from_another_skill(
+        self, agent
+    ):
+        """A dropped page must not count as seen, or a later free copy would be lost."""
+        free = sourced_chunk("same", "freecodecamp", 0.8)
+        paid = sourced_chunk("same", "some-academy", 0.8)
+        chunks = {
+            "learning resources for A": [paid],
+            "learning resources for B": [free],
+        }
+        await run(
+            agent, FakeRetriever(chunks), plan_with_resources([]), skills=["A", "B"]
+        )
+
+        assert [r["matched_skill"] for r in sent_resources(agent)] == ["B"]
+
+    @pytest.mark.asyncio
+    async def test_the_free_page_is_picked_even_when_a_paid_one_matches_better(
+        self, agent, mixed
+    ):
+        await run(
+            agent, FakeRetriever(mixed), plan_with_resources([]), skills=["Excel"]
+        )
+
+        assert sent_resources(agent)[0]["title"] == "free1"
+
+
+class TestFreeOnlyInThePlan:
+    @pytest.mark.asyncio
+    async def test_the_plan_says_whether_it_is_free_only(self, agent, sample_chunks):
+        on = await run(agent, FakeRetriever(sample_chunks), plan_with_resources([]))
+        off = await run(
+            agent,
+            FakeRetriever(sample_chunks),
+            plan_with_resources([]),
+            free_only=False,
+        )
+
+        assert on["free_only"] is True
+        assert off["free_only"] is False
+
+    @pytest.mark.asyncio
+    async def test_the_empty_plan_says_it_too(self, agent):
+        agent.retriever = FakeRetriever()
+        agent.chain = FakeChain(response=FakeMsg("{}"))
+
+        result = await agent.generate([], "Engineer", free_only=False)
+
+        assert result["free_only"] is False
+
+    @pytest.mark.asyncio
+    async def test_a_failed_model_call_says_it_too(self, agent):
+        agent.retriever = FakeRetriever()
+        agent.chain = FakeChain(exc=Exception("down"))
+
+        result = await agent.generate(["Excel"], "Accountant", free_only=False)
+
+        assert result["_parse_error"] is True
+        assert result["free_only"] is False
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_reply_says_it_too(self, agent):
+        result = await run(
+            agent, FakeRetriever(), "not json", skills=["Excel"], free_only=False
+        )
+
+        assert result["_parse_error"] is True
+        assert result["free_only"] is False

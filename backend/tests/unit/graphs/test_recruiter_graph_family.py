@@ -24,10 +24,15 @@ class FakeService:
 
 
 class FakeMatcher:
-    async def compute_matches(self, resumes, jd):
+    def __init__(self):
+        self.calls: list[tuple[str, str | None]] = []
+
+    async def compute_matches(self, resumes, jd, *, role_family=None):
+        self.calls.append(("many", role_family))
         return [{"match_score": 50.0} for _ in resumes]
 
-    async def compute_match(self, resume, jd):
+    async def compute_match(self, resume, jd, *, role_family=None):
+        self.calls.append(("one", role_family))
         return {"match_score": 50.0}
 
 
@@ -94,3 +99,30 @@ class TestRankingResult:
         assert result["jd_title"] == "Staff Nurse"
         assert result["ranked_candidates"][0]["candidate_id"] == "c1"
         assert result["ranked_candidates"][0]["rank"] == 1
+
+
+class TestFamilyReachesTheMatcher:
+    async def test_ranking_scores_with_the_family_of_the_jd(self, monkeypatch):
+        graph = make_graph(monkeypatch, jd_with(role_family="healthcare"))
+        graph.service.pool = [{"candidate_id": "c1", "resume_data": {}}]
+
+        await graph.run_full_pipeline("j1", "u1")
+
+        assert graph.matcher.calls == [("many", "healthcare")]
+
+    async def test_one_candidate_is_scored_with_the_family_of_the_jd(self, monkeypatch):
+        graph = make_graph(monkeypatch, jd_with(role_family="sales"))
+
+        jd, candidate, match = await graph._pair("j1", "c1", "u1")
+
+        assert graph.matcher.calls == [("one", "sales")]
+        assert jd["role_family"] == "sales"
+        assert match == {"match_score": 50.0}
+
+    async def test_a_jd_with_no_family_scores_with_none_or_general(self, monkeypatch):
+        graph = make_graph(monkeypatch, jd_with())
+        graph.service.pool = [{"candidate_id": "c1", "resume_data": {}}]
+
+        await graph.run_full_pipeline("j1", "u1")
+
+        assert graph.matcher.calls == [("many", "general")]

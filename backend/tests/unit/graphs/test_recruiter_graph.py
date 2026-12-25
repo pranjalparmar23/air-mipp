@@ -164,6 +164,7 @@ class TestRunFullPipeline:
         assert result == {
             "jd_id": JD_ID,
             "jd_title": "Backend Engineer",
+            "role_family": "general",
             "total_candidates": 0,
             "ranked_candidates": [],
         }

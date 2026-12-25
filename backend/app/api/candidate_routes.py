@@ -32,6 +32,8 @@ from app.database.schemas import (
     JDSummary,
     JDUploadResponse,
     LearningPlanResponse,
+    ProfileCreateRequest,
+    ProfileCreateResponse,
     ResumeDetail,
     ResumeSummary,
     ResumeUploadResponse,
@@ -74,6 +76,32 @@ async def upload_resume(
     """Upload a PDF resume. Extracts text, parses via LLM, persists to Postgres."""
     result = await resume_service.upload_and_parse(file, current_user["id"])
     return ResumeUploadResponse(**result)
+
+
+@router.post(
+    "/profile",
+    response_model=ProfileCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_profile_without_resume(
+    body: ProfileCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    resume_service: ResumeService = Depends(ResumeService),
+):
+    """Save a profile typed by a candidate who has no resume yet.
+
+    It is stored like a resume, without a file and marked `source: "declared"`, so its
+    `resume_id` works with the ATS, skill-gap and learning-plan endpoints. No model is
+    called here.
+    """
+    return await resume_service.create_declared(
+        current_user["id"],
+        skills=body.skills,
+        name=body.name,
+        experience_years=body.experience_years,
+        education=[entry.model_dump() for entry in body.education],
+        certifications=body.certifications,
+    )
 
 
 @router.get("/resumes", response_model=list[ResumeSummary])

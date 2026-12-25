@@ -8,6 +8,8 @@ import {
   type JDSummary,
 } from '../services/api'
 import ResumeUpload from '../candidate/ResumeUpload'
+import ProfileFormModal from '../candidate/ProfileFormModal'
+import { resumeCardCaption } from '../candidate/profileModel'
 
 type SelectionState = {
   resumeId: string | null
@@ -21,6 +23,7 @@ export default function CandidateDashboard() {
   const [loading, setLoading] = useState(true)
   const [selection, setSelection] = useState<SelectionState>({ resumeId: null, jdId: null })
   const [showUpload, setShowUpload] = useState<'resume' | 'jd' | null>(null)
+  const [showProfile, setShowProfile] = useState(false)
 
   useEffect(() => {
     void refresh()
@@ -109,6 +112,7 @@ export default function CandidateDashboard() {
           count={resumes.length}
           onAdd={() => setShowUpload('resume')}
           addLabel="Upload PDF"
+          extra={{ label: 'No resume yet?', onClick: () => setShowProfile(true) }}
         >
           {loading ? (
             <ColumnSkeleton />
@@ -116,9 +120,13 @@ export default function CandidateDashboard() {
             <EmptyState
               icon={<FileText size={20} />}
               title="No resumes yet"
-              hint="Upload a PDF to get started."
+              hint="Upload a PDF to get started, or type your skills if you have no resume yet."
               cta="Upload PDF"
               onClick={() => setShowUpload('resume')}
+              secondary={{
+                label: 'I have no resume yet',
+                onClick: () => setShowProfile(true),
+              }}
             />
           ) : (
             <div className="space-y-3">
@@ -186,6 +194,17 @@ export default function CandidateDashboard() {
         </div>
       )}
 
+      {/* ── Profile form (no resume yet) ────────────────────── */}
+      {showProfile && (
+        <ProfileFormModal
+          onClose={() => setShowProfile(false)}
+          onSuccess={() => {
+            setShowProfile(false)
+            void refresh()
+          }}
+        />
+      )}
+
       {/* ── Upload modal ────────────────────────────────────── */}
       {showUpload && (
         <ResumeUpload
@@ -210,12 +229,15 @@ function Column({
   count,
   onAdd,
   addLabel,
+  extra,
   children,
 }: {
   eyebrow: string
   count: number
   onAdd: () => void
   addLabel: string
+  /** A second, quieter action next to the first one. */
+  extra?: { label: string; onClick: () => void }
   children: React.ReactNode
 }) {
   return (
@@ -232,13 +254,23 @@ function Column({
             {count}
           </span>
         </div>
-        <button
-          onClick={onAdd}
-          className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
-        >
-          <Plus size={14} />
-          {addLabel}
-        </button>
+        <div className="flex items-center gap-4">
+          {extra && (
+            <button
+              onClick={extra.onClick}
+              className="text-xs text-[#8996AD]/80 hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
+            >
+              {extra.label}
+            </button>
+          )}
+          <button
+            onClick={onAdd}
+            className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+          >
+            <Plus size={14} />
+            {addLabel}
+          </button>
+        </div>
       </div>
       {children}
     </div>
@@ -265,7 +297,7 @@ function ResumeCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[10px] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
-            Uploaded {formatDate(resume.created_at)}
+            {resumeCardCaption(resume, formatDate(resume.created_at))}
           </div>
           <div className="text-sm font-medium text-[#E7ECF3] truncate">
             {resume.name}
@@ -322,12 +354,15 @@ function EmptyState({
   hint,
   cta,
   onClick,
+  secondary,
 }: {
   icon: React.ReactNode
   title: string
   hint: string
   cta: string
   onClick: () => void
+  /** A quieter second choice under the main button. */
+  secondary?: { label: string; onClick: () => void }
 }) {
   return (
     <div className="border border-dashed border-white/[0.08] rounded p-8 text-center">
@@ -340,6 +375,16 @@ function EmptyState({
       >
         {cta}
       </button>
+      {secondary && (
+        <div className="mt-3">
+          <button
+            onClick={secondary.onClick}
+            className="text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
+          >
+            {secondary.label}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -395,14 +440,15 @@ function buildStatus(
   if (rCount === 0 && jCount === 0) {
     return {
       headline: 'Set up your workspace.',
-      action: 'Upload a resume and paste a target job description to begin.',
+      action:
+        'Upload a resume, or type your skills if you have none yet, and paste a target job description to begin.',
     }
   }
 
   if (rCount === 0) {
     return {
       headline: `${jCount} target ${plural('role', jCount)}, no resume yet.`,
-      action: 'Upload your resume to run an analysis.',
+      action: 'Upload your resume, or type your skills if you have none yet, to run an analysis.',
     }
   }
 

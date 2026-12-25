@@ -7,7 +7,7 @@ who may call it, what it accepts and what it returns.
 > (path, method, role, request body, response shape, status code or error message)
 > must update this file **in the same commit**. See [Updating this file](#updating-this-file).
 
-Last reviewed: 2026-12-22 (Phase 9, task 5)
+Last reviewed: 2026-12-25 (Phase 9, task 10, step 2)
 
 ---
 
@@ -282,18 +282,67 @@ Errors:
 | 400 | `Could not read PDF: ...` |
 | 413 | `File exceeds N MB limit` (5 MB) |
 
+#### `POST /api/candidate/profile`
+
+Save a profile typed by a candidate who has no resume yet (a fresher, or someone changing
+careers). Status `201`. No file is uploaded and no model is called. The profile is stored
+like a resume, with no file, and is marked `source: "declared"`. Its `resume_id` works
+with the ATS, skill-gap and learning-plan endpoints below, which read it the same way.
+
+Body (`ProfileCreateRequest`, JSON):
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `skills` | string[] | required | 1 to 40 skills, each up to 60 characters |
+| `name` | string or null | `null` | Up to 100 characters |
+| `experience_years` | number | `0` | 0 to 60, years of work that count towards the role. Must be a number: `true` and `"2"` are a `422`. |
+| `education` | object[] | `[]` | Up to 5 entries of `institution`, `degree` and `field` (each optional, up to 100 characters) |
+| `certifications` | string[] | `[]` | Up to 20 names, each up to 100 characters |
+
+The server cleans the text before it keeps it: control characters and line breaks become
+spaces, runs of white space become one space, empty items are dropped, and a skill or
+certificate that repeats an earlier one (in any case) is dropped. Nothing is added,
+renamed or guessed.
+
+Response (`ProfileCreateResponse`):
+
+| Field | Type | Notes |
+|---|---|---|
+| `resume_id` | string | |
+| `parsed_data` | object | The cleaned profile, with the keys of a parsed resume (`name`, `skills`, `experience_years`, `education`, `certifications`, and empty `experience` and `projects`) and `source: "declared"` |
+| `source` | string | Always `declared` |
+
+Errors:
+
+| Code | Message |
+|---|---|
+| 401 | Missing or invalid token |
+| 422 | A field is missing or out of range (FastAPI's validation format) |
+| 422 | `Add at least one skill.` (in the same format, with `loc` of `["body", "skills"]`), when no skill is left after cleaning, for example when every skill is blank |
+
+A declared profile is not part of the recruiter's candidate pool (see
+`rank-candidates`), because it has no file behind it and its skills are not checked.
+
 #### `GET /api/candidate/resumes`
 
-List your resumes. Returns `ResumeSummary[]`:
+List your resumes and declared profiles. Returns `ResumeSummary[]`:
 
 ```json
-[{ "resume_id": "...", "name": "Jane Doe", "ats_score": 78, "created_at": "2026-11-09T10:00:00Z" }]
+[
+  { "resume_id": "...", "name": "Jane Doe", "source": "resume", "ats_score": 78, "created_at": "2026-11-09T10:00:00Z" },
+  { "resume_id": "...", "name": "Profile without a resume", "source": "declared", "ats_score": null, "created_at": "2026-12-25T10:00:00Z" }
+]
 ```
+
+`source` is `resume` for an uploaded resume and `declared` for a profile from
+`POST /api/candidate/profile`. A declared profile with no name is listed as
+`Profile without a resume`.
 
 #### `GET /api/candidate/resume/{resume_id}`
 
-One resume. Returns `ResumeDetail`: `resume_id`, `parsed_data`, `file_path`,
-`ats_score`, `created_at`. Error: `404 Resume not found`.
+One resume or declared profile. Returns `ResumeDetail`: `resume_id`, `parsed_data`,
+`file_path`, `source`, `ats_score`, `created_at`. `file_path` is `null` for a declared
+profile, and `source` is `resume` or `declared`. Error: `404 Resume not found`.
 
 ### Job descriptions (candidate side)
 
@@ -318,8 +367,10 @@ List your saved JDs. Returns `JDSummary[]`: `jd_id`, `title`, `created_at`.
 
 ### Analysis (resume vs JD)
 
-All three take the same query parameters and need a resume and a JD that both belong to
-you.
+All three take the same query parameters and need a resume (or a declared profile from
+`POST /api/candidate/profile`) and a JD that both belong to you. A declared profile is
+read through its skills list, so the skill gap and the learning plan treat it exactly as
+they treat a resume.
 
 | Parameter | Type |
 |---|---|
@@ -330,15 +381,21 @@ you.
 
 Response (`ATSScoreResponse`):
 
-| Field | Type |
-|---|---|
-| `resume_id`, `jd_id` | string |
-| `ats_score` | number, 0 to 100 |
-| `missing_keywords` | string[] |
-| `matching_keywords` | string[] |
-| `formatting_issues` | string[] |
-| `recommendations` | string[] |
-| `summary` | string |
+| Field | Type | Notes |
+|---|---|---|
+| `resume_id`, `jd_id` | string | |
+| `basis` | string | `resume`, or `declared` when the id is a profile the candidate typed |
+| `ats_score` | number, 0 to 100 | |
+| `missing_keywords` | string[] | |
+| `matching_keywords` | string[] | |
+| `formatting_issues` | string[] | Always empty when `basis` is `declared` |
+| `recommendations` | string[] | |
+| `summary` | string | |
+
+A declared profile has no layout and no job titles, so it is not scored on formatting
+(10 points of the rubric) or on title alignment (15 points). The other three parts are
+added up and scaled to 100, and the summary says the score rests on the skills the
+candidate typed. A resume is scored on the whole rubric, as before.
 
 #### `GET /api/candidate/skill-gap`
 
@@ -959,7 +1016,9 @@ List your JDs. Returns `JDSummary[]`: `jd_id`, `title`, `created_at`.
 #### `POST /api/recruiter/jd/{jd_id}/rank-candidates`
 
 Score and rank the candidate pool against a JD. The pool is the latest parsed resume of
-each candidate user (newest 500). Users with no parsed resume are skipped.
+each candidate user (newest 500). Users with no parsed resume are skipped. A declared
+profile (`source: "declared"`, from `POST /api/candidate/profile`) is not a resume here: it
+is left out, and a candidate who also uploaded a resume is ranked on that resume.
 
 Body (JSON, optional): `{ "top_n": 10 }`, where `top_n` is 1 to 100.
 
@@ -1094,6 +1153,7 @@ See `docs/architecture/mcp.md` for the gateway design.
 | POST | `/api/auth/refresh` | Public | [5](#5-auth-endpoints) |
 | POST | `/api/auth/logout` | Public | [5](#5-auth-endpoints) |
 | POST | `/api/candidate/resume/upload` | Logged in | [6](#6-candidate-endpoints) |
+| POST | `/api/candidate/profile` | Logged in | [6](#6-candidate-endpoints) |
 | GET | `/api/candidate/resumes` | Logged in | [6](#6-candidate-endpoints) |
 | GET | `/api/candidate/resume/{resume_id}` | Logged in | [6](#6-candidate-endpoints) |
 | POST | `/api/candidate/jd` | Logged in | [6](#6-candidate-endpoints) |
@@ -1122,7 +1182,7 @@ See `docs/architecture/mcp.md` for the gateway design.
 | DELETE | `/api/admin/users/{user_id}` | `admin` (stub) | [8](#8-admin-endpoints-stubs) |
 | GET | `/api/health/mcp` | Public | [9](#9-health-endpoints) |
 
-Total: 34 endpoints (3 of them admin stubs).
+Total: 35 endpoints (3 of them admin stubs).
 
 ---
 
@@ -1132,6 +1192,8 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-25 | 9 | Profile without a resume (task 10, step 2). `GET /api/candidate/ats-score` returns a new `basis` (`resume` or `declared`). For a declared profile the score leaves out formatting and title alignment (scaled to 100 from the other three parts) and `formatting_issues` is always empty. The skill-gap and learning-plan answers do not change. Backwards compatible: older clients can ignore `basis`. No new endpoint, no database change. |
+| 2026-12-25 | 9 | Profile without a resume (task 10, step 1). New `POST /api/candidate/profile` (a fresher or career changer types their skills, years of work, education and certificates; stored like a resume with no file and `source: "declared"`; total now 35). `GET /api/candidate/resumes` rows and `GET /api/candidate/resume/{resume_id}` return a new `source` (`resume` or `declared`), and `file_path` of the detail is `null` for a declared profile. `rank-candidates` and the recruiter's candidate lookups leave declared profiles out. Backwards compatible: older clients can ignore `source`, but must expect a `null` `file_path`. No database change. |
 | 2026-12-24 | 9 | Set-up lists (task 8). New `GET /api/candidate/interview/options` (the role families, levels, interview types and languages that `…/interview/start` accepts, with their names, sizes and advice, and the default set-up) and `GET /api/candidate/interview/suggest?role=` (the family and level a typed role most likely means; each `null` when the text does not say). Both need sign-in and read only the registries; total now 34. No change to any existing endpoint. |
 | 2026-12-24 | 9 | InterviewAgent v2 (task 7). No new endpoint, field or error. The interview type, level and role family saved in `config` now steer the questions of `POST /api/candidate/interview/start` and `POST …/interview/{session_id}/respond`. For `panel` and `board` interviews the `question` text begins with the speaking member's name and a colon (for example `Hiring manager: …`). Sessions saved before Phase 9 task 5 (no `config`) are asked as before. |
 | 2026-12-23 | 9 | Rubric scoring (task 6). `GET /api/candidate/interview/{session_id}/feedback` returns a new `rubric` object (rubric `id`, `version`, `ref`, and the `dimensions` with `key`, `label`, `short` and `weight`; `null` for older feedback). The keys of `scores` now depend on the interview type (see the table under that endpoint): the `general` type keeps the four old keys, so a client that reads them still works for it, but a client must not assume the four keys for the other types. `overall_score` is the weighted mean, computed by the server. No request changes. |

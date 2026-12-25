@@ -122,6 +122,9 @@ class ResumeSummary(BaseModel):
 
     resume_id: str
     name: str
+    # "resume" for an uploaded and parsed resume, "declared" for a profile the candidate
+    # typed because they have no resume yet
+    source: str = "resume"
     ats_score: Optional[int] = None
     created_at: str
 
@@ -129,9 +132,44 @@ class ResumeSummary(BaseModel):
 class ResumeDetail(BaseModel):
     resume_id: str
     parsed_data: dict
-    file_path: str
+    # None for a declared profile, which has no file
+    file_path: Optional[str] = None
+    source: str = "resume"
     ats_score: Optional[int] = None
     created_at: str
+
+
+# A profile the candidate declares when they have no resume yet (Phase 9, task 10).
+# Every limit here is also applied again when the profile is built
+# (app/services/declared_profile.py), which is the one place that cleans the text.
+DeclaredSkill = Annotated[str, Field(max_length=60)]
+DeclaredCertification = Annotated[str, Field(max_length=100)]
+
+
+class DeclaredEducation(BaseModel):
+    institution: Optional[str] = Field(default=None, max_length=100)
+    degree: Optional[str] = Field(default=None, max_length=100)
+    field: Optional[str] = Field(default=None, max_length=100)
+
+
+class ProfileCreateRequest(BaseModel):
+    """Body for POST /api/candidate/profile: what a candidate with no resume knows."""
+
+    skills: List[DeclaredSkill] = Field(..., min_length=1, max_length=40)
+    name: Optional[str] = Field(default=None, max_length=100)
+    # Years of work that count towards the role. 0 for a fresher. A number only: true
+    # and "2" are refused rather than read as 1 and 2.
+    experience_years: float = Field(default=0, ge=0, le=60, strict=True)
+    education: List[DeclaredEducation] = Field(default_factory=list, max_length=5)
+    certifications: List[DeclaredCertification] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+class ProfileCreateResponse(BaseModel):
+    resume_id: str
+    parsed_data: dict
+    source: str = "declared"
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -201,6 +239,10 @@ class SourceItem(BaseModel):
 class ATSScoreResponse(BaseModel):
     resume_id: str
     jd_id: str
+    # What was scored: "resume", or "declared" for a profile the candidate typed because
+    # they have no resume yet. A declared profile is not scored on formatting or on job
+    # titles, so `formatting_issues` is always empty for it.
+    basis: str = "resume"
     ats_score: int = Field(..., ge=0, le=100)
     missing_keywords: List[str] = Field(default_factory=list)
     matching_keywords: List[str] = Field(default_factory=list)

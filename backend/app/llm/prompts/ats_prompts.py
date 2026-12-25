@@ -131,3 +131,18 @@ Job Description:
 
 ## Your JSON Output
 """
+
+
+# Added in front of "## Actual Inputs" only when the resume is a profile the candidate typed
+# because they have no resume yet (Phase 9, task 10, step 2). An uploaded resume never sees
+# it, so ATS_CHECK_PROMPT and its pin are unchanged. No braces: it goes into the template.
+DECLARED_NOTE = """## About this profile
+
+The "Resume" below is not a resume. It is a profile the candidate typed because they have no resume yet: a list of skills, the years of work that count, and any education and certificates. It has no layout and no job titles, so those cannot be judged.
+
+Score it like this:
+- Leave out "Formatting quality" and "Role/title alignment" (25 points).
+- Add up the other three components (at most 75) and return `ats_score` as that sum scaled to 100: round(sum * 100 / 75).
+- Return an empty `formatting_issues` list. Do not recommend adding contact details, dates or sections.
+- Say in the summary that the score is based on the skills the candidate typed.
+"""

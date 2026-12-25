@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 
 from app.database.models import InterviewSession, Resume, User
 from app.database.postgres import AsyncSessionLocal
+from app.services.declared_profile import DECLARED
 from app.services.jd_service import JDService
 
 logger = logging.getLogger(__name__)
@@ -139,13 +140,30 @@ class RecruiterService:
 
     # ── Thin database methods (replaced by fakes in unit tests) ────────────
 
-    async def _pool_rows(self, limit: int) -> list[dict[str, Any]]:
+    @staticmethod
+    def _not_declared():
+        """True for a resume, false for a profile a candidate typed (no file behind it).
+
+        `IS DISTINCT FROM` so that a row with no `source` key, or no parsed data at all,
+        counts as a resume: an ordinary `!=` would give NULL for it and drop it.
+        """
+        return Resume.parsed_data["source"].as_string().is_distinct_from(DECLARED)
+
+    @classmethod
+    def _pool_query(cls, limit: int):
+        """The latest resume of every candidate user, newest first.
+
+        Declared profiles are left out before the latest one is picked, so a candidate who
+        uploaded a resume and later typed a profile is still ranked on the resume. Their
+        skills are not checked against anything, and the pool ranks only what was uploaded.
+        """
         latest = (
             select(Resume.user_id, func.max(Resume.created_at).label("latest"))
+            .where(cls._not_declared())
             .group_by(Resume.user_id)
             .subquery()
         )
-        query = (
+        return (
             select(Resume)
             .join(
                 latest,
@@ -153,10 +171,28 @@ class RecruiterService:
                 & (Resume.created_at == latest.c.latest),
             )
             .join(User, User.id == Resume.user_id)
-            .where(User.role == "candidate")
+            .where(User.role == "candidate", cls._not_declared())
             .order_by(Resume.created_at.desc())
             .limit(limit * 2)  # headroom: ties on created_at are de-duplicated below
         )
+
+    @classmethod
+    def _resume_query(cls, candidate_id: uuid.UUID):
+        """One candidate's newest resume. Declared profiles are left out, as in the pool."""
+        return (
+            select(Resume)
+            .join(User, User.id == Resume.user_id)
+            .where(
+                Resume.user_id == candidate_id,
+                User.role == "candidate",
+                cls._not_declared(),
+            )
+            .order_by(Resume.created_at.desc())
+            .limit(1)
+        )
+
+    async def _pool_rows(self, limit: int) -> list[dict[str, Any]]:
+        query = self._pool_query(limit)
         async with AsyncSessionLocal() as db:
             resumes = (await db.execute(query)).scalars().all()
 
@@ -173,13 +209,7 @@ class RecruiterService:
         return rows
 
     async def _resume_row(self, candidate_id: uuid.UUID) -> dict[str, Any] | None:
-        query = (
-            select(Resume)
-            .join(User, User.id == Resume.user_id)
-            .where(Resume.user_id == candidate_id, User.role == "candidate")
-            .order_by(Resume.created_at.desc())
-            .limit(1)
-        )
+        query = self._resume_query(candidate_id)
         async with AsyncSessionLocal() as db:
             resume = (await db.execute(query)).scalars().first()
         return self._row(resume) if resume else None

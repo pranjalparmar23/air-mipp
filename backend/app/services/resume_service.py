@@ -13,6 +13,13 @@ from sqlalchemy import select
 from app.agents.candidate.resume_parser import ResumeParserAgent
 from app.database.models import Resume
 from app.database.postgres import AsyncSessionLocal
+from app.services.declared_profile import (
+    DECLARED,
+    DEFAULT_NAME,
+    DeclaredProfileError,
+    build_parsed_data,
+    source_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +83,53 @@ class ResumeService:
             "parse_error": bool(parsed.get("_parse_error")),
         }
 
+    async def create_declared(
+        self,
+        user_id: str,
+        *,
+        skills: list[str],
+        name: str | None = None,
+        experience_years: float = 0,
+        education: list[dict] | None = None,
+        certifications: list[str] | None = None,
+    ) -> dict:
+        """Save a profile the candidate typed because they have no resume yet.
+
+        It is stored as a resume row with no file, marked `source: "declared"` in its
+        parsed data, so the analysis endpoints take its id like any resume's. Nothing is
+        parsed and no model is called.
+
+        Returns:
+            {"resume_id": UUID string, "parsed_data": dict, "source": "declared"}
+
+        Raises:
+            HTTPException 422, in the shape of FastAPI's own validation errors, when no
+            skill is left after cleaning.
+        """
+        try:
+            parsed = build_parsed_data(
+                skills=skills,
+                name=name,
+                experience_years=experience_years,
+                education=education,
+                certifications=certifications,
+            )
+        except DeclaredProfileError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=[
+                    {
+                        "type": "value_error",
+                        "loc": ["body", error.field],
+                        "msg": error.message,
+                    }
+                ],
+            )
+        resume_id = await self._persist(
+            user_id=user_id, file_path=None, parsed_data=parsed
+        )
+        return {"resume_id": resume_id, "parsed_data": parsed, "source": DECLARED}
+
     async def get_resume(self, resume_id: str, user_id: str) -> dict:
         """Fetch a resume by ID, ensuring it belongs to the requesting user."""
         async with AsyncSessionLocal() as db:
@@ -95,7 +149,8 @@ class ResumeService:
             return {
                 "resume_id": str(resume.id),
                 "parsed_data": resume.parsed_data,
-                "file_path": resume.blob_url,
+                "file_path": resume.blob_url,  # None for a declared profile
+                "source": source_of(resume.parsed_data),
                 "ats_score": resume.ats_score,
                 "created_at": resume.created_at.isoformat(),
             }
@@ -109,17 +164,22 @@ class ResumeService:
                 .order_by(Resume.created_at.desc())
             )
             resumes = result.scalars().all()
-            return [
-                {
-                    "resume_id": str(r.id),
-                    "name": (r.parsed_data or {}).get("name") or "Unnamed",
-                    "ats_score": r.ats_score,
-                    "created_at": r.created_at.isoformat(),
-                }
-                for r in resumes
-            ]
+            return [self._summary(r) for r in resumes]
 
     # ── Internal helpers ───────────────────────────────────────────────────
+
+    @staticmethod
+    def _summary(resume: Resume) -> dict:
+        """One row of the dashboard list."""
+        source = source_of(resume.parsed_data)
+        fallback = DEFAULT_NAME if source == DECLARED else "Unnamed"
+        return {
+            "resume_id": str(resume.id),
+            "name": (resume.parsed_data or {}).get("name") or fallback,
+            "source": source,
+            "ats_score": resume.ats_score,
+            "created_at": resume.created_at.isoformat(),
+        }
 
     async def _read_and_validate(self, file: UploadFile) -> bytes:
         """Read the upload, enforce size + content-type rules."""
@@ -171,8 +231,10 @@ class ResumeService:
 
         return "\n\n".join(pages).strip()
 
-    async def _persist(self, user_id: str, file_path: str, parsed_data: dict) -> str:
-        """Insert a Resume row and return its UUID."""
+    async def _persist(
+        self, user_id: str, file_path: str | None, parsed_data: dict
+    ) -> str:
+        """Insert a Resume row and return its UUID. A declared profile has no file."""
         async with AsyncSessionLocal() as db:
             resume = Resume(
                 user_id=user_id,

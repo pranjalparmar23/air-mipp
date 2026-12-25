@@ -5,7 +5,8 @@ one Groq call per candidate would be slow, rate-limited and non-deterministic
 (the same resume could rank differently on two runs). Instead the score is
 computed in code from three signals:
 
-    skills      (weight 0.50)  required/preferred skill coverage
+    skills      (weight 0.50)  required/preferred skill coverage (the resume's skills,
+                               project tech stacks, and certificates and licences)
     experience  (weight 0.20)  candidate years vs the JD's minimum years
     semantic    (weight 0.30)  local embedding similarity (all-MiniLM-L6-v2)
 
@@ -223,12 +224,32 @@ class MatchingAgent:
 
     @classmethod
     def _candidate_skills(cls, resume: dict) -> list[str]:
-        """Skills list plus the tech stacks of the candidate's projects."""
+        """Skills list, the tech stacks of the candidate's projects, and the
+        certificates and licences (a JD for a nurse or an accountant asks for an "RN
+        licence" or a "CPA" as a required skill, and the resume lists it there)."""
         skills = cls._string_list(resume.get("skills"))
         for project in resume.get("projects") or []:
             if isinstance(project, dict):
                 skills.extend(cls._string_list(project.get("tech_stack")))
-        return [cls._canon(s) for s in skills]
+        canon = [cls._canon(s) for s in skills]
+        for certificate in cls._string_list(resume.get("certifications")):
+            canon.extend(cls._certificate_forms(certificate))
+        return canon
+
+    @classmethod
+    def _certificate_forms(cls, certificate: str) -> list[str]:
+        """The two forms in which a JD may name one certificate.
+
+        `_canon` drops brackets, which is right for a skill ("AWS (EC2, S3)") but loses
+        exactly the short name a JD uses for a licence: "Registered Nurse (RN) licence"
+        would no longer match "RN". So a certificate keeps a second form with the
+        brackets removed and the words left in: "registered nurse rn licence". The
+        matcher finds a whole word or phrase inside it, so "RN", "RN licence" and
+        "Registered Nurse" all match. Nothing is guessed beyond that: a JD that adds a
+        word the certificate lacks ("BLS certification") does not match.
+        """
+        unwrapped = certificate.replace("(", " ").replace(")", " ")
+        return [cls._canon(certificate), cls._canon(unwrapped)]
 
     @classmethod
     def _partition(

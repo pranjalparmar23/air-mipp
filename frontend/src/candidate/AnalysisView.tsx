@@ -20,6 +20,7 @@ import axios from 'axios'
 import { Notice, PageLink, SourceList } from '../shared/Sources'
 import { safeHref } from '../shared/sourceHelpers'
 import PlanSettings from './PlanSettings'
+import { atsBasisNote } from './profileModel'
 import {
   appliedChoice,
   kindLabel,
@@ -209,6 +210,8 @@ function ATSPanel({
   if (!data) return <EmptyPanel message="Loading analysis..." />
 
   const scoreColor = scoreToneColor(data.ats_score)
+  // Set when the score rests on a typed profile and not on a resume
+  const basisNote = atsBasisNote(data)
 
   return (
     <div className="max-w-4xl">
@@ -228,11 +231,14 @@ function ATSPanel({
             out of 100
           </div>
         </div>
-        {data.summary && (
-          <p className="text-lg text-[#E7ECF3] leading-relaxed max-w-xl">
-            {data.summary}
-          </p>
-        )}
+        <div className="max-w-xl">
+          {data.summary && (
+            <p className="text-lg text-[#E7ECF3] leading-relaxed">{data.summary}</p>
+          )}
+          {basisNote && (
+            <p className="mt-3 text-xs text-[#8996AD] leading-relaxed">{basisNote}</p>
+          )}
+        </div>
       </div>
 
       {/* Keyword breakdown */}

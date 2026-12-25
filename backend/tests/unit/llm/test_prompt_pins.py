@@ -21,7 +21,8 @@ import pytest
 from app.llm.prompts.family_hint import with_family_hint
 
 # prompt module -> (constant name, SHA-256 of the text; the first five as of 2026-12-21
-# (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 3))
+# (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 3), the recommendation
+# prompt as of 2026-12-25 (Phase 9 task 11, step 4; its text was not changed then))
 PINS = {
     "resume_prompts": (
         "RESUME_PARSE_PROMPT",
@@ -46,6 +47,10 @@ PINS = {
     "roadmap_prompts": (
         "ROADMAP_PROMPT",
         "5e0d470f5c0d0c66b18d87cb8e4a4801732360e48af9eb241f0ed783b37bd050",
+    ),
+    "recommendation_prompts": (
+        "RECOMMENDATION_PROMPT",
+        "cbcd6401b01421f02646a49d9249b55e58fb2ced6ea0b4699cb68f35883c4309",
     ),
 }
 
@@ -102,6 +107,7 @@ def test_every_pinned_prompt_is_one_the_agents_use():
     from app.agents.candidate.skill_gap_agent import SkillGapAgent
     from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
     from app.agents.recruiter.question_agent import QuestionGenerationAgent
+    from app.agents.recruiter.recommendation_agent import HiringRecommendationAgent
 
     used = {
         agent._PROMPT
@@ -112,6 +118,7 @@ def test_every_pinned_prompt_is_one_the_agents_use():
             SkillGapAgent,
             JDAnalyzerAgent,
             QuestionGenerationAgent,
+            HiringRecommendationAgent,
         )
     }
     pinned = {load(name)[1] for name in PINS}

@@ -5,9 +5,15 @@ one Groq call per candidate would be slow, rate-limited and non-deterministic
 (the same resume could rank differently on two runs). Instead the score is
 computed in code from three signals:
 
-    skills      (weight 0.50)  required/preferred skill coverage
+    skills      (weight 0.50)  required/preferred skill coverage (the resume's skills,
+                               project tech stacks, and certificates and licences)
     experience  (weight 0.20)  candidate years vs the JD's minimum years
     semantic    (weight 0.30)  local embedding similarity (all-MiniLM-L6-v2)
+
+Those are the default weights. A role family can have its own (the `matching_weights`
+block in `app/registry/roles.yaml`); pass `role_family` to use them. With no family, an
+unknown one or a family without a block, the default weights are used. Every result
+carries the weights it was scored with.
 
 A signal that cannot be computed (JD lists no skills, no experience bar,
 embeddings unavailable) is dropped and the remaining weights are renormalised,
@@ -24,11 +30,13 @@ import re
 from typing import Any
 
 from app.rag.embeddings import EmbeddingService
+from app.registry.roles import DEFAULT_MATCHING_WEIGHTS, matching_weights
 
 logger = logging.getLogger(__name__)
 
 
-WEIGHTS = {"skills": 0.50, "experience": 0.20, "semantic": 0.30}
+# The default weights. The one source is the registry; this name is kept for callers.
+WEIGHTS = DEFAULT_MATCHING_WEIGHTS.as_dict()
 
 # Required skills count for most of the skill score; "nice to have" is a tiebreaker.
 REQUIRED_SHARE = 0.80
@@ -72,6 +80,7 @@ class MatchingAgent:
     agent = MatchingAgent()
     result = await agent.compute_match(resume_data, jd_data)
     results = await agent.compute_matches([r1, r2, r3], jd_data)  # batch
+    results = await agent.compute_matches([r1], jd_data, role_family="healthcare")
     """
 
     def __init__(self):
@@ -79,14 +88,23 @@ class MatchingAgent:
 
     # ── Public API ─────────────────────────────────────────────────────────
 
-    async def compute_match(self, resume_data: dict, jd_data: dict) -> dict[str, Any]:
-        return (await self.compute_matches([resume_data], jd_data))[0]
+    async def compute_match(
+        self, resume_data: dict, jd_data: dict, *, role_family: str | None = None
+    ) -> dict[str, Any]:
+        matches = await self.compute_matches(
+            [resume_data], jd_data, role_family=role_family
+        )
+        return matches[0]
 
     async def compute_matches(
-        self, resumes: list[dict], jd_data: dict
+        self,
+        resumes: list[dict],
+        jd_data: dict,
+        *,
+        role_family: str | None = None,
     ) -> list[dict[str, Any]]:
         """Score every resume against one JD. Never raises; result order matches
-        the input order."""
+        the input order. `role_family` (a registry id) picks the weights."""
         jd = jd_data if isinstance(jd_data, dict) else {}
         resumes = [r if isinstance(r, dict) else {} for r in resumes or []]
         if not resumes:
@@ -95,11 +113,19 @@ class MatchingAgent:
         semantic = await self._semantic_scores(
             [self._resume_text(r) for r in resumes], self._jd_text(jd)
         )
-        return [self._score(r, jd, s) for r, s in zip(resumes, semantic)]
+        weights = matching_weights(role_family).as_dict()
+        return [self._score(r, jd, s, weights) for r, s in zip(resumes, semantic)]
 
     # ── Scoring ────────────────────────────────────────────────────────────
 
-    def _score(self, resume: dict, jd: dict, semantic: float | None) -> dict[str, Any]:
+    def _score(
+        self,
+        resume: dict,
+        jd: dict,
+        semantic: float | None,
+        weights: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        weights = weights or WEIGHTS
         required = self._string_list(jd.get("skills_required"))
         preferred = self._string_list(jd.get("skills_preferred"))
         candidate = self._candidate_skills(resume)
@@ -122,8 +148,8 @@ class MatchingAgent:
         available = {k: v for k, v in components.items() if v is not None}
 
         if available:
-            total_weight = sum(WEIGHTS[k] for k in available)
-            match_score = sum(WEIGHTS[k] * v for k, v in available.items()) / (
+            total_weight = sum(weights[k] for k in available)
+            match_score = sum(weights[k] * v for k, v in available.items()) / (
                 total_weight
             )
         else:
@@ -146,6 +172,7 @@ class MatchingAgent:
                 semantic,
             ),
             "semantic_available": semantic is not None,
+            "weights": dict(weights),
         }
 
     @staticmethod
@@ -197,12 +224,32 @@ class MatchingAgent:
 
     @classmethod
     def _candidate_skills(cls, resume: dict) -> list[str]:
-        """Skills list plus the tech stacks of the candidate's projects."""
+        """Skills list, the tech stacks of the candidate's projects, and the
+        certificates and licences (a JD for a nurse or an accountant asks for an "RN
+        licence" or a "CPA" as a required skill, and the resume lists it there)."""
         skills = cls._string_list(resume.get("skills"))
         for project in resume.get("projects") or []:
             if isinstance(project, dict):
                 skills.extend(cls._string_list(project.get("tech_stack")))
-        return [cls._canon(s) for s in skills]
+        canon = [cls._canon(s) for s in skills]
+        for certificate in cls._string_list(resume.get("certifications")):
+            canon.extend(cls._certificate_forms(certificate))
+        return canon
+
+    @classmethod
+    def _certificate_forms(cls, certificate: str) -> list[str]:
+        """The two forms in which a JD may name one certificate.
+
+        `_canon` drops brackets, which is right for a skill ("AWS (EC2, S3)") but loses
+        exactly the short name a JD uses for a licence: "Registered Nurse (RN) licence"
+        would no longer match "RN". So a certificate keeps a second form with the
+        brackets removed and the words left in: "registered nurse rn licence". The
+        matcher finds a whole word or phrase inside it, so "RN", "RN licence" and
+        "Registered Nurse" all match. Nothing is guessed beyond that: a JD that adds a
+        word the certificate lacks ("BLS certification") does not match.
+        """
+        unwrapped = certificate.replace("(", " ").replace(")", " ")
+        return [cls._canon(certificate), cls._canon(unwrapped)]
 
     @classmethod
     def _partition(

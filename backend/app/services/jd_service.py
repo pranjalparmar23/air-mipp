@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
 from app.database.models import JobDescription
 from app.database.postgres import AsyncSessionLocal
+from app.services.jd_family import family_of_title
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,14 @@ class JDService:
                 detail="JD text cannot be empty",
             )
 
-        parsed = await self.analyzer.analyze(raw_text)
+        # A title typed by the person can name the field, and then the analyzer gets
+        # the short note about it. No title (the recruiter upload) or no match: the
+        # analyzer runs as before. The family is also worked out when the JD is read.
+        family = family_of_title(title)
+        if family is None:
+            parsed = await self.analyzer.analyze(raw_text)
+        else:
+            parsed = await self.analyzer.analyze(raw_text, role_family=family)
 
         # Prefer the user-supplied title; use LLM-extracted as fallback
         stored_title = title.strip() or parsed.get("title") or "Untitled JD"

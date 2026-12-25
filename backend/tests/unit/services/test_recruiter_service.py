@@ -215,6 +215,7 @@ class TestGetJdData:
         assert data == {
             "jd_id": jd_id,
             "title": "Backend",
+            "role_family": "software-engineering",
             "parsed_data": {"skills_required": ["Python"]},
         }
 
@@ -240,6 +241,32 @@ class TestGetJdData:
     async def test_missing_title_gets_default(self, svc):
         jd_id = self._jd(svc, title=None)
         assert (await svc.get_jd_data(jd_id, RECRUITER_ID))["title"] == "Untitled JD"
+
+    async def test_the_family_comes_from_the_stored_title(self, svc):
+        jd_id = self._jd(svc, title="Staff Nurse")
+        assert (await svc.get_jd_data(jd_id, RECRUITER_ID))["role_family"] == (
+            "healthcare"
+        )
+
+    async def test_the_family_falls_back_to_the_title_the_model_read(self, svc):
+        jd_id = self._jd(svc, title="Untitled JD")
+        svc.jd_service.jd["parsed_data"] = {"title": "Sales Manager"}
+        assert (await svc.get_jd_data(jd_id, RECRUITER_ID))["role_family"] == "sales"
+
+    async def test_no_title_names_a_field_gives_general(self, svc):
+        jd_id = self._jd(svc, title="Business Analyst")
+        assert (await svc.get_jd_data(jd_id, RECRUITER_ID))["role_family"] == "general"
+
+    async def test_a_missing_title_gives_general_and_the_default_title(self, svc):
+        jd_id = self._jd(svc, title=None)
+        data = await svc.get_jd_data(jd_id, RECRUITER_ID)
+        assert data["role_family"] == "general"
+        assert data["title"] == "Untitled JD"
+
+    async def test_the_family_is_not_added_to_the_parsed_data(self, svc):
+        jd_id = self._jd(svc, title="Staff Nurse")
+        data = await svc.get_jd_data(jd_id, RECRUITER_ID)
+        assert "role_family" not in data["parsed_data"]
 
 
 # ── Candidate pool ─────────────────────────────────────────────────────────

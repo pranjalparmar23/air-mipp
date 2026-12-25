@@ -32,7 +32,9 @@ from app.registry.interviewers import (
     types_without_guide,
 )
 from app.registry.roles import (
+    DEFAULT_MATCHING_WEIGHTS,
     FALLBACK_FAMILY,
+    MatchingWeights,
     RoleFamily,
     RoleRegistry,
     RoleRegistryError,
@@ -44,6 +46,7 @@ from app.registry.roles import (
     list_families,
     list_levels,
     load_registry,
+    matching_weights,
     normalise_level,
     resolve_family,
 )
@@ -62,6 +65,7 @@ from app.registry.rubrics import (
 
 __all__ = [
     "BANDS",
+    "DEFAULT_MATCHING_WEIGHTS",
     "FALLBACK_RUBRIC",
     "Dimension",
     "FALLBACK_FAMILY",
@@ -73,6 +77,7 @@ __all__ = [
     "InterviewTypeRegistry",
     "InterviewTypeRegistryError",
     "InterviewerGuide",
+    "MatchingWeights",
     "QuestionRange",
     "RoleFamily",
     "RoleRegistry",
@@ -100,6 +105,7 @@ __all__ = [
     "load_interviewer_guides",
     "load_registry",
     "load_rubrics",
+    "matching_weights",
     "normalise_level",
     "resolve_family",
     "resolve_interview_type",

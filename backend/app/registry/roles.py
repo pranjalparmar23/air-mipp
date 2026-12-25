@@ -22,6 +22,7 @@ changes them. It only turns a family and a level into the exact filters the retr
 accepts (see `knowledge_filters`).
 """
 
+import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -51,6 +52,7 @@ _FAMILY_KEYS = {
     "example_roles",
     "keywords",
     "selectable",
+    "matching_weights",
 }
 _FAMILY_REQUIRED = ("id", "label", "track", "description", "example_roles")
 _LEVEL_KEYS = {
@@ -64,8 +66,38 @@ _LEVEL_KEYS = {
 _LEVEL_REQUIRED = ("id", "label", "knowledge_level", "years_min")
 
 
+# The three signals of the recruiter's match score (MatchingAgent). A family may give its
+# own weights; every weight must be at least MIN and at most MAX, so no signal is switched
+# off and no single signal decides the score. The weights of one family add up to 1.
+MATCHING_SIGNALS = ("skills", "experience", "semantic")
+MIN_SIGNAL_WEIGHT = 0.05
+MAX_SIGNAL_WEIGHT = 0.80
+_WEIGHT_SUM_TOLERANCE = 1e-6
+
+
 class RoleRegistryError(ValueError):
     """The registry file is missing, malformed, or breaks a rule."""
+
+
+@dataclass(frozen=True)
+class MatchingWeights:
+    """How much each signal counts in a match score. The three add up to 1."""
+
+    skills: float
+    experience: float
+    semantic: float
+
+    def as_dict(self) -> dict[str, float]:
+        return {
+            "skills": self.skills,
+            "experience": self.experience,
+            "semantic": self.semantic,
+        }
+
+
+# What every family without its own weights uses. These are the numbers the recruiter
+# match score has always used.
+DEFAULT_MATCHING_WEIGHTS = MatchingWeights(skills=0.50, experience=0.20, semantic=0.30)
 
 
 @dataclass(frozen=True)
@@ -77,6 +109,7 @@ class RoleFamily:
     example_roles: tuple[str, ...]
     keywords: tuple[str, ...] = ()
     selectable: bool = True  # False = never shown in a list or matched from text
+    matching_weights: MatchingWeights | None = None  # None = the default weights
 
 
 @dataclass(frozen=True)
@@ -149,6 +182,18 @@ class RoleRegistry:
         person to choose, which is better than guessing.
         """
         return _best_match(normalise_text(text), self._family_phrases)
+
+    def matching_weights(self, family_id: str | None = None) -> MatchingWeights:
+        """The weights of the recruiter match score for a family.
+
+        A family with no block of its own, the fallback, an unknown id and None all give
+        `DEFAULT_MATCHING_WEIGHTS`. It never raises: matching candidates is not the place
+        to refuse a request over a family id.
+        """
+        family = self.get_family(family_id)
+        if family is not None and family.matching_weights is not None:
+            return family.matching_weights
+        return DEFAULT_MATCHING_WEIGHTS
 
     # ── levels ───────────────────────────────────────────────────────────────
 
@@ -276,6 +321,39 @@ def _text_list(raw: dict, key: str, where: str, allow_empty: bool) -> tuple[str,
     return tuple(items)
 
 
+def _parse_matching_weights(raw: Any, where: str) -> MatchingWeights | None:
+    """The `matching_weights` block of a family, or None when it has none."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise _fail(where, "'matching_weights' must be a mapping")
+    unknown = sorted(str(k) for k in set(raw) - set(MATCHING_SIGNALS))
+    if unknown:
+        raise _fail(
+            where, f"'matching_weights' has unknown key(s) {', '.join(unknown)}"
+        )
+    values: dict[str, float] = {}
+    for signal in MATCHING_SIGNALS:
+        value = raw.get(signal)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise _fail(where, f"matching_weights '{signal}' must be a number")
+        if not math.isfinite(value):
+            raise _fail(where, f"matching_weights '{signal}' must be a finite number")
+        if not MIN_SIGNAL_WEIGHT <= value <= MAX_SIGNAL_WEIGHT:
+            raise _fail(
+                where,
+                f"matching_weights '{signal}' must be from {MIN_SIGNAL_WEIGHT} to "
+                f"{MAX_SIGNAL_WEIGHT} (got {value})",
+            )
+        values[signal] = float(value)
+    if abs(sum(values.values()) - 1.0) > _WEIGHT_SUM_TOLERANCE:
+        raise _fail(
+            where,
+            f"matching_weights must add up to 1 (got {round(sum(values.values()), 6)})",
+        )
+    return MatchingWeights(**values)
+
+
 def _parse_family(raw: Any, index: int) -> RoleFamily:
     if not isinstance(raw, dict):
         raise _fail(f"families[{index}]", "entry must be a mapping")
@@ -309,6 +387,7 @@ def _parse_family(raw: Any, index: int) -> RoleFamily:
         example_roles=_text_list(raw, "example_roles", where, allow_empty=False),
         keywords=_text_list(raw, "keywords", where, allow_empty=True),
         selectable=selectable,
+        matching_weights=_parse_matching_weights(raw.get("matching_weights"), where),
     )
 
 
@@ -440,6 +519,10 @@ def get_family(family_id: str | None) -> RoleFamily | None:
 
 def resolve_family(text: str | None) -> RoleFamily | None:
     return get_registry().resolve_family(text)
+
+
+def matching_weights(family_id: str | None = None) -> MatchingWeights:
+    return get_registry().matching_weights(family_id)
 
 
 def list_levels() -> tuple[SeniorityLevel, ...]:

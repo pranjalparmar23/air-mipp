@@ -677,9 +677,21 @@ class CandidateRankingItem(BaseModel):
     interview_score: Optional[float] = None
 
 
+class RankingWeights(BaseModel):
+    """How much each signal counts in `match_score`. The three add up to 1."""
+
+    skills: float
+    experience: float
+    semantic: float
+
+
 class CandidateRankingResponse(BaseModel):
     jd_id: str
     jd_title: Optional[str] = None
+    # The role family worked out from the JD's title (`general` when none fits) and the
+    # weights its scores were worked out with.
+    role_family: Optional[str] = None
+    weights: Optional[RankingWeights] = None
     total_candidates: int = 0
     ranked_candidates: List[CandidateRankingItem] = Field(default_factory=list)
 

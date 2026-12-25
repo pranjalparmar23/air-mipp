@@ -26,6 +26,32 @@ from app.services.declared_profile import source_of
 logger = logging.getLogger(__name__)
 
 
+def candidate_skills(resume_data: Any) -> list[str]:
+    """What the skill-gap agent is told the candidate can do.
+
+    The resume's `skills`, then its `certifications` (a nurse's "RN licence" or an
+    accountant's "CPA" is listed there, and a JD asks for it as a required skill). A
+    certificate that repeats a skill (same words, any case) is left out, and the skills
+    keep their order and their content. Anything that is not a list of text is ignored,
+    the same as the agent does with its input.
+    """
+    if not isinstance(resume_data, dict):
+        return []
+    skills = resume_data.get("skills")
+    result = list(skills) if isinstance(skills, list) else []
+    seen = {s.strip().lower() for s in result if isinstance(s, str)}
+
+    certificates = resume_data.get("certifications")
+    for certificate in certificates if isinstance(certificates, list) else []:
+        if not isinstance(certificate, str):
+            continue
+        name = certificate.strip()
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            result.append(name)
+    return result
+
+
 class CandidateGraph:
     """Orchestrates the candidate-side agent flow.
 
@@ -87,7 +113,7 @@ class CandidateGraph:
 
     async def _skill_gap_analysis(self, state: AirMippState) -> dict[str, Any]:
         result = await self.skill_gap.analyze(
-            (state.get("resume_data") or {}).get("skills", []),
+            candidate_skills(state.get("resume_data")),
             (state.get("jd_data") or {}).get("skills_required", []),
         )
         return {
@@ -136,8 +162,12 @@ class CandidateGraph:
         jd_data: dict,
         user_id: str,
     ) -> dict[str, Any]:
-        """Run just the skill-gap analysis. Returns dict shaped for SkillGapResponse."""
-        resume_skills = resume_data.get("skills", []) or []
+        """Run just the skill-gap analysis. Returns dict shaped for SkillGapResponse.
+
+        The resume's certificates and licences count as skills here (see
+        `candidate_skills`).
+        """
+        resume_skills = candidate_skills(resume_data)
         jd_skills = jd_data.get("skills_required", []) or []
 
         result = await self.skill_gap.analyze(resume_skills, jd_skills)
@@ -172,7 +202,7 @@ class CandidateGraph:
         links to) and `notice` (set when the plan is not based on any reviewed source),
         both straight from the roadmap agent, and the settings the plan was made with.
         """
-        resume_skills = resume_data.get("skills", []) or []
+        resume_skills = candidate_skills(resume_data)
         jd_skills = jd_data.get("skills_required", []) or []
         target_role = jd_data.get("title") or "target role"
 

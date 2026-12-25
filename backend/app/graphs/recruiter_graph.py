@@ -30,6 +30,7 @@ from app.agents.recruiter.question_agent import QuestionGenerationAgent
 from app.agents.recruiter.ranking_agent import RankingAgent
 from app.agents.recruiter.recommendation_agent import HiringRecommendationAgent
 from app.graphs.graph_state import AirMippState
+from app.registry.roles import FALLBACK_FAMILY, matching_weights
 from app.services.recruiter_service import RecruiterService
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,11 @@ class RecruiterGraph:
 
     async def _load_jd(self, state: AirMippState) -> dict:
         jd = await self.service.get_jd_data(state["jd_id"], state["user_id"])
-        return {"jd_data": jd["parsed_data"], "jd_title": jd["title"]}
+        return {
+            "jd_data": jd["parsed_data"],
+            "jd_title": jd["title"],
+            "role_family": jd.get("role_family") or FALLBACK_FAMILY,
+        }
 
     async def _load_candidates(self, state: AirMippState) -> dict:
         return {"candidates": await self.service.load_candidate_pool()}
@@ -89,7 +94,9 @@ class RecruiterGraph:
     async def _match_candidates(self, state: AirMippState) -> dict:
         candidates = state["candidates"]
         matches = await self.matcher.compute_matches(
-            [c["resume_data"] for c in candidates], state["jd_data"]
+            [c["resume_data"] for c in candidates],
+            state["jd_data"],
+            role_family=state.get("role_family"),
         )
         return {
             "candidate_scores": [
@@ -124,9 +131,14 @@ class RecruiterGraph:
         result = await self.graph.ainvoke(
             {"user_id": user_id, "jd_id": jd_id, "top_n": top_n}
         )
+        role_family = result.get("role_family") or FALLBACK_FAMILY
         return {
             "jd_id": jd_id,
             "jd_title": result.get("jd_title"),
+            "role_family": role_family,
+            # The weights the scores were worked out with: the same lookup the matching
+            # agent makes, so the response and the scores cannot disagree.
+            "weights": matching_weights(role_family).as_dict(),
             "total_candidates": len(result.get("candidates") or []),
             "ranked_candidates": result.get("ranked_candidates") or [],
         }
@@ -140,6 +152,7 @@ class RecruiterGraph:
             jd["parsed_data"],
             candidate["resume_data"],
             match.get("missing_skills") or [],
+            role_family=jd.get("role_family"),
         )
         return {
             "jd_id": jd["jd_id"],
@@ -158,6 +171,7 @@ class RecruiterGraph:
             match,
             candidate.get("interview_score"),
             jd_data=jd["parsed_data"],
+            role_family=jd.get("role_family"),
         )
         return {
             "jd_id": jd["jd_id"],
@@ -172,6 +186,8 @@ class RecruiterGraph:
             self.service.load_candidate(candidate_id),
         )
         match = await self.matcher.compute_match(
-            candidate["resume_data"], jd["parsed_data"]
+            candidate["resume_data"],
+            jd["parsed_data"],
+            role_family=jd.get("role_family"),
         )
         return jd, candidate, match

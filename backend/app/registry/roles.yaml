@@ -13,6 +13,16 @@
 # is written "fp&a" and matches the text "FP&A analyst". The longest matching phrase
 # wins. A phrase may belong to only one family, and an alias to only one level.
 
+# Matching weights (Phase 9, task 11). `matching_weights` is optional. It sets how much
+# skills, experience and semantic fit count in the recruiter's match score for jobs in
+# that family. The three weights each lie from 0.05 to 0.80 and add up to 1; a family
+# without a block uses 0.50 / 0.20 / 0.30, the numbers the score has always used.
+# The technical families keep those numbers. The non-technical families share one
+# STARTING SET, 0.45 / 0.30 / 0.25: their job descriptions list fewer, vaguer skills, so
+# skill coverage is a noisier signal and years of experience count for more. That is a
+# judgement and not a measurement; there are no real examples yet. Calibrate it in
+# Phase 9 task 16 (open item P9-41) before relying on it.
+
 families:
   - id: software-engineering
     label: Software engineering
@@ -72,6 +82,10 @@ families:
     label: Product management
     track: non_technical
     description: Deciding what to build and why, and guiding it from idea to launch.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Product Manager
       - Associate Product Manager
@@ -88,6 +102,10 @@ families:
     label: Design
     track: non_technical
     description: Shaping how products, brands and content look and feel.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - UX Designer
       - UI Designer
@@ -110,6 +128,10 @@ families:
     label: Marketing
     track: non_technical
     description: Reaching and growing an audience through brand, content, digital and campaigns.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Marketing Manager
       - Digital Marketing Specialist
@@ -134,6 +156,10 @@ families:
     label: Sales and business development
     track: non_technical
     description: Finding customers, selling and growing accounts.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Sales Executive
       - Account Executive
@@ -156,6 +182,10 @@ families:
     label: Finance and accounting
     track: non_technical
     description: Managing money, reporting, audit, tax and financial risk.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Financial Analyst
       - Accountant
@@ -183,6 +213,10 @@ families:
     label: Human resources
     track: non_technical
     description: Hiring, developing and supporting people at work.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - HR Manager
       - HR Business Partner
@@ -206,6 +240,10 @@ families:
     label: Operations and supply chain
     track: non_technical
     description: Running day-to-day business processes, projects, logistics and procurement.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Operations Manager
       - Project Manager
@@ -230,6 +268,10 @@ families:
     label: Customer support and success
     track: non_technical
     description: Helping customers solve problems and get value from a product or service.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Customer Support Specialist
       - Customer Success Manager
@@ -254,6 +296,10 @@ families:
     label: Healthcare
     track: non_technical
     description: Caring for patients and supporting clinical and health services.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - Staff Nurse
       - Physician
@@ -278,6 +324,10 @@ families:
     label: Education and training
     track: non_technical
     description: Teaching, tutoring and designing learning for students and adults.
+    matching_weights:
+      skills: 0.45
+      experience: 0.30
+      semantic: 0.25
     example_roles:
       - School Teacher
       - Lecturer

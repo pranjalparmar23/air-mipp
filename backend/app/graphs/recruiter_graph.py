@@ -94,7 +94,9 @@ class RecruiterGraph:
     async def _match_candidates(self, state: AirMippState) -> dict:
         candidates = state["candidates"]
         matches = await self.matcher.compute_matches(
-            [c["resume_data"] for c in candidates], state["jd_data"]
+            [c["resume_data"] for c in candidates],
+            state["jd_data"],
+            role_family=state.get("role_family"),
         )
         return {
             "candidate_scores": [
@@ -178,6 +180,8 @@ class RecruiterGraph:
             self.service.load_candidate(candidate_id),
         )
         match = await self.matcher.compute_match(
-            candidate["resume_data"], jd["parsed_data"]
+            candidate["resume_data"],
+            jd["parsed_data"],
+            role_family=jd.get("role_family"),
         )
         return jd, candidate, match

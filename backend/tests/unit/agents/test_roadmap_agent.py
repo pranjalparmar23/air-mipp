@@ -7,6 +7,8 @@ Roadmap has the most complex output (nested weeks + resources). Tests focus on:
   - Ranking: source trust and freshness nudge the order, similarity stays the main term
   - Links: only retrieved links survive, and they carry their real titles
   - `sources` and `notice`: what the plan cites, and the general-knowledge notice
+  - Each week has a `kind` and each resource a `type`, both checked against fixed lists
+  - A role family adds its hint to the prompt; no family leaves the prompt as it was
   - Malformed weeks are cleaned up by _normalize
   - Edge case: no skill gaps = no LLM call, empty plan
 """
@@ -18,11 +20,17 @@ import pytest
 
 from app.agents.candidate import roadmap_agent as roadmap_module
 from app.agents.candidate.roadmap_agent import (
+    DEFAULT_KIND,
+    DEFAULT_RESOURCE_TYPE,
     DEFAULT_TRUST,
     FRESH_HORIZON_SECONDS,
     NEUTRAL_FRESHNESS,
+    RESOURCE_TYPES,
     SOURCE_TRUST,
+    WEEK_KINDS,
     RoadmapAgent,
+    clean_kind,
+    clean_resource_type,
     freshness,
     rank_score,
     source_trust,
@@ -370,7 +378,7 @@ class TestNothingRetrieved:
         assert result["sources"] == []
         assert result["notice"] == GENERAL_KNOWLEDGE_USER_NOTE
         assert result["weeks"][0]["resources"] == [
-            {"title": "Official docs", "url": "", "type": "docs"}
+            {"title": "Official docs", "url": "", "type": "documentation"}
         ]
 
     @pytest.mark.asyncio
@@ -501,7 +509,7 @@ class TestLinks:
         result = await run(agent, FakeRetriever(sample_chunks), reply)
 
         assert result["weeks"][0]["resources"] == [
-            {"title": "Official documentation", "url": "", "type": "docs"},
+            {"title": "Official documentation", "url": "", "type": "documentation"},
             {"title": "Untitled resource", "url": "", "type": "resource"},
         ]
 
@@ -1081,3 +1089,247 @@ class TestRankingInTheAgent:
         )
         result = await run(agent, FakeRetriever(chunks), reply, skills=["Docker"])
         assert [c["title"] for c in result["sources"]] == ["docs", "road"]
+
+
+# ── Plan shape for any field (Phase 9, task 9) ──────────────────────────────
+
+
+class TestWeekKind:
+    def test_the_five_kinds(self):
+        assert WEEK_KINDS == (
+            "skill",
+            "tool",
+            "soft_skill",
+            "certification",
+            "domain_knowledge",
+        )
+        assert DEFAULT_KIND == "skill"
+
+    @pytest.mark.parametrize("kind", WEEK_KINDS)
+    def test_each_listed_kind_is_kept(self, kind):
+        assert clean_kind(kind) == kind
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("Soft Skill", "soft_skill"),
+            ("soft-skill", "soft_skill"),
+            ("  TOOL ", "tool"),
+            ("Domain_Knowledge", "domain_knowledge"),
+        ],
+    )
+    def test_spelling_is_forgiven(self, raw, expected):
+        assert clean_kind(raw) == expected
+
+    @pytest.mark.parametrize("raw", [None, "", "  ", "hobby", 7, ["tool"], {}])
+    def test_anything_else_is_the_default(self, raw):
+        assert clean_kind(raw) == "skill"
+
+    @pytest.mark.asyncio
+    async def test_the_kind_reaches_the_plan(self, agent, sample_chunks):
+        reply = json.dumps(
+            {
+                "weeks": [
+                    {"week": 1, "topic": "A", "kind": "certification", "tasks": []},
+                    {"week": 2, "topic": "B", "kind": "nonsense", "tasks": []},
+                    {"week": 3, "topic": "C", "tasks": []},
+                ]
+            }
+        )
+        result = await run(agent, FakeRetriever(sample_chunks), reply)
+
+        assert [w["kind"] for w in result["weeks"]] == [
+            "certification",
+            "skill",
+            "skill",
+        ]
+
+
+class TestResourceType:
+    def test_the_types(self):
+        assert RESOURCE_TYPES == (
+            "roadmap",
+            "tutorial",
+            "book",
+            "documentation",
+            "video",
+            "course",
+            "article",
+            "practice",
+            "exam-guide",
+            "community",
+        )
+        assert DEFAULT_RESOURCE_TYPE == "resource"
+
+    @pytest.mark.parametrize("kind", RESOURCE_TYPES)
+    def test_each_listed_type_is_kept(self, kind):
+        assert clean_resource_type(kind) == kind
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("Docs", "documentation"),
+            ("guide", "tutorial"),
+            ("Exercises", "practice"),
+            ("exam", "exam-guide"),
+            ("exam guide", "exam-guide"),
+            ("Forum", "community"),
+            ("  VIDEO ", "video"),
+        ],
+    )
+    def test_common_words_map_to_a_type(self, raw, expected):
+        assert clean_resource_type(raw) == expected
+
+    @pytest.mark.parametrize("raw", [None, "", "  ", "podcast", 3, ["video"]])
+    def test_anything_else_is_resource(self, raw):
+        assert clean_resource_type(raw) == "resource"
+
+    @pytest.mark.asyncio
+    async def test_a_new_type_survives_for_a_retrieved_link(self, agent, sample_chunks):
+        reply = plan_with_resources(
+            [{"title": "x", "url": K8S_URL, "type": "Practice"}]
+        )
+        result = await run(agent, FakeRetriever(sample_chunks), reply)
+
+        assert result["weeks"][0]["resources"][0]["type"] == "practice"
+
+
+class TestGoalAndSchema:
+    @pytest.mark.asyncio
+    async def test_goal_reaches_the_plan(self, agent, sample_chunks, full_llm_response):
+        result = await run(agent, FakeRetriever(sample_chunks), full_llm_response)
+
+        assert all(w["goal"] for w in result["weeks"])
+
+    def test_the_api_keeps_goal_and_kind(self):
+        """The response model used to drop `goal`, so the screen never got it."""
+        from app.database.schemas import LearningPlanResponse
+
+        week = {
+            "week": 1,
+            "topic": "T",
+            "kind": "tool",
+            "goal": "Build one report",
+            "tasks": [],
+            "resources": [],
+            "estimated_hours": 6,
+        }
+        body = LearningPlanResponse(resume_id="r", jd_id="j", weeks=[week]).model_dump()
+
+        assert body["weeks"][0]["goal"] == "Build one report"
+        assert body["weeks"][0]["kind"] == "tool"
+
+    def test_an_older_week_without_them_still_validates(self):
+        from app.database.schemas import RoadmapWeek
+
+        week = RoadmapWeek(week=1, topic="T")
+
+        assert week.kind == "skill"
+        assert week.goal is None
+
+
+class TestRoleFamily:
+    @pytest.mark.asyncio
+    async def test_no_family_uses_the_agents_own_chain(
+        self, agent, sample_chunks, full_llm_response
+    ):
+        await run(agent, FakeRetriever(sample_chunks), full_llm_response)
+
+        assert len(agent.chain.calls) == 1
+
+    @pytest.mark.parametrize("family", [None, "general", "not-a-family"])
+    @pytest.mark.asyncio
+    async def test_no_hint_for_general_or_unknown(
+        self, agent, sample_chunks, full_llm_response, family
+    ):
+        agent.retriever = FakeRetriever(sample_chunks)
+        agent.chain = FakeChain(response=FakeMsg(full_llm_response))
+
+        await agent.generate(["Kubernetes"], "Engineer", role_family=family)
+
+        assert len(agent.chain.calls) == 1
+        assert "_family_chains" not in agent.__dict__
+
+    @pytest.mark.asyncio
+    async def test_a_known_family_builds_a_chain_with_the_hint(self, agent):
+        chain = agent._chain_for("sales")
+
+        assert chain is not agent.chain
+        text = chain.first.messages[0].prompt.template
+        assert "## Role context" in text
+        # Straight in front of the inputs, after the rules and both examples.
+        assert text.index("## Example 2") < text.index("## Role context")
+        assert text.index("## Role context") < text.index("## Actual Inputs")
+
+    @pytest.mark.asyncio
+    async def test_the_hint_chain_is_built_once(self, agent):
+        assert agent._chain_for("sales") is agent._chain_for("sales")
+        assert agent._chain_for("sales") is not agent._chain_for("healthcare")
+
+    @pytest.mark.asyncio
+    async def test_the_hint_keeps_the_three_inputs(self, agent):
+        chain = agent._chain_for("education")
+
+        assert sorted(chain.first.input_variables) == [
+            "resources",
+            "skill_gaps",
+            "target_role",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_generate_runs_the_family_chain(
+        self, agent, sample_chunks, full_llm_response
+    ):
+        agent.retriever = FakeRetriever(sample_chunks)
+        family_chain = FakeChain(response=FakeMsg(full_llm_response))
+        agent._family_chains = {}
+        original = agent._chain_for
+
+        def spy(role_family):
+            if role_family == "sales":
+                return family_chain
+            return original(role_family)
+
+        agent._chain_for = spy
+        agent.chain = FakeChain(response=FakeMsg("{}"))
+
+        await agent.generate(["Kubernetes"], "Account Executive", role_family="sales")
+
+        assert len(family_chain.calls) == 1
+        assert agent.chain.calls == []
+
+
+class TestPromptIsDomainNeutral:
+    def test_it_no_longer_says_technical_mentor(self):
+        from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+
+        assert "technical mentor" not in ROADMAP_PROMPT
+        assert "any field" in ROADMAP_PROMPT
+
+    def test_it_names_every_kind_and_type(self):
+        from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+
+        for kind in WEEK_KINDS:
+            assert f"`{kind}`" in ROADMAP_PROMPT
+        for resource_type in RESOURCE_TYPES:
+            assert f'"{resource_type}"' in ROADMAP_PROMPT
+
+    def test_the_hint_anchor_occurs_once(self):
+        from app.llm.prompts.roadmap_prompts import HINT_BEFORE, ROADMAP_PROMPT
+
+        assert ROADMAP_PROMPT.count(HINT_BEFORE) == 1
+
+    def test_the_examples_only_use_valid_kinds_and_types(self):
+        """The prompt teaches the model; a wrong word in an example would be copied."""
+        import re
+
+        from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+
+        text = ROADMAP_PROMPT.replace("{{", "{").replace("}}", "}")
+        kinds = re.findall(r'"kind":\s*"([^"]+)"', text)
+        types = re.findall(r'"type":\s*"([^"]+)"', text)
+
+        assert len(kinds) >= 8
+        assert set(kinds) <= set(WEEK_KINDS)
+        assert set(types) <= set(RESOURCE_TYPES)
+        assert {"soft_skill", "tool", "skill"} <= set(kinds)

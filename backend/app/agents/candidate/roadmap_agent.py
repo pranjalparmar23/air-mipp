@@ -17,6 +17,10 @@ Design notes:
   - When nothing reviewed matched, the plan is built from general knowledge: generic
     resource wording, no links, and a `notice` that says so.
   - Retrieval is synchronous (embedding + Chroma HTTP), so it runs in a worker thread.
+  - The role can be in any field (Phase 9, task 9). Each week says what `kind` of
+    learning it is, and a resource says what `type` it is. Both are checked here against
+    fixed lists, so the screen never has to guess. An unknown value falls back to
+    "skill" and "resource". A known role family adds its hint to the prompt.
 """
 
 import asyncio
@@ -29,9 +33,10 @@ from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.ingest.schema import LEARNING_COLLECTION
 from app.llm.models import get_llm
-from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+from app.llm.prompts.roadmap_prompts import HINT_BEFORE, ROADMAP_PROMPT
 from app.mcp import security
 from app.rag.fallback import (
     GENERAL_KNOWLEDGE_PROMPT_NOTE,
@@ -45,6 +50,44 @@ logger = logging.getLogger(__name__)
 
 
 COLLECTION = LEARNING_COLLECTION
+
+# What a week can be. The prompt asks for one of these; anything else becomes the default.
+WEEK_KINDS = ("skill", "tool", "soft_skill", "certification", "domain_knowledge")
+DEFAULT_KIND = "skill"
+
+# What a resource can be. "resource" is the catch-all for a missing or unknown type.
+RESOURCE_TYPES = (
+    "roadmap",
+    "tutorial",
+    "book",
+    "documentation",
+    "video",
+    "course",
+    "article",
+    "practice",
+    "exam-guide",
+    "community",
+)
+DEFAULT_RESOURCE_TYPE = "resource"
+
+# Words a model tends to use for the types above. They map to the type, so a plan that
+# says "docs" or "guide" keeps a meaningful chip instead of falling back to "resource".
+_TYPE_ALIASES = {
+    "docs": "documentation",
+    "doc": "documentation",
+    "reference": "documentation",
+    "guide": "tutorial",
+    "exercise": "practice",
+    "exercises": "practice",
+    "simulation": "practice",
+    "template": "practice",
+    "exam": "exam-guide",
+    "exam_guide": "exam-guide",
+    "exam guide": "exam-guide",
+    "forum": "community",
+    "group": "community",
+    "association": "community",
+}
 
 # How many resources to retrieve per skill gap.
 # Balance: too few → LLM can't ground, too many → prompt bloat + retrieval noise.
@@ -178,16 +221,32 @@ class _Context:
         return {c["url"]: c["title"] for c in self.sources if c.get("url")}
 
 
-class RoadmapAgent:
+def clean_kind(value: Any) -> str:
+    """A week's `kind`: one of WEEK_KINDS, else the default."""
+    text = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return text if text in WEEK_KINDS else DEFAULT_KIND
+
+
+def clean_resource_type(value: Any) -> str:
+    """A resource's `type`: one of RESOURCE_TYPES, else "resource"."""
+    text = str(value or "").strip().lower()
+    text = _TYPE_ALIASES.get(text, text)
+    return text if text in RESOURCE_TYPES else DEFAULT_RESOURCE_TYPE
+
+
+class RoadmapAgent(FamilyChainMixin):
     """Turns skill gaps + RAG context into a weekly learning plan.
 
     Usage:
         agent = RoadmapAgent()
-        plan = await agent.generate(missing_skills, target_role)
+        plan = await agent.generate(missing_skills, target_role, role_family="sales")
         # plan["weeks"], plan["total_weeks"], plan["summary"]
         # plan["sources"]: reviewed sources the plan links to
         # plan["notice"]: set when the plan rests on no reviewed source
     """
+
+    _PROMPT = ROADMAP_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self, clock: Callable[[], float] = time.time):
         self.clock = clock  # Unix seconds; tests replace it to fix "now" for freshness
@@ -201,12 +260,15 @@ class RoadmapAgent:
         self,
         skill_gaps: list[str],
         target_role: str,
+        role_family: str | None = None,
     ) -> dict[str, Any]:
         """Generate a learning roadmap for the given gaps.
 
         Args:
             skill_gaps: e.g. ["Kubernetes", "AWS", "Terraform"]
             target_role: e.g. "Senior Backend Engineer"
+            role_family: a family from the role registry, e.g. "sales". None, "general"
+                or an unknown family gives the prompt with no role hint.
 
         Returns:
             Dict matching the roadmap schema. On failure returns fallback with
@@ -236,7 +298,7 @@ class RoadmapAgent:
         )
 
         try:
-            response = await self.chain.ainvoke(
+            response = await self._chain_for(role_family).ainvoke(
                 {
                     "skill_gaps": json.dumps(skill_gaps, ensure_ascii=False),
                     "target_role": target_role,
@@ -373,6 +435,7 @@ class RoadmapAgent:
                         int(w.get("week", i)) if str(w.get("week", "")).isdigit() else i
                     ),
                     "topic": str(w.get("topic", "") or "").strip() or f"Week {i}",
+                    "kind": clean_kind(w.get("kind")),
                     "goal": str(w.get("goal", "") or "").strip() or None,
                     "tasks": [
                         t.strip()
@@ -430,7 +493,7 @@ class RoadmapAgent:
                 {
                     "title": title,
                     "url": url,
-                    "type": str(r.get("type", "") or "").strip().lower() or "resource",
+                    "type": clean_resource_type(r.get("type")),
                 }
             )
         return cleaned

@@ -220,6 +220,10 @@ class SkillGapResponse(BaseModel):
 class RoadmapWeek(BaseModel):
     week: int
     topic: str
+    # What sort of learning the week is: skill, tool, soft_skill, certification or
+    # domain_knowledge. The roadmap agent checks it, so only these values arrive.
+    kind: str = "skill"
+    goal: Optional[str] = None
     tasks: List[str] = Field(default_factory=list)
     resources: List[dict] = Field(default_factory=list)  # {title, url, type}
     estimated_hours: Optional[int] = None

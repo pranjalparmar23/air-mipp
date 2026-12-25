@@ -46,6 +46,9 @@ export interface ResumeUploadResponse {
 export interface ResumeSummary {
   resume_id: string;
   name: string;
+  // "resume" for an uploaded resume, "declared" for a profile typed by a candidate who has
+  // no resume yet (Phase 9, task 10). Left out by an older server: read it as "resume".
+  source?: string;
   ats_score: number | null;
   created_at: string;
 }
@@ -53,9 +56,34 @@ export interface ResumeSummary {
 export interface ResumeDetail {
   resume_id: string;
   parsed_data: Record<string, unknown>;
-  file_path: string;
+  // null for a declared profile, which has no file
+  file_path: string | null;
+  source?: string;
   ats_score: number | null;
   created_at: string;
+}
+
+/** One line of education in a declared profile. Every part is optional. */
+export interface DeclaredEducation {
+  institution?: string;
+  degree?: string;
+  field?: string;
+}
+
+/** The body of POST /candidate/profile. Only `skills` is required. */
+export interface ProfileCreateRequest {
+  skills: string[];
+  name?: string;
+  /** Years of work that count towards the role, 0 to 60. 0 for a fresher. */
+  experience_years?: number;
+  education?: DeclaredEducation[];
+  certifications?: string[];
+}
+
+export interface ProfileCreateResponse {
+  resume_id: string;
+  parsed_data: Record<string, unknown>;
+  source: string;
 }
 
 export interface JDCreateRequest {
@@ -78,6 +106,9 @@ export interface JDSummary {
 export interface ATSScoreResponse {
   resume_id: string;
   jd_id: string;
+  // What was scored: "resume", or "declared" for a profile typed by the candidate (then
+  // formatting and job titles are not part of the score). Left out by an older server.
+  basis?: string;
   ats_score: number;
   matching_keywords: string[];
   missing_keywords: string[];
@@ -574,6 +605,13 @@ export const candidateAPI = {
     form.append("file", file);
     return api.post<ResumeUploadResponse>("/candidate/resume/upload", form);
   },
+
+  /**
+   * Saves a profile typed by a candidate who has no resume yet. Build the body with
+   * `checkProfile` (candidate/profileModel.ts), which applies the server's limits first.
+   */
+  createProfile: (body: ProfileCreateRequest) =>
+    api.post<ProfileCreateResponse>("/candidate/profile", body),
 
   listResumes: () => api.get<ResumeSummary[]>("/candidate/resumes"),
 

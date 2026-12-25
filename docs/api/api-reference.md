@@ -347,6 +347,15 @@ Response (`SkillGapResponse`): `resume_id`, `jd_id`, `missing_skills`,
 
 #### `GET /api/candidate/learning-plan`
 
+Takes `resume_id` and `jd_id`, and two optional parameters that shape the plan:
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `hours_per_week` | integer, 2 to 40 | none | The most hours the candidate can give a week. No week of the plan goes over it. A number outside 2 to 40, or one that is not a whole number, is a `422`. Left out: the plan uses a normal pace (8 to 12 hours, never over 20). |
+| `free_only` | boolean (`true` or `false`) | `true` | Keeps the plan to free resources. `false` allows paid kinds in the entries that have no link. Anything else is a `422`. |
+
+The plan is written for the role family of the JD's title (see `role_family` below).
+
 Response (`LearningPlanResponse`):
 
 ```json
@@ -354,6 +363,11 @@ Response (`LearningPlanResponse`):
   "resume_id": "...",
   "jd_id": "...",
   "target_role": "Data Analyst",
+  "role_family": "data",
+  "total_weeks": 4,
+  "total_hours": 24,
+  "hours_per_week": 6,
+  "free_only": true,
   "weeks": [
     {
       "week": 1,
@@ -381,6 +395,10 @@ Response (`LearningPlanResponse`):
 `sources` lists the reviewed pages the plan links to, each with its credit line. `notice` is set (and `sources` is empty) when the plan links to no reviewed page, and says that the plan comes from general knowledge. A resource with no `url` is a general suggestion.
 
 Each week has a `kind` that says what sort of learning it is, and a `goal` (a sentence, or `null`). `kind` is one of `skill`, `tool`, `soft_skill`, `certification` and `domain_knowledge`; a week that does not say, or says something else, is `skill`. A resource `type` is one of `roadmap`, `tutorial`, `book`, `documentation`, `video`, `course`, `article`, `practice`, `exam-guide` and `community`, or `resource` when it is none of these. The plan is written for any field, not only technical roles. Earlier versions of this endpoint dropped `goal` from the answer; it is now returned.
+
+`role_family` is the registry id of the family the JD's title matches (for example `healthcare` for "Staff Nurse"), or `general` when the title matches none or matches two equally well; the plan then has no role hint. `total_weeks` is the number of weeks returned (0 when the plan could not be made). `total_hours` adds up the hours of all weeks, after any cut to the budget; a week with no hours adds nothing. `hours_per_week` repeats the budget (a number outside 2 to 40 never gets this far), or is `null` when none was given. `free_only` repeats the setting the plan was made with. The `summary` is written by the model and may name a total that differs from `total_hours` when a week was cut to the budget: show `total_hours`.
+
+With `free_only` on, a page from a source that is not known to be free is never offered to the model or linked. A resource with no `url` is held to the rule only by the prompt, so it names a free kind, not a product. A certification week prepares with free material; the exam fee may be mentioned without an amount and is not counted.
 
 ### Mock interview
 

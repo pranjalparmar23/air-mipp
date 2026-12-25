@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from app.database.models import InterviewSession, Resume, User
 from app.database.postgres import AsyncSessionLocal
 from app.services.declared_profile import DECLARED
+from app.services.jd_family import jd_family_id
 from app.services.jd_service import JDService
 
 logger = logging.getLogger(__name__)
@@ -78,7 +79,9 @@ class RecruiterService:
         )
 
     async def get_jd_data(self, jd_id: str, recruiter_id: str) -> dict:
-        """Return {"jd_id", "title", "parsed_data"} for a JD this recruiter owns.
+        """Return {"jd_id", "title", "role_family", "parsed_data"} for a JD this
+        recruiter owns. `role_family` is a registry id, worked out from the title
+        (`general` when no title names a field).
 
         404 for unknown or foreign JDs; 422 if the JD was never analysed (the
         pipeline would silently score everyone 0 against an empty skill list).
@@ -96,6 +99,7 @@ class RecruiterService:
         return {
             "jd_id": jd["jd_id"],
             "title": jd.get("title") or "Untitled JD",
+            "role_family": jd_family_id(jd.get("title"), parsed),
             "parsed_data": parsed,
         }
 

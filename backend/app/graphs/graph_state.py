@@ -15,6 +15,7 @@ class AirMippState(TypedDict, total=False):
     interview_feedback: dict
     jd_id: str
     jd_title: str
+    role_family: str
     top_n: Optional[int]
     candidates: List[dict]
     candidate_scores: List[dict]

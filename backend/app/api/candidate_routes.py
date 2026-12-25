@@ -177,11 +177,25 @@ async def get_skill_gap(
 async def get_learning_plan(
     resume_id: str,
     jd_id: str,
+    hours_per_week: int | None = Query(
+        None,
+        ge=2,
+        le=40,
+        description="The most hours the candidate can give a week. No weeks go over it.",
+    ),
+    free_only: bool = Query(
+        True,
+        description="Keep the plan to free resources. Turn off to allow paid kinds.",
+    ),
     current_user: dict = Depends(get_current_user),
     resume_service: ResumeService = Depends(ResumeService),
     jd_service: JDService = Depends(JDService),
 ):
-    """Generate a personalized learning roadmap based on skill gaps."""
+    """Generate a personalized learning roadmap based on skill gaps.
+
+    The plan is written for the role family of the JD's title, and for any field.
+    `hours_per_week` and `free_only` shape it (see the API reference).
+    """
     resume = await resume_service.get_resume(resume_id, current_user["id"])
     jd = await jd_service.get_jd(jd_id, current_user["id"])
 
@@ -190,6 +204,8 @@ async def get_learning_plan(
         resume_data=resume["parsed_data"] or {},
         jd_data=jd["parsed_data"] or {},
         user_id=current_user["id"],
+        hours_per_week=hours_per_week,
+        free_only=free_only,
     )
     return LearningPlanResponse(resume_id=resume_id, jd_id=jd_id, **result)
 

@@ -1,4 +1,4 @@
-"""The five agents accept an optional `role_family` (Phase 9, task 3, step 3).
+"""The six agents accept an optional `role_family` (Phase 9, task 3, step 3; task 9).
 
 What is pinned here:
   - With no family, an unknown one or `general`, each agent runs the chain it always
@@ -17,15 +17,30 @@ from langchain_core.runnables import RunnableLambda
 
 from app.agents.candidate.ats_agent import ATSAgent
 from app.agents.candidate.resume_parser import ResumeParserAgent
+from app.agents.candidate.roadmap_agent import RoadmapAgent
 from app.agents.candidate.skill_gap_agent import SkillGapAgent
 from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
 from app.agents.recruiter.question_agent import QuestionGenerationAgent
+from app.rag.retriever import SearchResult
 from app.registry import list_families
 from tests.unit.agents._fakes import FakeChain, FakeMsg
 
 _FAMILIES = list_families()
 NON_TECH = next(f for f in _FAMILIES if f.track == "non_technical")
 TECH = next(f for f in _FAMILIES if f.track == "technical")
+
+
+class _NoMatches:
+    """A retriever that finds nothing, so the roadmap agent never reaches ChromaDB."""
+
+    def search(self, query, collection, **options):
+        return SearchResult(collection=collection, candidates=0, below_cutoff=0)
+
+
+def _roadmap_agent() -> RoadmapAgent:
+    agent = RoadmapAgent()
+    agent.retriever = _NoMatches()
+    return agent
 
 
 # Each case: how to build the agent and how to call it with a family (or none).
@@ -41,6 +56,10 @@ CASES = {
     "skill_gap": (
         SkillGapAgent,
         lambda a, **kw: a.analyze(["Excel"], ["Budgeting"], **kw),
+    ),
+    "roadmap": (
+        _roadmap_agent,
+        lambda a, **kw: a.generate(["Budgeting"], "Accountant", **kw),
     ),
     "jd": (
         JDAnalyzerAgent,

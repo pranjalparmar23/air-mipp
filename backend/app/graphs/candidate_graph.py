@@ -20,6 +20,7 @@ from app.agents.candidate.resume_parser import ResumeParserAgent
 from app.agents.candidate.roadmap_agent import RoadmapAgent
 from app.agents.candidate.skill_gap_agent import SkillGapAgent
 from app.graphs.graph_state import AirMippState
+from app.registry import FALLBACK_FAMILY, resolve_family
 
 logger = logging.getLogger(__name__)
 
@@ -151,15 +152,22 @@ class CandidateGraph:
         resume_data: dict,
         jd_data: dict,
         user_id: str,
+        hours_per_week: int | None = None,
+        free_only: bool = True,
     ) -> dict[str, Any]:
         """Run skill-gap → roadmap in one call.
 
         The roadmap needs to know what skills to teach (gap), so we always compute
         the gap first even if the caller only wants the plan.
 
+        `hours_per_week` is the most the candidate can give a week, and `free_only`
+        keeps the plan to free resources (see RoadmapAgent.generate). The role family
+        comes from the JD's title through the registry; a title that matches no family,
+        or matches two equally well, gives `general` and the plan has no role hint.
+
         Besides the weeks, the result carries `sources` (the reviewed pages the plan
         links to) and `notice` (set when the plan is not based on any reviewed source),
-        both straight from the roadmap agent.
+        both straight from the roadmap agent, and the settings the plan was made with.
         """
         resume_skills = resume_data.get("skills", []) or []
         jd_skills = jd_data.get("skills_required", []) or []
@@ -170,11 +178,27 @@ class CandidateGraph:
             gap.get("priority_missing") or gap.get("missing_skills", [])[:5]
         )
 
-        plan = await self.roadmap.generate(priority_skills, target_role)
+        family = resolve_family(jd_data.get("title"))
+        role_family = family.id if family is not None else FALLBACK_FAMILY
 
+        plan = await self.roadmap.generate(
+            priority_skills,
+            target_role,
+            role_family=role_family,
+            hours_per_week=hours_per_week,
+            free_only=free_only,
+        )
+
+        weeks = plan.get("weeks", [])
         return {
             "target_role": target_role,
-            "weeks": plan.get("weeks", []),
+            "role_family": role_family,
+            # Counted from the weeks, so a plan that failed (no weeks) says 0 weeks
+            "total_weeks": len(weeks),
+            "total_hours": plan.get("total_hours", 0),
+            "hours_per_week": plan.get("hours_per_week"),
+            "free_only": plan.get("free_only", free_only),
+            "weeks": weeks,
             "summary": plan.get("summary"),
             "sources": plan.get("sources", []),
             "notice": plan.get("notice"),

@@ -19,6 +19,15 @@ import {
 import axios from 'axios'
 import { Notice, PageLink, SourceList } from '../shared/Sources'
 import { safeHref } from '../shared/sourceHelpers'
+import PlanSettings from './PlanSettings'
+import {
+  appliedChoice,
+  kindLabel,
+  planSettingsLine,
+  planTotalHours,
+  resourceTypeLabel,
+  type PlanChoice,
+} from './learningPlanModel'
 
 type Section = 'ats' | 'gap' | 'plan'
 
@@ -63,10 +72,26 @@ export default function AnalysisView() {
         setPlan(res.data)
       }
     } catch (err: unknown) {
-      const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-      toast.error(typeof detail === 'string' ? detail : 'Analysis failed')
+      showAnalysisError(err)
     } finally {
       setLoading((s) => ({ ...s, [section]: false }))
+    }
+  }
+
+  // Builds the plan again with other settings. The plan on screen stays if this fails.
+  async function updatePlan(choice: PlanChoice) {
+    if (!resumeId || !jdId) return
+    setLoading((s) => ({ ...s, plan: true }))
+    try {
+      const res = await candidateAPI.getLearningPlan(resumeId, jdId, {
+        hoursPerWeek: choice.hours,
+        freeOnly: choice.freeOnly,
+      })
+      setPlan(res.data)
+    } catch (err: unknown) {
+      showAnalysisError(err)
+    } finally {
+      setLoading((s) => ({ ...s, plan: false }))
     }
   }
 
@@ -132,7 +157,7 @@ export default function AnalysisView() {
           <GapPanel data={gap} loading={loading.gap} />
         )}
         {active === 'plan' && (
-          <PlanPanel data={plan} loading={loading.plan} />
+          <PlanPanel data={plan} loading={loading.plan} onUpdate={updatePlan} />
         )}
       </div>
     </div>
@@ -419,30 +444,52 @@ function SkillList({
 function PlanPanel({
   data,
   loading,
+  onUpdate,
 }: {
   data: LearningPlanResponse | null
   loading: boolean
+  onUpdate: (choice: PlanChoice) => void
 }) {
-  if (loading) return <PanelSkeleton lines={6} />
-  if (!data) return <EmptyPanel message="Building your learning plan..." />
+  if (!data) {
+    return loading ? (
+      <PanelSkeleton lines={6} />
+    ) : (
+      <EmptyPanel message="Building your learning plan..." />
+    )
+  }
 
-  const totalHours = data.weeks.reduce(
-    (sum, w) => sum + (w.estimated_hours || 0),
-    0,
+  // The settings stay on screen while a new plan is built, and also when there is no
+  // plan to show, so the candidate can change them and try again.
+  const settings = (
+    <PlanSettings applied={appliedChoice(data)} busy={loading} onApply={onUpdate} />
   )
+
+  if (loading) {
+    return (
+      <div className="max-w-4xl">
+        {settings}
+        <PanelSkeleton lines={6} />
+      </div>
+    )
+  }
 
   if (data.weeks.length === 0) {
     return (
-      <div className="max-w-2xl">
-        <p className="text-lg text-[#E7ECF3]">
+      <div className="max-w-4xl">
+        {settings}
+        <p className="max-w-2xl text-lg text-[#E7ECF3]">
           {data.summary || 'No plan available — try again in a moment.'}
         </p>
       </div>
     )
   }
 
+  const settingsLine = planSettingsLine(data)
+
   return (
     <div className="max-w-4xl">
+      {settings}
+
       {/* Plan hero */}
       <div className="mb-12">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
@@ -454,9 +501,12 @@ function PlanPanel({
         >
           <span>{data.weeks.length}</span>
           <span className="text-[#8996AD] mx-2">weeks</span>
-          <span>{totalHours}</span>
+          <span>{planTotalHours(data)}</span>
           <span className="text-[#8996AD] mx-2 text-2xl">hours total</span>
         </h2>
+        {settingsLine && (
+          <p className="mt-3 text-xs text-[#8996AD]">{settingsLine}</p>
+        )}
         {data.summary && (
           <p className="mt-4 text-sm text-[#8996AD] leading-relaxed max-w-2xl">
             {data.summary}
@@ -495,6 +545,9 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
 
       {/* Content */}
       <div className="min-w-0">
+        <p className="text-[10px] tracking-[0.2em] uppercase text-[#7CFFC4]/80 mb-1">
+          {kindLabel(week.kind)}
+        </p>
         <div className="flex items-baseline justify-between gap-4 mb-2">
           <h3 className="text-lg font-medium text-[#E7ECF3]">{week.topic}</h3>
           {week.estimated_hours && (
@@ -529,17 +582,26 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
             {week.resources.map((r, i) => {
               const chip =
                 'text-[10px] tracking-[0.1em] uppercase text-[#8996AD] px-2 py-1 rounded border border-white/[0.06]'
+              const typeName = resourceTypeLabel(r.type)
+              const label = (
+                <>
+                  {typeName && (
+                    <span className="text-[#7CFFC4]/80 mr-1.5">{typeName}</span>
+                  )}
+                  {r.title}
+                </>
+              )
               return safeHref(r.url) ? (
                 <PageLink
                   key={i}
                   url={r.url}
                   className={`${chip} hover:text-[#E7ECF3] hover:border-[#7CFFC4]/40 transition-colors`}
                 >
-                  {r.title}
+                  {label}
                 </PageLink>
               ) : (
                 <span key={i} className={chip}>
-                  {r.title}
+                  {label}
                 </span>
               )
             })}
@@ -586,6 +648,11 @@ function EmptyPanel({ message }: { message: string }) {
 // ═════════════════════════════════════════════════════════════
 // Helpers
 // ═════════════════════════════════════════════════════════════
+
+function showAnalysisError(err: unknown) {
+  const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+  toast.error(typeof detail === 'string' ? detail : 'Analysis failed')
+}
 
 function scoreToneColor(score: number): string {
   if (score >= 75) return '#7CFFC4'  // signal green

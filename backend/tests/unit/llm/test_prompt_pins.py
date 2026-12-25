@@ -1,4 +1,4 @@
-"""Pins the exact text of the five audited prompts (Phase 9, task 3, step 4).
+"""Pins the exact text of the audited prompts (Phase 9, task 3, step 4; roadmap added in task 9).
 
 Before this file, nothing failed when one of these prompts changed, so a reword could
 change what the model sees without anyone noticing (audit finding X-3). Each prompt now
@@ -20,7 +20,8 @@ import pytest
 
 from app.llm.prompts.family_hint import with_family_hint
 
-# prompt module -> (constant name, SHA-256 of the text as of 2026-12-21, Phase 9 task 3)
+# prompt module -> (constant name, SHA-256 of the text; the first five as of 2026-12-21
+# (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 3))
 PINS = {
     "resume_prompts": (
         "RESUME_PARSE_PROMPT",
@@ -41,6 +42,10 @@ PINS = {
     "question_prompts": (
         "QUESTION_GEN_PROMPT",
         "77a64b4d01e1351bcd85507de18d390d79f31b17c9bc20f4900bf3029ebf5356",
+    ),
+    "roadmap_prompts": (
+        "ROADMAP_PROMPT",
+        "5e0d470f5c0d0c66b18d87cb8e4a4801732360e48af9eb241f0ed783b37bd050",
     ),
 }
 
@@ -93,6 +98,7 @@ def test_every_pinned_prompt_is_one_the_agents_use():
     # protection does not quietly stop covering a prompt that matters.
     from app.agents.candidate.ats_agent import ATSAgent
     from app.agents.candidate.resume_parser import ResumeParserAgent
+    from app.agents.candidate.roadmap_agent import RoadmapAgent
     from app.agents.candidate.skill_gap_agent import SkillGapAgent
     from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
     from app.agents.recruiter.question_agent import QuestionGenerationAgent
@@ -101,6 +107,7 @@ def test_every_pinned_prompt_is_one_the_agents_use():
         agent._PROMPT
         for agent in (
             ResumeParserAgent,
+            RoadmapAgent,
             ATSAgent,
             SkillGapAgent,
             JDAnalyzerAgent,

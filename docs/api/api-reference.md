@@ -352,7 +352,7 @@ Takes `resume_id` and `jd_id`, and two optional parameters that shape the plan:
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `hours_per_week` | integer, 2 to 40 | none | The most hours the candidate can give a week. No week of the plan goes over it. A number outside 2 to 40, or one that is not a whole number, is a `422`. Left out: the plan uses a normal pace (8 to 12 hours, never over 20). |
-| `free_only` | boolean (`true` or `false`) | `true` | Keeps the plan to free resources. `false` allows paid kinds in the entries that have no link. Anything else is a `422`. |
+| `free_only` | boolean (`true` or `false`; the server also reads `1`, `0`, `yes`, `no`, `on` and `off`) | `true` | Keeps the plan to free resources. `false` allows paid kinds in the entries that have no link. A value that is not a flag is a `422`. |
 
 The plan is written for the role family of the JD's title (see `role_family` below).
 

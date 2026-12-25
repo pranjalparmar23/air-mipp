@@ -27,8 +27,9 @@ from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.recommendation_prompts import RECOMMENDATION_PROMPT
+from app.llm.prompts.recommendation_prompts import HINT_BEFORE, RECOMMENDATION_PROMPT
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ MAX_LIST_ITEMS = 4
 HIRE, CONSIDER, REJECT = "HIRE", "CONSIDER", "REJECT"
 
 
-class HiringRecommendationAgent:
+class HiringRecommendationAgent(FamilyChainMixin):
     """Usage:
     agent = HiringRecommendationAgent()
     rec = await agent.recommend(candidate_data, match_result, interview_score,
@@ -53,7 +54,14 @@ class HiringRecommendationAgent:
 
     `match_result` is MatchingAgent's output (a bare 0-100 number also works).
     `interview_score` is the 0-10 overall score from a mock interview, or None.
+
+    Pass `role_family` (a registry family id) to add a short note on the field to the
+    prompt that writes the explanation. It never changes the verdict, which is computed
+    from the scores alone.
     """
+
+    _PROMPT = RECOMMENDATION_PROMPT
+    _HINT_BEFORE = HINT_BEFORE
 
     def __init__(self):
         self.llm = get_llm(temperature=0.2, max_tokens=600)
@@ -67,8 +75,9 @@ class HiringRecommendationAgent:
         interview_score: float | None = None,
         *,
         jd_data: dict | None = None,
+        role_family: str | None = None,
     ) -> dict[str, Any]:
-        """Never raises. The verdict never depends on the LLM."""
+        """Never raises. The verdict never depends on the LLM or on the family."""
         match = (
             match_result
             if isinstance(match_result, dict)
@@ -87,6 +96,7 @@ class HiringRecommendationAgent:
             candidate_data if isinstance(candidate_data, dict) else {},
             jd_data if isinstance(jd_data, dict) else {},
             flags,
+            role_family=role_family,
         )
 
         return {
@@ -160,6 +170,8 @@ class HiringRecommendationAgent:
         candidate: dict,
         jd: dict,
         flags: list[str],
+        *,
+        role_family: str | None = None,
     ) -> dict[str, Any]:
         matching = self._string_list(match.get("matching_skills"))
         missing = self._string_list(match.get("missing_skills"))
@@ -171,7 +183,7 @@ class HiringRecommendationAgent:
             return {**template, "reasoning_source": "template"}
 
         try:
-            response = await self.chain.ainvoke(
+            response = await self._chain_for(role_family).ainvoke(
                 {
                     "role": jd.get("title") or "the role",
                     "verdict": verdict,

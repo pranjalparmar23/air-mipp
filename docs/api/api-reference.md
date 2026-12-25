@@ -7,7 +7,7 @@ who may call it, what it accepts and what it returns.
 > (path, method, role, request body, response shape, status code or error message)
 > must update this file **in the same commit**. See [Updating this file](#updating-this-file).
 
-Last reviewed: 2026-12-25 (Phase 9, task 10, step 2)
+Last reviewed: 2026-12-25 (Phase 9, task 11, step 4)
 
 ---
 
@@ -401,6 +401,10 @@ candidate typed. A resume is scored on the whole rubric, as before.
 
 Response (`SkillGapResponse`): `resume_id`, `jd_id`, `missing_skills`,
 `matching_skills`, `gap_percentage` (0 to 100).
+
+The resume's `certifications` count as skills here, so a nurse's "RN licence" or an
+accountant's "CPA" on the resume meets a JD that asks for it. The same goes for
+`GET /api/candidate/learning-plan`, which starts from this gap.
 
 #### `GET /api/candidate/learning-plan`
 
@@ -1028,6 +1032,8 @@ Response (`CandidateRankingResponse`):
 {
   "jd_id": "...",
   "jd_title": "Backend Engineer",
+  "role_family": "software-engineering",
+  "weights": { "skills": 0.5, "experience": 0.2, "semantic": 0.3 },
   "total_candidates": 42,
   "ranked_candidates": [
     {
@@ -1036,9 +1042,9 @@ Response (`CandidateRankingResponse`):
       "resume_id": "...",
       "name": "Jane Doe",
       "match_score": 84.5,
-      "skill_match": 0.9,
-      "experience_match": 0.8,
-      "semantic_match": 0.85,
+      "skill_match": 90.0,
+      "experience_match": 80.0,
+      "semantic_match": 85.0,
       "semantic_available": true,
       "matching_skills": ["python"],
       "missing_skills": ["kubernetes"],
@@ -1050,6 +1056,20 @@ Response (`CandidateRankingResponse`):
 }
 ```
 
+`role_family` is the registry id of the family the JD's title matches (for example
+`healthcare` for "Staff Nurse"), or `general` when the title matches none or matches two
+equally well. `weights` says how much each signal counted in `match_score`: the skills, the
+years of experience and the meaning of the resume against the JD, adding up to 1. The
+technical families (`software-engineering`, `data`) and `general` use 0.50 / 0.20 / 0.30; the
+other families use 0.45 / 0.30 / 0.25. These starting values are a judgement, not yet
+checked against real hiring decisions. If the vector search is unavailable
+(`semantic_available` is `false`), that signal is left out and the other two share its
+weight in proportion, so the weights shown are the configured ones, not the ones used for
+that candidate. A resume's `certifications` count as skills when they are matched with the
+JD's required and preferred skills. Both new fields are `null` only if an older server sent
+neither.
+
+`skill_match`, `experience_match` and `semantic_match` are 0 to 100, like `match_score`.
 `interview_score` (0 to 10) is the candidate's latest usable mock-interview score and is
 `null` when they have none. `semantic_available` is `false` when the vector search was
 unavailable and the score fell back to skills and experience only.
@@ -1058,7 +1078,8 @@ Errors: `404 JD not found`, `422 This JD could not be analysed. Please upload it
 
 #### `GET /api/recruiter/jd/{jd_id}/questions/{candidate_id}`
 
-Interview questions tailored to one candidate and this JD.
+Interview questions tailored to one candidate and this JD. The questions are written for
+the role family of the JD's title, the same family `rank-candidates` reports.
 
 Response (`RecruiterQuestionsResponse`): `jd_id`, `candidate_id`, `questions`
 (each `{question, category, difficulty, rationale}`), `parse_error`.
@@ -1087,7 +1108,9 @@ Response (`HiringRecommendationResponse`):
 | `reasoning_source` | `llm` or `template` |
 
 `reasoning_source` is `template` when the model was unavailable and a rule-based
-explanation was used. The recommendation is decision support for a human, not an
+explanation was used. The role family of the JD's title shapes only the wording of the
+explanation; the verdict, `confidence` and the scores come from the numbers alone and are
+the same for every family. The recommendation is decision support for a human, not an
 automated decision.
 
 Errors: `404 JD not found`, `404 Candidate not found`,
@@ -1192,6 +1215,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-25 | 9 | Recruiter side for non-technical JDs (task 11, step 4). `POST /api/recruiter/jd/{jd_id}/rank-candidates` returns two new fields: `role_family` (the family of the JD's title, `general` when none fits) and `weights` (`skills`, `experience`, `semantic`: how much each signal counted in `match_score`). The weights are 0.50 / 0.20 / 0.30 for the technical families and `general`, and 0.45 / 0.30 / 0.25 for the others (a starting judgement, not yet checked against real decisions). A resume's `certifications` now count as skills in `match_score`, `skill_match` and the matching and missing skill lists, and in `GET /api/candidate/skill-gap` and `GET /api/candidate/learning-plan`, so scores and gaps of resumes that list licences or certificates can change. The recruiter questions and the wording of the recommendation explanation now use the JD's role family; the recommendation verdict is unchanged. The example scores of `rank-candidates` were on a 0 to 1 scale by mistake; they are 0 to 100. Backwards compatible: older clients can ignore the new fields. No new endpoint (total stays 35), no database change. |
 | 2026-12-25 | 9 | Profile without a resume (task 10, step 2). `GET /api/candidate/ats-score` returns a new `basis` (`resume` or `declared`). For a declared profile the score leaves out formatting and title alignment (scaled to 100 from the other three parts) and `formatting_issues` is always empty. The skill-gap and learning-plan answers do not change. Backwards compatible: older clients can ignore `basis`. No new endpoint, no database change. |
 | 2026-12-25 | 9 | Profile without a resume (task 10, step 1). New `POST /api/candidate/profile` (a fresher or career changer types their skills, years of work, education and certificates; stored like a resume with no file and `source: "declared"`; total now 35). `GET /api/candidate/resumes` rows and `GET /api/candidate/resume/{resume_id}` return a new `source` (`resume` or `declared`), and `file_path` of the detail is `null` for a declared profile. `rank-candidates` and the recruiter's candidate lookups leave declared profiles out. Backwards compatible: older clients can ignore `source`, but must expect a `null` `file_path`. No database change. |
 | 2026-12-24 | 9 | Set-up lists (task 8). New `GET /api/candidate/interview/options` (the role families, levels, interview types and languages that `…/interview/start` accepts, with their names, sizes and advice, and the default set-up) and `GET /api/candidate/interview/suggest?role=` (the family and level a typed role most likely means; each `null` when the text does not say). Both need sign-in and read only the registries; total now 34. No change to any existing endpoint. |

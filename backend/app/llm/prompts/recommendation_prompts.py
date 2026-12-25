@@ -4,6 +4,9 @@ The HIRE / CONSIDER / REJECT verdict is decided in code before this prompt runs;
 the model's only job is to explain it. Literal braces are doubled ({{ }}).
 """
 
+# The role-family hint (family_hint.py) goes in front of this line.
+HINT_BEFORE = "Evidence:"
+
 RECOMMENDATION_PROMPT = """
 You are a hiring manager writing a short justification for a recruiter.
 

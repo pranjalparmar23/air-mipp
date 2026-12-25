@@ -8,6 +8,7 @@ Roadmap has the most complex output (nested weeks + resources). Tests focus on:
   - Links: only retrieved links survive, and they carry their real titles
   - `sources` and `notice`: what the plan cites, and the general-knowledge notice
   - Each week has a `kind` and each resource a `type`, both checked against fixed lists
+  - An hours-per-week budget goes into the prompt, and no week of the plan goes over it
   - A role family adds its hint to the prompt; no family leaves the prompt as it was
   - Malformed weeks are cleaned up by _normalize
   - Edge case: no skill gaps = no LLM call, empty plan
@@ -24,11 +25,15 @@ from app.agents.candidate.roadmap_agent import (
     DEFAULT_RESOURCE_TYPE,
     DEFAULT_TRUST,
     FRESH_HORIZON_SECONDS,
+    MAX_HOURS_PER_WEEK,
+    MIN_HOURS_PER_WEEK,
     NEUTRAL_FRESHNESS,
     RESOURCE_TYPES,
     SOURCE_TRUST,
     WEEK_KINDS,
     RoadmapAgent,
+    budget_text,
+    clean_hours_per_week,
     clean_kind,
     clean_resource_type,
     freshness,
@@ -1271,6 +1276,7 @@ class TestRoleFamily:
         chain = agent._chain_for("education")
 
         assert sorted(chain.first.input_variables) == [
+            "hours_budget",
             "resources",
             "skill_gaps",
             "target_role",
@@ -1333,3 +1339,196 @@ class TestPromptIsDomainNeutral:
         assert set(kinds) <= set(WEEK_KINDS)
         assert set(types) <= set(RESOURCE_TYPES)
         assert {"soft_skill", "tool", "skill"} <= set(kinds)
+
+
+# ── Hours-per-week budget (Phase 9, task 9, step 2) ─────────────────────────
+
+
+def weeks_with_hours(*hours) -> str:
+    return json.dumps(
+        {
+            "weeks": [
+                {"week": i, "topic": f"W{i}", "tasks": [], "estimated_hours": h}
+                for i, h in enumerate(hours, start=1)
+            ]
+        }
+    )
+
+
+async def run_with_budget(agent, reply, budget, chunks=None):
+    agent.retriever = FakeRetriever(chunks or {})
+    agent.chain = FakeChain(response=FakeMsg(reply))
+    return await agent.generate(
+        skill_gaps=["Kubernetes"], target_role="Engineer", hours_per_week=budget
+    )
+
+
+class TestCleanHoursPerWeek:
+    def test_the_limits(self):
+        assert (MIN_HOURS_PER_WEEK, MAX_HOURS_PER_WEEK) == (2, 40)
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            (2, 2),
+            (10, 10),
+            (40, 40),
+            ("10", 10),
+            (" 7 ", 7),
+            (7.9, 7),
+            (1, 2),
+            (0, 2),
+            (-5, 2),
+            (41, 40),
+            (1000, 40),
+        ],
+    )
+    def test_numbers_are_kept_or_moved_into_range(self, raw, expected):
+        assert clean_hours_per_week(raw) == expected
+
+    @pytest.mark.parametrize(
+        "raw",
+        [None, "", "many", "NaN", float("nan"), float("inf"), True, False, [], {}],
+    )
+    def test_anything_else_means_no_budget(self, raw):
+        assert clean_hours_per_week(raw) is None
+
+
+class TestBudgetText:
+    def test_no_budget_says_use_the_normal_pace(self):
+        text = budget_text(None)
+
+        assert text.startswith("Not set.")
+        assert "normal pace" in text
+
+    def test_a_budget_names_the_hours_and_the_limit(self):
+        text = budget_text(6)
+
+        assert "6 hours per week at most" in text
+        assert "No week may take more" in text
+
+
+class TestBudgetInThePrompt:
+    @pytest.mark.asyncio
+    async def test_the_budget_is_sent_to_the_model(self, agent):
+        await run_with_budget(agent, weeks_with_hours(5), 6)
+
+        assert "6 hours per week at most" in agent.chain.calls[0]["hours_budget"]
+
+    @pytest.mark.asyncio
+    async def test_no_budget_is_sent_as_not_set(self, agent):
+        await run_with_budget(agent, weeks_with_hours(5), None)
+
+        assert agent.chain.calls[0]["hours_budget"] == budget_text(None)
+
+    @pytest.mark.asyncio
+    async def test_an_out_of_range_budget_is_moved_before_it_is_sent(self, agent):
+        await run_with_budget(agent, weeks_with_hours(5), 500)
+
+        assert "40 hours per week at most" in agent.chain.calls[0]["hours_budget"]
+
+    def test_the_prompt_has_the_input_once_and_a_rule_for_it(self):
+        from app.llm.prompts.roadmap_prompts import ROADMAP_PROMPT
+
+        assert ROADMAP_PROMPT.count("{hours_budget}") == 1
+        assert ROADMAP_PROMPT.index("Weekly time budget:") > ROADMAP_PROMPT.index(
+            "## Actual Inputs"
+        )
+        assert "replaces these numbers" in ROADMAP_PROMPT
+
+    def test_the_family_chain_keeps_the_budget_input(self, agent):
+        chain = agent._chain_for("healthcare")
+
+        assert "hours_budget" in chain.first.input_variables
+
+
+class TestBudgetClampsTheWeeks:
+    @pytest.mark.asyncio
+    async def test_a_week_over_the_budget_is_cut_to_it(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(12, 6, 4, 20), 6)
+
+        assert [w["estimated_hours"] for w in result["weeks"]] == [6, 6, 4, 6]
+
+    @pytest.mark.asyncio
+    async def test_a_week_at_the_budget_is_kept(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(6), 6)
+
+        assert result["weeks"][0]["estimated_hours"] == 6
+
+    @pytest.mark.asyncio
+    async def test_a_week_with_no_hours_stays_without_hours(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(None, "x", 9), 6)
+
+        assert [w["estimated_hours"] for w in result["weeks"]] == [None, None, 6]
+
+    @pytest.mark.asyncio
+    async def test_the_budget_is_applied_after_the_hours_are_cleaned(self, agent):
+        """A text number and an absurd number both end up inside the budget."""
+        result = await run_with_budget(agent, weeks_with_hours("15", 999), 8)
+
+        assert [w["estimated_hours"] for w in result["weeks"]] == [8, 8]
+
+    @pytest.mark.asyncio
+    async def test_without_a_budget_the_hours_are_as_before(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(12, 999), None)
+
+        assert [w["estimated_hours"] for w in result["weeks"]] == [12, 40]
+
+    @pytest.mark.asyncio
+    async def test_an_out_of_range_budget_is_used_as_moved(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(30), 1)
+
+        assert result["hours_per_week"] == 2
+        assert result["weeks"][0]["estimated_hours"] == 2
+
+
+class TestTotalHours:
+    @pytest.mark.asyncio
+    async def test_total_is_the_sum_after_the_clamp(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(12, 6, 4, 20), 6)
+
+        assert result["total_hours"] == 22
+        assert result["hours_per_week"] == 6
+
+    @pytest.mark.asyncio
+    async def test_total_without_a_budget(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(8, 10, 12), None)
+
+        assert result["total_hours"] == 30
+        assert result["hours_per_week"] is None
+
+    @pytest.mark.asyncio
+    async def test_weeks_without_hours_add_nothing(self, agent):
+        result = await run_with_budget(agent, weeks_with_hours(None, 5), None)
+
+        assert result["total_hours"] == 5
+
+    @pytest.mark.asyncio
+    async def test_an_empty_plan_has_zero_hours(self, agent):
+        agent.retriever = FakeRetriever()
+        agent.chain = FakeChain(response=FakeMsg("{}"))
+
+        result = await agent.generate([], "Engineer", hours_per_week=10)
+
+        assert result["total_hours"] == 0
+        assert result["hours_per_week"] == 10
+        assert agent.chain.calls == []
+
+    @pytest.mark.asyncio
+    async def test_a_failed_model_call_keeps_the_budget_and_zero_hours(self, agent):
+        agent.retriever = FakeRetriever()
+        agent.chain = FakeChain(exc=Exception("down"))
+
+        result = await agent.generate(["Excel"], "Accountant", hours_per_week=10)
+
+        assert result["_parse_error"] is True
+        assert result["total_hours"] == 0
+        assert result["hours_per_week"] == 10
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_reply_has_zero_hours(self, agent):
+        result = await run_with_budget(agent, "not json at all", 10)
+
+        assert result["_parse_error"] is True
+        assert result["total_hours"] == 0
+        assert result["hours_per_week"] == 10

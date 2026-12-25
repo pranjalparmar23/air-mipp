@@ -15,13 +15,17 @@ a tool, a soft skill, a certification or domain knowledge), and the role-family 
 # The role-family hint (family_hint.py) goes in front of this line.
 HINT_BEFORE = "## Actual Inputs"
 
+# What the `hours_budget` input says when the candidate gave no budget. The agent builds
+# the other wording (see roadmap_agent.budget_text).
+NO_BUDGET_TEXT = "Not set. Use the normal pace from the rules."
+
 ROADMAP_PROMPT = """You are a learning mentor building a personalized learning roadmap for a candidate preparing for a role. The role can be in any field, technical or not.
 
 ## Task
 
 Given the candidate's skill gaps and a set of curated learning resources retrieved from our
 knowledge base (each with a title, a url and a short description), produce a weekly study plan
-(4-8 weeks) that maps concretely to the resources provided.
+(usually 4-8 weeks) that maps concretely to the resources provided.
 
 ## Output Schema
 
@@ -85,7 +89,8 @@ knowledge base (each with a title, a url and a short description), produce a wee
     "practice" (exercises, simulations, case studies, role-plays, templates), "exam-guide" (the syllabus
     or practice questions of a certification), "community" (a forum, a study group, a professional association)
 
-- **week[].estimated_hours** — realistic weekly commitment, typically 8-15 hours.
+- **week[].estimated_hours** — realistic weekly commitment, typically 8-15 hours. When a weekly
+  time budget is given, it is the most a week may take (see Rule 4).
 
 - **summary** — 2-3 sentence executive summary. Reference the top 1-2 skills and the total commitment.
 
@@ -106,6 +111,9 @@ knowledge base (each with a title, a url and a short description), produce a wee
 
 4. **Realistic hours.** Do not schedule 40 hours/week — the candidate has a day job. 8-12 hours
    is normal, 15 is aggressive. Never exceed 20.
+   If a weekly time budget is given, it replaces these numbers: no week may take more hours
+   than the budget, and the tasks of a week must be small enough to fit in it. With a small
+   budget, spread the work over more weeks (up to 12) and do not add hours.
 
 5. **Copy links exactly.** The `url` of a resource entry must be a `url` from the provided
    resources, character for character. Never shorten, edit or build a link. Links that are not
@@ -346,6 +354,9 @@ Skill gaps:
 
 Target role:
 {target_role}
+
+Weekly time budget:
+{hours_budget}
 
 Available resources:
 {resources}

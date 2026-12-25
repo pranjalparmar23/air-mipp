@@ -36,7 +36,11 @@ from langchain_core.prompts import ChatPromptTemplate
 from app.agents._family_chain import FamilyChainMixin
 from app.ingest.schema import LEARNING_COLLECTION
 from app.llm.models import get_llm
-from app.llm.prompts.roadmap_prompts import HINT_BEFORE, ROADMAP_PROMPT
+from app.llm.prompts.roadmap_prompts import (
+    HINT_BEFORE,
+    NO_BUDGET_TEXT,
+    ROADMAP_PROMPT,
+)
 from app.mcp import security
 from app.rag.fallback import (
     GENERAL_KNOWLEDGE_PROMPT_NOTE,
@@ -88,6 +92,12 @@ _TYPE_ALIASES = {
     "group": "community",
     "association": "community",
 }
+
+# The most hours a week can be asked to take, and the least. A budget outside this range
+# is moved to the nearest end. With no budget the prompt's own pace applies (8-12 hours
+# normal, 20 the most).
+MIN_HOURS_PER_WEEK = 2
+MAX_HOURS_PER_WEEK = 40
 
 # How many resources to retrieve per skill gap.
 # Balance: too few → LLM can't ground, too many → prompt bloat + retrieval noise.
@@ -157,6 +167,8 @@ def rank_score(similarity: float, metadata: Mapping[str, Any], now: float) -> fl
 _ROADMAP_FALLBACK: dict[str, Any] = {
     "target_role": "target role",
     "total_weeks": 4,
+    "total_hours": 0,
+    "hours_per_week": None,
     "weeks": [],
     "summary": "Roadmap unavailable — please try again",
     "_parse_error": True,
@@ -234,6 +246,31 @@ def clean_resource_type(value: Any) -> str:
     return text if text in RESOURCE_TYPES else DEFAULT_RESOURCE_TYPE
 
 
+def clean_hours_per_week(value: Any) -> int | None:
+    """The weekly budget as a whole number of hours, or None when there is none.
+
+    Anything that is not a number (text, a flag, NaN) means no budget. A number outside
+    MIN_HOURS_PER_WEEK..MAX_HOURS_PER_WEEK is moved to the nearest end.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        hours = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return max(MIN_HOURS_PER_WEEK, min(MAX_HOURS_PER_WEEK, hours))
+
+
+def budget_text(hours_per_week: int | None) -> str:
+    """The `hours_budget` input of the prompt."""
+    if hours_per_week is None:
+        return NO_BUDGET_TEXT
+    return (
+        f"{hours_per_week} hours per week at most. "
+        "No week may take more hours than this."
+    )
+
+
 class RoadmapAgent(FamilyChainMixin):
     """Turns skill gaps + RAG context into a weekly learning plan.
 
@@ -261,6 +298,7 @@ class RoadmapAgent(FamilyChainMixin):
         skill_gaps: list[str],
         target_role: str,
         role_family: str | None = None,
+        hours_per_week: int | None = None,
     ) -> dict[str, Any]:
         """Generate a learning roadmap for the given gaps.
 
@@ -269,6 +307,9 @@ class RoadmapAgent(FamilyChainMixin):
             target_role: e.g. "Senior Backend Engineer"
             role_family: a family from the role registry, e.g. "sales". None, "general"
                 or an unknown family gives the prompt with no role hint.
+            hours_per_week: the most hours the candidate can give a week (2 to 40). The
+                prompt asks for it, and no week of the plan goes over it. None means no
+                budget: the prompt's own pace applies.
 
         Returns:
             Dict matching the roadmap schema. On failure returns fallback with
@@ -276,6 +317,7 @@ class RoadmapAgent(FamilyChainMixin):
         """
         skill_gaps = self._clean_skills(skill_gaps)
         target_role = (target_role or "target role").strip() or "target role"
+        hours_per_week = clean_hours_per_week(hours_per_week)
 
         # Edge case: no gaps means no roadmap needed
         if not skill_gaps:
@@ -283,6 +325,8 @@ class RoadmapAgent(FamilyChainMixin):
             return {
                 "target_role": target_role,
                 "total_weeks": 0,
+                "total_hours": 0,
+                "hours_per_week": hours_per_week,
                 "weeks": [],
                 "summary": "No skill gaps identified — resume already matches the JD requirements.",
             }
@@ -302,6 +346,7 @@ class RoadmapAgent(FamilyChainMixin):
                 {
                     "skill_gaps": json.dumps(skill_gaps, ensure_ascii=False),
                     "target_role": target_role,
+                    "hours_budget": budget_text(hours_per_week),
                     "resources": context.prompt_text(),
                 }
             )
@@ -310,6 +355,7 @@ class RoadmapAgent(FamilyChainMixin):
             return {
                 **_ROADMAP_FALLBACK,
                 "target_role": target_role,
+                "hours_per_week": hours_per_week,
                 "_error_reason": str(e)[:200],
             }
 
@@ -317,7 +363,10 @@ class RoadmapAgent(FamilyChainMixin):
             response.content, fallback={**_ROADMAP_FALLBACK, "target_role": target_role}
         )
         plan = self._normalize(
-            parsed, target_role=target_role, titles_by_url=context.titles_by_url()
+            parsed,
+            target_role=target_role,
+            titles_by_url=context.titles_by_url(),
+            hours_per_week=hours_per_week,
         )
         self._add_sources(plan, context)
         return plan
@@ -413,11 +462,16 @@ class RoadmapAgent(FamilyChainMixin):
         *,
         target_role: str,
         titles_by_url: dict[str, str] | None = None,
+        hours_per_week: int | None = None,
     ) -> dict[str, Any]:
         """Enforce shape invariants on LLM output.
 
         `titles_by_url` is every link that was retrieved, with its real title. A
         resource may only carry one of those links.
+
+        `hours_per_week` is the budget: a week the model sized above it is cut down to
+        it. A week with no hours stays without hours (we do not invent a number).
+        `total_hours` adds up the hours that are known.
         """
         titles_by_url = titles_by_url or {}
         weeks = parsed.get("weeks")
@@ -445,11 +499,14 @@ class RoadmapAgent(FamilyChainMixin):
                     "resources": self._clean_week_resources(
                         w.get("resources"), titles_by_url
                     ),
-                    "estimated_hours": self._coerce_hours(w.get("estimated_hours")),
+                    "estimated_hours": self._within_budget(
+                        self._coerce_hours(w.get("estimated_hours")), hours_per_week
+                    ),
                 }
             )
 
         total_weeks = len(clean_weeks)
+        total_hours = sum(w["estimated_hours"] or 0 for w in clean_weeks)
 
         summary = parsed.get("summary")
         if not isinstance(summary, str) or not summary.strip():
@@ -458,6 +515,8 @@ class RoadmapAgent(FamilyChainMixin):
         result = {
             "target_role": target_role,
             "total_weeks": total_weeks,
+            "total_hours": total_hours,
+            "hours_per_week": hours_per_week,
             "weeks": clean_weeks,
             "summary": summary,
         }
@@ -497,6 +556,12 @@ class RoadmapAgent(FamilyChainMixin):
                 }
             )
         return cleaned
+
+    @staticmethod
+    def _within_budget(hours: int | None, budget: int | None) -> int | None:
+        if hours is None or budget is None:
+            return hours
+        return min(hours, budget)
 
     @staticmethod
     def _coerce_hours(value) -> int | None:

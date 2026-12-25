@@ -358,6 +358,8 @@ Response (`LearningPlanResponse`):
     {
       "week": 1,
       "topic": "SQL joins",
+      "kind": "skill",
+      "goal": "Write three queries that join four tables and explain each result.",
       "tasks": ["..."],
       "resources": [{ "title": "...", "url": "https://...", "type": "article" }],
       "estimated_hours": 6
@@ -377,6 +379,8 @@ Response (`LearningPlanResponse`):
 ```
 
 `sources` lists the reviewed pages the plan links to, each with its credit line. `notice` is set (and `sources` is empty) when the plan links to no reviewed page, and says that the plan comes from general knowledge. A resource with no `url` is a general suggestion.
+
+Each week has a `kind` that says what sort of learning it is, and a `goal` (a sentence, or `null`). `kind` is one of `skill`, `tool`, `soft_skill`, `certification` and `domain_knowledge`; a week that does not say, or says something else, is `skill`. A resource `type` is one of `roadmap`, `tutorial`, `book`, `documentation`, `video`, `course`, `article`, `practice`, `exam-guide` and `community`, or `resource` when it is none of these. The plan is written for any field, not only technical roles. Earlier versions of this endpoint dropped `goal` from the answer; it is now returned.
 
 ### Mock interview
 

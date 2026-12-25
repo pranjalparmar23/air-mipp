@@ -233,6 +233,13 @@ class LearningPlanResponse(BaseModel):
     resume_id: str
     jd_id: str
     target_role: Optional[str] = None
+    # The role family the plan was written for (a registry id; "general" when the JD's
+    # title matches none), and the settings it was made with.
+    role_family: Optional[str] = None
+    total_weeks: int = 0
+    total_hours: int = 0  # the known hours of all weeks added up
+    hours_per_week: Optional[int] = None  # the budget; None when the caller gave none
+    free_only: bool = True
     weeks: List[RoadmapWeek] = Field(default_factory=list)
     summary: Optional[str] = None
     # Reviewed sources the plan was built from. `notice` is set only when none

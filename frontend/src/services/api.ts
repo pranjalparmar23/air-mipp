@@ -112,16 +112,58 @@ export interface PlanResource {
 export interface RoadmapWeek {
   week: number;
   topic: string;
+  // What sort of learning the week is: skill, tool, soft_skill, certification or
+  // domain_knowledge. Left out by an older server.
+  kind?: string;
   goal?: string | null;
   tasks: string[];
   resources: PlanResource[];
   estimated_hours: number | null;
 }
 
+/** What the learning plan request can be shaped with. Both are optional. */
+export interface LearningPlanOptions {
+  /** The most hours a week the candidate can give (a whole number, 2 to 40). */
+  hoursPerWeek?: number | null;
+  /** Keep the plan to free resources. Leave out for the server's default (on). */
+  freeOnly?: boolean;
+}
+
+/**
+ * The query of GET /candidate/learning-plan. Only what was chosen is sent, so a call with
+ * no options is the request the app has always made. A number that is not a whole number
+ * is left out; the range is the server's to check (a 422).
+ */
+export function buildPlanParams(
+  resumeId: string,
+  jdId: string,
+  options: LearningPlanOptions = {},
+): Record<string, string | number | boolean> {
+  const params: Record<string, string | number | boolean> = {
+    resume_id: resumeId,
+    jd_id: jdId,
+  };
+  const hours = options.hoursPerWeek;
+  if (typeof hours === "number" && Number.isInteger(hours)) {
+    params.hours_per_week = hours;
+  }
+  if (typeof options.freeOnly === "boolean") {
+    params.free_only = options.freeOnly;
+  }
+  return params;
+}
+
 export interface LearningPlanResponse {
   resume_id: string;
   jd_id: string;
   target_role: string | null;
+  // The settings the plan was made with, and its totals (Phase 9, task 9). The server
+  // always sends them; they are optional here so an older server still type-checks.
+  role_family?: string | null;
+  total_weeks?: number;
+  total_hours?: number;
+  hours_per_week?: number | null;
+  free_only?: boolean;
   weeks: RoadmapWeek[];
   summary: string | null;
   // The reviewed pages the plan links to. `notice` is set when it rests on none.
@@ -555,9 +597,13 @@ export const candidateAPI = {
       params: { resume_id: resumeId, jd_id: jdId },
     }),
 
-  getLearningPlan: (resumeId: string, jdId: string) =>
+  getLearningPlan: (
+    resumeId: string,
+    jdId: string,
+    options: LearningPlanOptions = {},
+  ) =>
     api.get<LearningPlanResponse>("/candidate/learning-plan", {
-      params: { resume_id: resumeId, jd_id: jdId },
+      params: buildPlanParams(resumeId, jdId, options),
     }),
 
   // Interview (Phase 4)

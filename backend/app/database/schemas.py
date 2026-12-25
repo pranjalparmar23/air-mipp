@@ -239,6 +239,10 @@ class SourceItem(BaseModel):
 class ATSScoreResponse(BaseModel):
     resume_id: str
     jd_id: str
+    # What was scored: "resume", or "declared" for a profile the candidate typed because
+    # they have no resume yet. A declared profile is not scored on formatting or on job
+    # titles, so `formatting_issues` is always empty for it.
+    basis: str = "resume"
     ats_score: int = Field(..., ge=0, le=100)
     missing_keywords: List[str] = Field(default_factory=list)
     matching_keywords: List[str] = Field(default_factory=list)

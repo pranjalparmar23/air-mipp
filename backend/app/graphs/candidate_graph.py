@@ -21,6 +21,7 @@ from app.agents.candidate.roadmap_agent import RoadmapAgent
 from app.agents.candidate.skill_gap_agent import SkillGapAgent
 from app.graphs.graph_state import AirMippState
 from app.registry import FALLBACK_FAMILY, resolve_family
+from app.services.declared_profile import source_of
 
 logger = logging.getLogger(__name__)
 
@@ -114,10 +115,12 @@ class CandidateGraph:
         """Run just the ATS scoring step against already-parsed inputs.
 
         Returns dict shaped for ATSScoreResponse (minus resume_id/jd_id which the
-        route adds).
+        route adds). `basis` says what was scored: "resume", or "declared" for a profile
+        the candidate typed because they have no resume yet.
         """
         result = await self.ats.analyze(resume_data, jd_data)
         return {
+            "basis": source_of(resume_data),
             "ats_score": result.get("ats_score", 0),
             "matching_keywords": result.get("matching_keywords", []),
             "missing_keywords": result.get("missing_keywords", []),

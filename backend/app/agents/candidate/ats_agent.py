@@ -8,7 +8,9 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
-from app.llm.prompts.ats_prompts import ATS_CHECK_PROMPT, HINT_BEFORE
+from app.llm.prompts.ats_prompts import ATS_CHECK_PROMPT, DECLARED_NOTE, HINT_BEFORE
+from app.llm.prompts.family_hint import family_hint, with_family_hint
+from app.services.declared_profile import DECLARED, source_of
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,11 @@ class ATSAgent(FamilyChainMixin):
         # result["ats_score"] in [0, 100]
 
     Pass `role_family` (a registry family id) to add a short note on the field.
+
+    A profile the candidate typed because they have no resume yet (`source: "declared"` in
+    the resume data) is scored on the parts it can have: the prompt gets a note that
+    leaves out formatting and title alignment, and the answer has no formatting issues.
+    A resume is scored exactly as before.
     """
 
     _PROMPT = ATS_CHECK_PROMPT
@@ -71,9 +78,10 @@ class ATSAgent(FamilyChainMixin):
         # be 2000+ tokens; we don't need to send raw work highlights for scoring.
         trimmed_resume = self._trim_resume_for_scoring(resume_data)
         trimmed_jd = self._trim_jd_for_scoring(jd_data)
+        declared = source_of(resume_data) == DECLARED
 
         try:
-            response = await self._chain_for(role_family).ainvoke(
+            response = await self._chain_for_profile(role_family, declared).ainvoke(
                 {
                     "resume": json.dumps(trimmed_resume, ensure_ascii=False),
                     "job_description": json.dumps(trimmed_jd, ensure_ascii=False),
@@ -103,7 +111,33 @@ class ATSAgent(FamilyChainMixin):
             if not isinstance(parsed.get(key), list):
                 parsed[key] = []
 
+        if declared:
+            # There is no file to check, so there is nothing to flag, whatever the model said
+            parsed["formatting_issues"] = []
+
         return parsed
+
+    def _chain_for_profile(self, role_family: str | None, declared: bool) -> Any:
+        """The chain to run: the family's chain, with the declared note when it applies.
+
+        A resume gets `_chain_for` as before. A declared profile gets the same prompt
+        with the note added in front of the inputs (after the family hint, if any), built
+        once per hint and kept.
+        """
+        if not declared:
+            return self._chain_for(role_family)
+
+        hint = family_hint(role_family)
+        cache: dict[str, Any] = self.__dict__.setdefault("_declared_chains", {})
+        chain = cache.get(hint)
+        if chain is None:
+            text = with_family_hint(self._PROMPT, role_family, before=self._HINT_BEFORE)
+            text = text.replace(
+                self._HINT_BEFORE, f"{DECLARED_NOTE}\n{self._HINT_BEFORE}", 1
+            )
+            chain = ChatPromptTemplate.from_template(text) | self.llm
+            cache[hint] = chain
+        return chain
 
     # ── Internal helpers ─────────────────────────────────────────────────
 

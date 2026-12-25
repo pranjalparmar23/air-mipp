@@ -1,411 +1,332 @@
-// @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { useState } from 'react'
+import axios from 'axios'
 import toast from 'react-hot-toast'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { candidateAPI, type ProfileCreateResponse } from '../services/api'
-import ProfileFormModal from './ProfileFormModal'
+import { Loader2, Plus, X } from 'lucide-react'
+import { candidateAPI } from '../services/api'
+import {
+  EMPTY_EDUCATION_ROW,
+  MAX_CERTIFICATIONS,
+  MAX_EDUCATION,
+  MAX_SKILLS,
+  checkProfile,
+  emptyForm,
+  serverErrors,
+  splitList,
+  type EducationRow,
+  type ProfileErrors,
+  type ProfileField,
+  type ProfileForm,
+} from './profileModel'
 
-vi.mock('react-hot-toast', () => ({
-  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
-}))
+// The form for a candidate who has no resume yet (Phase 9, task 10, step 4). The rules
+// (limits, splitting, what is sent, how a server refusal maps to a field) are in
+// profileModel.ts; this file only holds what is typed and shows the messages.
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-const saved: ProfileCreateResponse = { resume_id: 'r9', parsed_data: {}, source: 'declared' }
-
-const ok = <T,>(data: T) => ({ data }) as AxiosResponse<T>
-
-function refused(status: number, detail: unknown) {
-  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status,
-    data: { detail },
-  } as AxiosResponse)
+interface Props {
+  onClose: () => void
+  onSuccess: () => void
 }
 
-function open() {
-  const create = vi.spyOn(candidateAPI, 'createProfile').mockResolvedValue(ok(saved))
-  const onClose = vi.fn()
-  const onSuccess = vi.fn()
-  render(<ProfileFormModal onClose={onClose} onSuccess={onSuccess} />)
-  return { create, onClose, onSuccess }
-}
+const INPUT =
+  'w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
 
-const skills = () => screen.getByLabelText(/^Skills/) as HTMLTextAreaElement
-const years = () => screen.getByLabelText('Years of relevant work') as HTMLInputElement
-const name = () => screen.getByLabelText('Name') as HTMLInputElement
-const certificates = () => screen.getByLabelText('Certificates and licences') as HTMLTextAreaElement
-const save = () => screen.getByRole('button', { name: /^(Save profile|Saving)$/ })
+export default function ProfileFormModal({ onClose, onSuccess }: Props) {
+  const [form, setForm] = useState<ProfileForm>(emptyForm)
+  const [errors, setErrors] = useState<ProfileErrors>({})
+  const [general, setGeneral] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
-const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
-
-const submit = () => fireEvent.click(save())
-
-beforeEach(() => {
-  vi.mocked(toast.success).mockClear()
-  vi.mocked(toast.error).mockClear()
-})
-
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
-
-// ── What is on the screen ─────────────────────────────────────────────────────
-
-describe('the form', () => {
-  it('is a dialog with a title and the no-resume note', () => {
-    open()
-
-    const dialog = screen.getByRole('dialog', { name: 'Tell us what you know' })
-    expect(dialog.getAttribute('aria-modal')).toBe('true')
-    expect(screen.getByText(/the score rests on them and not on a resume/)).toBeTruthy()
-  })
-
-  it('has every part, with the optional ones marked', () => {
-    open()
-
-    expect(skills()).toBeTruthy()
-    expect(years().placeholder).toBe('0')
-    expect(screen.getByText('Leave empty if you are a fresher.')).toBeTruthy()
-    expect(certificates()).toBeTruthy()
-    expect(name()).toBeTruthy()
-    expect(screen.getAllByText(/Optional/).length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('starts empty, with no education lines and no message', () => {
-    open()
-
-    expect(skills().value).toBe('')
-    expect(years().value).toBe('')
-    expect(screen.queryByLabelText('School or college 1')).toBeNull()
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
-
-  it('counts the skills as they are typed, not the repeats', () => {
-    open()
-    expect(screen.getByText('0 / 40')).toBeTruthy()
-
-    type(skills(), 'Excel, Word\nexcel, ,Tally')
-
-    expect(screen.getByText('3 / 40')).toBeTruthy()
-  })
-
-  it('counts the certificates once there are some', () => {
-    open()
-    expect(screen.queryByText(/ \/ 20$/)).toBeNull()
-
-    type(certificates(), 'BLS, ACLS')
-
-    expect(screen.getByText('2 / 20')).toBeTruthy()
-  })
-
-  it('closes from the X and from Cancel, and saves nothing', () => {
-    const { create, onClose } = open()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(onClose).toHaveBeenCalledTimes(2)
-    expect(create).not.toHaveBeenCalled()
-  })
-})
-
-// ── Education lines ───────────────────────────────────────────────────────────
-
-describe('the education lines', () => {
-  const add = () => fireEvent.click(screen.getByRole('button', { name: /Add education/ }))
-
-  it('adds a line with three boxes', () => {
-    open()
-
-    add()
-
-    expect(screen.getByLabelText('School or college 1')).toBeTruthy()
-    expect(screen.getByLabelText('Degree or course 1')).toBeTruthy()
-    expect(screen.getByLabelText('Subject 1')).toBeTruthy()
-  })
-
-  it('stops at five lines', () => {
-    open()
-
-    for (let i = 0; i < 7; i++) {
-      const button = screen.queryByRole('button', { name: /Add education/ })
-      if (button) fireEvent.click(button)
-    }
-
-    expect(screen.getByLabelText('School or college 5')).toBeTruthy()
-    expect(screen.queryByLabelText('School or college 6')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Add education/ })).toBeNull()
-  })
-
-  it('removes the line that was asked for and keeps the others', () => {
-    open()
-    add()
-    add()
-    type(screen.getByLabelText('Degree or course 1'), 'BSc')
-    type(screen.getByLabelText('Degree or course 2'), 'MBA')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove education line 1' }))
-
-    expect((screen.getByLabelText('Degree or course 1') as HTMLInputElement).value).toBe('MBA')
-    expect(screen.queryByLabelText('Degree or course 2')).toBeNull()
-  })
-
-  it('brings the add button back after a line is removed', () => {
-    open()
-    for (let i = 0; i < 5; i++) add()
-    expect(screen.queryByRole('button', { name: /Add education/ })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove education line 5' }))
-
-    expect(screen.getByRole('button', { name: /Add education/ })).toBeTruthy()
-  })
-
-  it('keeps what is typed in one line when another one is edited', () => {
-    open()
-    add()
-    add()
-    type(screen.getByLabelText('School or college 1'), 'AIIMS')
-    type(screen.getByLabelText('School or college 2'), 'IIM')
-    type(screen.getByLabelText('Subject 2'), 'Finance')
-
-    expect((screen.getByLabelText('School or college 1') as HTMLInputElement).value).toBe('AIIMS')
-    expect((screen.getByLabelText('Subject 1') as HTMLInputElement).value).toBe('')
-  })
-})
-
-// ── Saving ────────────────────────────────────────────────────────────────────
-
-describe('saving', () => {
-  it('sends a fresher with only a skill, and says so', async () => {
-    const { create, onSuccess } = open()
-    type(skills(), 'Excel')
-
-    submit()
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
-    expect(create).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith({ skills: ['Excel'], experience_years: 0 })
-    expect(toast.success).toHaveBeenCalledWith('Profile added to your workspace')
-  })
-
-  it('sends everything that was filled in', async () => {
-    const { create, onSuccess } = open()
-    type(skills(), 'Triage, BLS')
-    type(years(), '1.5')
-    type(name(), ' Asha Rao ')
-    type(certificates(), 'BLS')
-    fireEvent.click(screen.getByRole('button', { name: /Add education/ }))
-    type(screen.getByLabelText('School or college 1'), 'AIIMS')
-    type(screen.getByLabelText('Degree or course 1'), 'BSc Nursing')
-
-    submit()
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({
-      skills: ['Triage', 'BLS'],
-      name: 'Asha Rao',
-      experience_years: 1.5,
-      education: [{ institution: 'AIIMS', degree: 'BSc Nursing' }],
-      certifications: ['BLS'],
+  // Typing in a part takes away the message beside it: it was about the old text.
+  function change<K extends ProfileField>(field: K, value: ProfileForm[K]) {
+    setForm((f) => ({ ...f, [field]: value }))
+    setErrors((e) => {
+      if (e[field] === undefined) return e
+      const next = { ...e }
+      delete next[field]
+      return next
     })
-  })
-
-  it('does not send a blank education line', async () => {
-    const { create, onSuccess } = open()
-    type(skills(), 'Excel')
-    fireEvent.click(screen.getByRole('button', { name: /Add education/ }))
-
-    submit()
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(create.mock.calls[0]![0]).not.toHaveProperty('education')
-  })
-
-  it('stops the browser from reloading the page on submit', () => {
-    open()
-    type(skills(), 'Excel')
-
-    // fireEvent returns false when the event's default action was cancelled
-    expect(fireEvent.submit(skills().closest('form')!)).toBe(false)
-  })
-
-  it('submits from the keyboard too (the form is a form)', async () => {
-    const { create, onSuccess } = open()
-    type(skills(), 'Excel')
-
-    fireEvent.submit(skills().closest('form')!)
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows Saving, disables the button and sends once however often it is pressed', async () => {
-    const { create, onSuccess } = open()
-    let finish: (value: AxiosResponse<ProfileCreateResponse>) => void = () => {}
-    create.mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    type(skills(), 'Excel')
-
-    submit()
-    fireEvent.submit(skills().closest('form')!)
-    submit()
-
-    expect(save().textContent).toContain('Saving')
-    expect(save().matches(':disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: 'Cancel' }).matches(':disabled')).toBe(true)
-    expect(create).toHaveBeenCalledTimes(1)
-
-    await act(async () => finish(ok(saved)))
-    expect(onSuccess).toHaveBeenCalledTimes(1)
-  })
-})
-
-// ── What the form refuses before sending ──────────────────────────────────────
-
-describe('a form that is not right', () => {
-  it('says what is missing beside the skills and sends nothing', () => {
-    const { create, onSuccess } = open()
-
-    submit()
-
-    expect(screen.getByRole('alert').textContent).toBe('Add at least one skill.')
-    expect(create).not.toHaveBeenCalled()
-    expect(onSuccess).not.toHaveBeenCalled()
-    expect(skills().getAttribute('aria-invalid')).toBe('true')
-  })
-
-  it('says every wrong part at once', () => {
-    const { create } = open()
-    type(years(), 'many')
-    type(name(), 'n'.repeat(101))
-
-    submit()
-
-    const alerts = screen.getAllByRole('alert').map((a) => a.textContent)
-    expect(alerts).toEqual([
-      'Add at least one skill.',
-      'A number from 0 to 60, such as 2 or 1.5.',
-      'Up to 100 characters.',
-    ])
-    expect(create).not.toHaveBeenCalled()
-  })
-
-  it('takes away the message of a part once that part is edited, and only that one', () => {
-    open()
-    type(years(), 'many')
-    submit()
-    expect(screen.getAllByRole('alert')).toHaveLength(2)
-
-    type(skills(), 'Excel')
-
-    const alerts = screen.getAllByRole('alert').map((a) => a.textContent)
-    expect(alerts).toEqual(['A number from 0 to 60, such as 2 or 1.5.'])
-    expect(skills().getAttribute('aria-invalid')).toBe('false')
-  })
-
-  it('lets the form be sent once it is put right', async () => {
-    const { create, onSuccess } = open()
-    submit()
-    type(skills(), 'Excel')
-
-    submit()
-
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledTimes(1)
-  })
-
-  it('names a skill that is too long, cut short', () => {
-    open()
-    type(skills(), `Excel, ${'y'.repeat(61)}`)
-
-    submit()
-
-    expect(screen.getByRole('alert').textContent).toBe(
-      `"${'y'.repeat(24)}…" is longer than 60 characters.`,
-    )
-  })
-})
-
-// ── What the server refuses ───────────────────────────────────────────────────
-
-describe('a refusal from the server', () => {
-  async function refuse(detail: unknown, status = 422) {
-    const { create, onSuccess, onClose } = open()
-    create.mockRejectedValue(refused(status, detail))
-    type(skills(), 'Excel')
-    submit()
-    await waitFor(() => expect(save().matches(':disabled')).toBe(false))
-    return { create, onSuccess, onClose }
   }
 
-  it('shows the message beside the field it names and keeps the form open', async () => {
-    const { onSuccess, onClose } = await refuse([
-      { type: 'value_error', loc: ['body', 'skills'], msg: 'Add at least one skill.' },
-    ])
-
-    expect(screen.getByRole('alert').textContent).toBe('Add at least one skill.')
-    expect(skills().getAttribute('aria-invalid')).toBe('true')
-    expect(skills().value).toBe('Excel') // what was typed is still there
-    expect(onSuccess).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
-  })
-
-  it('maps experience_years to the years box', async () => {
-    await refuse([{ loc: ['body', 'experience_years'], msg: 'Input should be a valid number' }])
-
-    expect(years().getAttribute('aria-invalid')).toBe('true')
-    expect(screen.getByRole('alert').textContent).toBe('Input should be a valid number')
-  })
-
-  it('shows a text answer, such as a rate limit, as a message for the whole form', async () => {
-    await refuse('Rate limit exceeded', 429)
-
-    expect(screen.getByRole('alert').textContent).toBe('Rate limit exceeded')
-  })
-
-  it('shows a plain message when the answer says nothing useful', async () => {
-    await refuse(undefined, 500)
-
-    expect(screen.getByRole('alert').textContent).toBe("Couldn't save this profile")
-  })
-
-  it('shows a plain message when the network is down', async () => {
-    const { create } = open()
-    create.mockRejectedValue(new Error('Network Error'))
-    type(skills(), 'Excel')
-
-    submit()
-
-    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save this profile")
-    expect(save().matches(':disabled')).toBe(false)
-  })
-
-  it('drops an old field message when the next attempt is refused for another reason', async () => {
-    const { create } = open()
-    create.mockRejectedValueOnce(
-      refused(422, [{ loc: ['body', 'skills'], msg: 'Add at least one skill.' }]),
+  function changeRow(index: number, part: keyof EducationRow, value: string) {
+    change(
+      'education',
+      form.education.map((row, i) => (i === index ? { ...row, [part]: value } : row)),
     )
-    create.mockRejectedValueOnce(refused(429, 'Rate limit exceeded'))
-    type(skills(), 'Excel')
+  }
 
-    submit()
-    await screen.findByText('Add at least one skill.')
-    submit()
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (saving) return
+    const check = checkProfile(form)
+    if (!check.ok) {
+      setErrors(check.errors)
+      setGeneral(null)
+      return
+    }
+    setErrors({})
+    setGeneral(null)
+    setSaving(true)
+    try {
+      await candidateAPI.createProfile(check.request)
+      toast.success('Profile added to your workspace')
+      onSuccess()
+    } catch (err: unknown) {
+      const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+      const refused = serverErrors(detail)
+      setErrors(refused.fields)
+      setGeneral(refused.general)
+    } finally {
+      setSaving(false)
+    }
+  }
 
-    await screen.findByText('Rate limit exceeded')
-    expect(screen.queryByText('Add at least one skill.')).toBeNull()
-    expect(skills().getAttribute('aria-invalid')).toBe('false')
-  })
+  const skillCount = splitList(form.skills).length
+  const certificateCount = splitList(form.certifications).length
 
-  it('can be sent again, and the old message goes', async () => {
-    const { create, onSuccess } = await refuse('Rate limit exceeded', 429)
-    create.mockResolvedValue(ok(saved))
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-title"
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl"
+      >
+        <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
+          <div>
+            <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
+              No resume yet
+            </div>
+            <h2
+              id="profile-title"
+              className="text-2xl text-[#E7ECF3] leading-tight"
+              style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+            >
+              Tell us what you know
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
 
-    submit()
+        <form onSubmit={handleSubmit} noValidate className="p-6">
+          <p className="text-xs text-[#8996AD] mb-5 leading-relaxed">
+            You can use everything here without a resume. We compare the skills you type with
+            the role you pick, so the score rests on them and not on a resume.
+          </p>
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(screen.queryByText('Rate limit exceeded')).toBeNull()
-  })
-})
+          <div className="space-y-4">
+            <Field
+              id="profile-skills"
+              label="Skills"
+              hint={`${skillCount} / ${MAX_SKILLS}`}
+              error={errors.skills}
+              help="Separate with commas or new lines."
+            >
+              <textarea
+                id="profile-skills"
+                value={form.skills}
+                onChange={(e) => change('skills', e.target.value)}
+                rows={4}
+                placeholder="Customer service, Excel, Data entry"
+                aria-invalid={errors.skills !== undefined}
+                aria-describedby="profile-skills-note"
+                className={`${INPUT} resize-none`}
+              />
+            </Field>
+
+            <Field
+              id="profile-years"
+              label="Years of relevant work"
+              error={errors.years}
+              help="Leave empty if you are a fresher."
+            >
+              <input
+                id="profile-years"
+                type="text"
+                inputMode="decimal"
+                value={form.years}
+                onChange={(e) => change('years', e.target.value)}
+                placeholder="0"
+                aria-invalid={errors.years !== undefined}
+                aria-describedby="profile-years-note"
+                className={INPUT}
+              />
+            </Field>
+
+            <Field id="profile-education-0" label="Education" error={errors.education} group>
+              <div className="space-y-2">
+                {form.education.map((row, i) => (
+                  <div key={i} className="flex items-start gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1">
+                      <input
+                        type="text"
+                        value={row.institution}
+                        onChange={(e) => changeRow(i, 'institution', e.target.value)}
+                        placeholder="School or college"
+                        aria-label={`School or college ${i + 1}`}
+                        className={INPUT}
+                      />
+                      <input
+                        type="text"
+                        value={row.degree}
+                        onChange={(e) => changeRow(i, 'degree', e.target.value)}
+                        placeholder="Degree or course"
+                        aria-label={`Degree or course ${i + 1}`}
+                        className={INPUT}
+                      />
+                      <input
+                        type="text"
+                        value={row.field}
+                        onChange={(e) => changeRow(i, 'field', e.target.value)}
+                        placeholder="Subject"
+                        aria-label={`Subject ${i + 1}`}
+                        className={INPUT}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        change(
+                          'education',
+                          form.education.filter((_, at) => at !== i),
+                        )
+                      }
+                      className="text-[#8996AD] hover:text-[#E7ECF3] p-2 transition-colors"
+                      aria-label={`Remove education line ${i + 1}`}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ))}
+                {form.education.length < MAX_EDUCATION && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      change('education', [...form.education, { ...EMPTY_EDUCATION_ROW }])
+                    }
+                    className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+                  >
+                    <Plus size={12} />
+                    Add education
+                  </button>
+                )}
+              </div>
+            </Field>
+
+            <Field
+              id="profile-certifications"
+              label="Certificates and licences"
+              hint={certificateCount > 0 ? `${certificateCount} / ${MAX_CERTIFICATIONS}` : undefined}
+              error={errors.certifications}
+              help="Optional. Separate with commas or new lines."
+            >
+              <textarea
+                id="profile-certifications"
+                value={form.certifications}
+                onChange={(e) => change('certifications', e.target.value)}
+                rows={2}
+                placeholder="Tally, Basic life support"
+                aria-invalid={errors.certifications !== undefined}
+                aria-describedby="profile-certifications-note"
+                className={`${INPUT} resize-none`}
+              />
+            </Field>
+
+            <Field id="profile-name" label="Name" error={errors.name} help="Optional.">
+              <input
+                id="profile-name"
+                type="text"
+                value={form.name}
+                onChange={(e) => change('name', e.target.value)}
+                placeholder="How this profile is listed"
+                aria-invalid={errors.name !== undefined}
+                aria-describedby="profile-name-note"
+                className={INPUT}
+              />
+            </Field>
+          </div>
+
+          {general && (
+            <p role="alert" className="mt-5 text-sm text-[#FF6B6B]">
+              {general}
+            </p>
+          )}
+
+          <div className="mt-6 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            >
+              {saving ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  Saving
+                </>
+              ) : (
+                'Save profile'
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  help,
+  error,
+  group = false,
+  children,
+}: {
+  id: string
+  label: string
+  hint?: string
+  help?: string
+  error?: string
+  /** True when the field holds several inputs: the label then names a group, not an input. */
+  group?: boolean
+  children: React.ReactNode
+}) {
+  const noteId = `${id.replace(/-0$/, '')}-note`
+  return (
+    <div role={group ? 'group' : undefined} aria-label={group ? label : undefined}>
+      <div className="flex items-baseline justify-between mb-1.5">
+        {group ? (
+          <span className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">{label}</span>
+        ) : (
+          <label htmlFor={id} className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+            {label}
+          </label>
+        )}
+        {hint && <span className="text-[10px] text-[#8996AD]/70">{hint}</span>}
+      </div>
+      {children}
+      <p id={noteId} role={error ? 'alert' : undefined} className="mt-1.5 text-xs">
+        {error ? (
+          <span className="text-[#FF6B6B]">{error}</span>
+        ) : help ? (
+          <span className="text-[#8996AD]/70">{help}</span>
+        ) : null}
+      </p>
+    </div>
+  )
+}

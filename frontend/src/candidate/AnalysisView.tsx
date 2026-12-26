@@ -23,6 +23,7 @@ import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
 import { t as translate, useT } from '../i18n'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 import {
   appliedChoice,
   kindLabel,
@@ -46,6 +47,7 @@ export default function AnalysisView() {
 
   const [active, setActive] = useState<Section>('ats')
   const tabsId = useId()
+  useDocumentTitle(t('pageTitle.analysis'))
   const tabButtons = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({})
   const [ats, setAts] = useState<ATSScoreResponse | null>(null)
   const [gap, setGap] = useState<SkillGapResponse | null>(null)
@@ -137,66 +139,68 @@ export default function AnalysisView() {
           onClick={() => navigate('/candidate')}
           className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         >
-          <ArrowLeft size={14} />
+          <ArrowLeft size={14} aria-hidden="true" />
           {t('common.workspace')}
         </button>
       </nav>
 
-      {/* ── Header ──────────────────────────────────────────── */}
-      <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-          {t('analysis.eyebrow')}
-        </p>
-        <h1
-          className="text-4xl md:text-5xl leading-tight tracking-tight"
-          style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+      <main>
+        {/* ── Header ──────────────────────────────────────────── */}
+        <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+            {t('analysis.eyebrow')}
+          </p>
+          <h1
+            className="text-4xl md:text-5xl leading-tight tracking-tight"
+            style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+          >
+            {t('analysis.title')}
+          </h1>
+        </section>
+
+        {/* ── Section tabs ────────────────────────────────────── */}
+        <div role="tablist" aria-label={t('analysis.tabsLabel')} className="px-8 border-b border-white/[0.06] flex gap-6">
+          {(
+            [
+              ['ats', t('analysis.tabAts'), <Target key="ats" size={14} aria-hidden="true" />],
+              ['gap', t('analysis.tabGap'), <Layers key="gap" size={14} aria-hidden="true" />],
+              ['plan', t('analysis.tabPlan'), <Map key="plan" size={14} aria-hidden="true" />],
+            ] as const
+          ).map(([section, label, icon]) => (
+            <Tab
+              key={section}
+              id={`${tabsId}-tab-${section}`}
+              panelId={`${tabsId}-panel-${section}`}
+              label={label}
+              icon={icon}
+              active={active === section}
+              onClick={() => handleTabClick(section)}
+              onKeyDown={(event) => handleTabKey(event, section)}
+              buttonRef={(el) => {
+                tabButtons.current[section] = el
+              }}
+            />
+          ))}
+        </div>
+
+        {/* ── Section content ─────────────────────────────────── */}
+        <div
+          role="tabpanel"
+          id={`${tabsId}-panel-${active}`}
+          aria-labelledby={`${tabsId}-tab-${active}`}
+          className="px-8 py-10"
         >
-          {t('analysis.title')}
-        </h1>
-      </section>
-
-      {/* ── Section tabs ────────────────────────────────────── */}
-      <div role="tablist" className="px-8 border-b border-white/[0.06] flex gap-6">
-        {(
-          [
-            ['ats', t('analysis.tabAts'), <Target key="ats" size={14} />],
-            ['gap', t('analysis.tabGap'), <Layers key="gap" size={14} />],
-            ['plan', t('analysis.tabPlan'), <Map key="plan" size={14} />],
-          ] as const
-        ).map(([section, label, icon]) => (
-          <Tab
-            key={section}
-            id={`${tabsId}-tab-${section}`}
-            panelId={`${tabsId}-panel-${section}`}
-            label={label}
-            icon={icon}
-            active={active === section}
-            onClick={() => handleTabClick(section)}
-            onKeyDown={(event) => handleTabKey(event, section)}
-            buttonRef={(el) => {
-              tabButtons.current[section] = el
-            }}
-          />
-        ))}
-      </div>
-
-      {/* ── Section content ─────────────────────────────────── */}
-      <div
-        role="tabpanel"
-        id={`${tabsId}-panel-${active}`}
-        aria-labelledby={`${tabsId}-tab-${active}`}
-        className="px-8 py-10"
-      >
-        {active === 'ats' && (
-          <ATSPanel data={ats} loading={loading.ats} />
-        )}
-        {active === 'gap' && (
-          <GapPanel data={gap} loading={loading.gap} />
-        )}
-        {active === 'plan' && (
-          <PlanPanel data={plan} loading={loading.plan} onUpdate={updatePlan} />
-        )}
-      </div>
+          {active === 'ats' && (
+            <ATSPanel data={ats} loading={loading.ats} />
+          )}
+          {active === 'gap' && (
+            <GapPanel data={gap} loading={loading.gap} />
+          )}
+          {active === 'plan' && (
+            <PlanPanel data={plan} loading={loading.plan} onUpdate={updatePlan} />
+          )}
+        </div>
+      </main>
     </div>
   )
 }
@@ -311,9 +315,9 @@ function ATSPanel({
       {/* Recommendations */}
       {data.recommendations.length > 0 && (
         <div>
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.recommendations')}
-          </p>
+          </h2>
           <ul className="space-y-3">
             {data.recommendations.map((r, i) => (
               <li key={i} className="flex gap-3 text-sm text-[#E7ECF3] leading-relaxed">
@@ -328,13 +332,13 @@ function ATSPanel({
       {/* Formatting issues */}
       {data.formatting_issues.length > 0 && (
         <div className="mt-10 pt-6 border-t border-white/[0.06]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.formattingNotes')}
-          </p>
+          </h2>
           <ul className="space-y-2">
             {data.formatting_issues.map((f, i) => (
               <li key={i} className="flex gap-3 text-sm text-[#8996AD]">
-                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <AlertCircle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
                 {f}
               </li>
             ))}
@@ -362,9 +366,9 @@ function KeywordList({
 
   return (
     <div>
-      <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
+      <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
-      </p>
+      </h2>
       {items.length === 0 ? (
         <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
@@ -475,9 +479,9 @@ function SkillList({
   const t = useT()
   return (
     <div>
-      <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+      <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
-      </p>
+      </h2>
       {items.length === 0 ? (
         <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
@@ -485,7 +489,7 @@ function SkillList({
           {items.map((s, i) => (
             <li key={i} className="flex items-center gap-2 text-sm text-[#E7ECF3]">
               {tone === 'positive' ? (
-                <Check size={14} className="text-[#7CFFC4] shrink-0" />
+                <Check size={14} className="text-[#7CFFC4] shrink-0" aria-hidden="true" />
               ) : (
                 <span className="w-3.5 h-3.5 rounded-full border border-[#FF6B6B]/50 shrink-0" />
               )}
@@ -684,7 +688,7 @@ function PanelSkeleton({ lines }: { lines: number }) {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex items-center gap-3 text-[#8996AD]">
-        <Loader2 size={16} className="animate-spin" />
+        <Loader2 size={16} className="animate-spin" aria-hidden="true" />
         <span className="text-sm">{t('analysis.analyzing')}</span>
       </div>
       <div className="space-y-3">
@@ -703,7 +707,7 @@ function PanelSkeleton({ lines }: { lines: number }) {
 function EmptyPanel({ message }: { message: string }) {
   return (
     <div className="text-sm text-[#8996AD] flex items-center gap-2">
-      <Loader2 size={14} className="animate-spin" />
+      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
       {message}
     </div>
   )

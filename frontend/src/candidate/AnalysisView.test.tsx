@@ -10,6 +10,7 @@ import {
   type LearningPlanResponse,
   type RoadmapWeek,
 } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import AnalysisView from './AnalysisView'
 
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: vi.fn() }) }))
@@ -459,5 +460,80 @@ describe('the tabs', () => {
 
     expect(notPrevented).toBe(true)
     expect(document.activeElement).toBe(tabs()[0])
+  })
+})
+
+// ── What a screen reader finds (Phase 9, task 13) ─────────────────────────────
+
+describe('what a screen reader finds', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('on the first tab: one main, one h1, a name on everything, a title and a named tab list', async () => {
+    open()
+    await screen.findByText('70')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getByRole('main')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
+    expect(screen.getByRole('tablist', { name: 'Parts of the analysis' })).toBeTruthy()
+    expect(document.title).toBe('Resume analysis')
+  })
+
+  it('while the numbers are still coming', () => {
+    vi.spyOn(candidateAPI, 'getATSScore').mockReturnValue(new Promise(() => {}))
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the learning plan tab, with its settings and weeks', async () => {
+    await openPlan()
+    await screen.findByText('Triage basics')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the skill gap tab', async () => {
+    vi.spyOn(candidateAPI, 'getSkillGap').mockResolvedValue(
+      ok({ resume_id: 'r1', jd_id: 'j1', missing_skills: ['Triage'], matching_skills: ['Charting'], gap_percentage: 50 }),
+    )
+    open()
+    await screen.findByText('70')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Skill gap' }))
+    await screen.findByText('Triage')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the first tab with keywords, advice and formatting notes, each with a heading', async () => {
+    vi.spyOn(candidateAPI, 'getATSScore').mockResolvedValue(
+      ok({
+        ...ats,
+        matching_keywords: ['triage'],
+        missing_keywords: ['ventilator'],
+        recommendations: ['Add a skills section'],
+        formatting_issues: ['Two columns'],
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('Add a skills section')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(4)
   })
 })

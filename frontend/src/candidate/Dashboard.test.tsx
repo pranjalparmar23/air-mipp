@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLanguage } from '../i18n'
+import { auditScreen } from '../shared/screenAuditFixture'
 import { candidateAPI, type JDSummary, type ResumeSummary } from '../services/api'
 import Dashboard from './Dashboard'
 
@@ -321,5 +322,51 @@ describe('the language menu', () => {
     expect(screen.getByRole('button', { name: 'मॉक इंटरव्यू' })).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'भाषा' })).toBeTruthy()
     expect(document.documentElement.lang).toBe('hi')
+  })
+})
+
+// ── What a screen reader finds (Phase 9, task 13) ─────────────────────────────
+
+describe('what a screen reader finds', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('is a page with one main, one h1, a name on everything and a title', async () => {
+    open([uploaded()], [role()])
+    await loaded()
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getByRole('main')).toBeTruthy()
+    expect(document.title).toBe('Your workspace')
+  })
+
+  it('has no gaps in the page with nothing on it either', async () => {
+    open([])
+    await loaded()
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('names each column by a heading', async () => {
+    open([uploaded()], [role()])
+    await loaded()
+
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toEqual(['Resumes', 'Target roles'])
+    expect(screen.getByRole('region', { name: 'Resumes' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Target roles' })).toBeTruthy()
+  })
+
+  it('says which resume and which role are chosen', async () => {
+    open([uploaded()], [role()])
+    await loaded()
+    const resume = screen.getByRole('button', { name: /Asha Rao/ })
+    const target = screen.getByRole('button', { name: /Support Executive/ })
+    expect([resume.getAttribute('aria-pressed'), target.getAttribute('aria-pressed')]).toEqual(['false', 'false'])
+
+    fireEvent.click(resume)
+
+    expect([resume.getAttribute('aria-pressed'), target.getAttribute('aria-pressed')]).toEqual(['true', 'false'])
   })
 })

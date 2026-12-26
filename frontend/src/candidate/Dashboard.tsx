@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { LogOut, Plus, FileText, Briefcase, ArrowRight, Loader2, Mic } from 'lucide-react'
@@ -13,6 +13,7 @@ import { resumeCardCaption } from '../candidate/profileModel'
 import { formatShortDate, t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type SelectionState = {
   resumeId: string | null
@@ -65,6 +66,7 @@ export default function CandidateDashboard() {
   // Not memoised: it is cheap, and the words must follow the language.
   const statusSentence = buildStatus(resumes, jds)
   const canAnalyze = selection.resumeId && selection.jdId
+  useDocumentTitle(t('pageTitle.workspace'))
 
   return (
     // The bar with the Analyze button is fixed to the bottom: room under the content keeps it
@@ -82,110 +84,112 @@ export default function CandidateDashboard() {
             onClick={() => navigate('/candidate/interview')}
             className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
-            <Mic size={14} />
+            <Mic size={14} aria-hidden="true" />
             {t('common.mockInterview')}
           </button>
           <button
             onClick={handleLogout}
             className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
-            <LogOut size={14} />
+            <LogOut size={14} aria-hidden="true" />
             {t('common.signOut')}
           </button>
         </div>
       </nav>
 
-      {/* ── Status hero ─────────────────────────────────────── */}
-      <section className="px-8 py-16 border-b border-white/[0.06]">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
-          {t('common.workspace')}
-        </p>
-        <h1
-          className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
-          style={{ fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }}
-        >
-          {loading ? <SkeletonHero /> : statusSentence.headline}
-        </h1>
-        {!loading && statusSentence.action && (
-          <p className="mt-4 text-sm text-[#8996AD]">
-            <span className="text-[#7CFFC4]">→</span> {statusSentence.action}
+      <main>
+        {/* ── Status hero ─────────────────────────────────────── */}
+        <section className="px-8 py-16 border-b border-white/[0.06]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
+            {t('common.workspace')}
           </p>
-        )}
-      </section>
-
-      {/* ── Two-column workspace ────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.06]">
-        {/* Resumes column */}
-        <Column
-          eyebrow={t('workspace.resumesEyebrow')}
-          count={resumes.length}
-          onAdd={() => setShowUpload('resume')}
-          addLabel={t('workspace.uploadPdf')}
-          extra={{ label: t('workspace.noResumeYet'), onClick: () => setShowProfile(true) }}
-        >
-          {loading ? (
-            <ColumnSkeleton />
-          ) : resumes.length === 0 ? (
-            <EmptyState
-              icon={<FileText size={20} />}
-              title={t('workspace.noResumesTitle')}
-              hint={t('workspace.noResumesHint')}
-              cta={t('workspace.uploadPdf')}
-              onClick={() => setShowUpload('resume')}
-              secondary={{
-                label: t('workspace.noResumeLink'),
-                onClick: () => setShowProfile(true),
-              }}
-            />
-          ) : (
-            <div className="space-y-3">
-              {resumes.map((r) => (
-                <ResumeCard
-                  key={r.resume_id}
-                  resume={r}
-                  selected={selection.resumeId === r.resume_id}
-                  onSelect={() =>
-                    setSelection((s) => ({ ...s, resumeId: r.resume_id }))
-                  }
-                />
-              ))}
-            </div>
+          <h1
+            className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
+            style={{ fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }}
+          >
+            {loading ? <SkeletonHero /> : statusSentence.headline}
+          </h1>
+          {!loading && statusSentence.action && (
+            <p className="mt-4 text-sm text-[#8996AD]">
+              <span className="text-[#7CFFC4]">→</span> {statusSentence.action}
+            </p>
           )}
-        </Column>
+        </section>
 
-        {/* JDs column */}
-        <Column
-          eyebrow={t('workspace.rolesEyebrow')}
-          count={jds.length}
-          onAdd={() => setShowUpload('jd')}
-          addLabel={t('workspace.addJd')}
-        >
-          {loading ? (
-            <ColumnSkeleton />
-          ) : jds.length === 0 ? (
-            <EmptyState
-              icon={<Briefcase size={20} />}
-              title={t('workspace.noRolesTitle')}
-              hint={t('workspace.noRolesHint')}
-              cta={t('workspace.addJd')}
-              onClick={() => setShowUpload('jd')}
-            />
-          ) : (
-            <div className="space-y-3">
-              {jds.map((j) => (
-                <JDCard
-                  key={j.jd_id}
-                  jd={j}
-                  selected={selection.jdId === j.jd_id}
-                  onSelect={() =>
-                    setSelection((s) => ({ ...s, jdId: j.jd_id }))
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </Column>
-      </div>
+        {/* ── Two-column workspace ────────────────────────────── */}
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.06]">
+          {/* Resumes column */}
+          <Column
+            eyebrow={t('workspace.resumesEyebrow')}
+            count={resumes.length}
+            onAdd={() => setShowUpload('resume')}
+            addLabel={t('workspace.uploadPdf')}
+            extra={{ label: t('workspace.noResumeYet'), onClick: () => setShowProfile(true) }}
+          >
+            {loading ? (
+              <ColumnSkeleton />
+            ) : resumes.length === 0 ? (
+              <EmptyState
+                icon={<FileText size={20} aria-hidden="true" />}
+                title={t('workspace.noResumesTitle')}
+                hint={t('workspace.noResumesHint')}
+                cta={t('workspace.uploadPdf')}
+                onClick={() => setShowUpload('resume')}
+                secondary={{
+                  label: t('workspace.noResumeLink'),
+                  onClick: () => setShowProfile(true),
+                }}
+              />
+            ) : (
+              <div className="space-y-3">
+                {resumes.map((r) => (
+                  <ResumeCard
+                    key={r.resume_id}
+                    resume={r}
+                    selected={selection.resumeId === r.resume_id}
+                    onSelect={() =>
+                      setSelection((s) => ({ ...s, resumeId: r.resume_id }))
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </Column>
+
+          {/* JDs column */}
+          <Column
+            eyebrow={t('workspace.rolesEyebrow')}
+            count={jds.length}
+            onAdd={() => setShowUpload('jd')}
+            addLabel={t('workspace.addJd')}
+          >
+            {loading ? (
+              <ColumnSkeleton />
+            ) : jds.length === 0 ? (
+              <EmptyState
+                icon={<Briefcase size={20} aria-hidden="true" />}
+                title={t('workspace.noRolesTitle')}
+                hint={t('workspace.noRolesHint')}
+                cta={t('workspace.addJd')}
+                onClick={() => setShowUpload('jd')}
+              />
+            ) : (
+              <div className="space-y-3">
+                {jds.map((j) => (
+                  <JDCard
+                    key={j.jd_id}
+                    jd={j}
+                    selected={selection.jdId === j.jd_id}
+                    onSelect={() =>
+                      setSelection((s) => ({ ...s, jdId: j.jd_id }))
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </Column>
+        </div>
+      </main>
 
       {/* ── Analyze bar (fixed bottom when both selected) ──── */}
       {canAnalyze && (
@@ -198,7 +202,7 @@ export default function CandidateDashboard() {
             className={`bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             {t('workspace.analyze')}
-            <ArrowRight size={16} />
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -249,13 +253,14 @@ function Column({
   extra?: { label: string; onClick: () => void }
   children: React.ReactNode
 }) {
+  const titleId = useId()
   return (
-    <div className="p-8 min-h-[400px]">
+    <section aria-labelledby={titleId} className="p-8 min-h-[400px]">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-baseline gap-3">
-          <span className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+          <h2 id={titleId} className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD]">
             {eyebrow}
-          </span>
+          </h2>
           <span
             className="text-lg text-[#E7ECF3]"
             style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
@@ -276,13 +281,13 @@ function Column({
             onClick={onAdd}
             className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
-            <Plus size={14} />
+            <Plus size={14} aria-hidden="true" />
             {addLabel}
           </button>
         </div>
       </div>
       {children}
-    </div>
+    </section>
   )
 }
 
@@ -298,6 +303,7 @@ function ResumeCard({
   const t = useT()
   return (
     <button
+      aria-pressed={selected}
       onClick={onSelect}
       className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
@@ -343,6 +349,7 @@ function JDCard({
   const t = useT()
   return (
     <button
+      aria-pressed={selected}
       onClick={onSelect}
       className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
@@ -404,7 +411,7 @@ function SkeletonHero() {
   const t = useT()
   return (
     <div className="flex items-center gap-3">
-      <Loader2 size={24} className="animate-spin text-[#8996AD]" />
+      <Loader2 size={24} className="animate-spin text-[#8996AD]" aria-hidden="true" />
       <span className="text-[#8996AD]">{t('workspace.loading')}</span>
     </div>
   )

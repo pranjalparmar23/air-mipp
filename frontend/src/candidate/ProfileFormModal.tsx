@@ -5,6 +5,7 @@ import { Loader2, Plus, X } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import { useT } from '../i18n'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useModalFocus } from '../shared/useModalFocus'
 import {
   EMPTY_EDUCATION_ROW,
@@ -272,6 +273,8 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
               {general}
             </p>
           )}
+
+          <LiveStatus message={saving ? t('profileForm.saving') : ''} />
 
           <div className="mt-6 flex justify-end gap-2">
             <button

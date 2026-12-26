@@ -3,7 +3,7 @@
 // text moved to the catalog, and this screen had no test of its own, so the English words
 // are pinned here).
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -338,5 +338,89 @@ describe('what a screen reader finds', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
     await screen.findByRole('button', { name: 'Analyzing' })
     expect(auditScreen(analysing.view.container)).toEqual([])
+  })
+})
+
+// What the person is told when a file is turned away or the box is busy (Phase 9, task 13, step 4).
+// The toast is read out politely and is gone in a few seconds, so the reason also stays on the
+// screen, joined to the file box.
+describe('what is said when a file is turned away or the box is busy', () => {
+  const said = (el: HTMLElement) =>
+    (el.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim()
+
+  const fileBox = (view: ReturnType<typeof render>) =>
+    view.container.querySelector('input[type="file"]') as HTMLInputElement
+
+  it('keeps the reason for a file that is not a PDF on the screen, tied to the file box', () => {
+    const { view } = open('resume')
+    expect(fileBox(view).getAttribute('aria-invalid')).toBe('false')
+    expect(fileBox(view).hasAttribute('aria-describedby')).toBe(false)
+
+    choose(view, pdf(100, 'cv.docx', 'application/msword'))
+
+    expect(screen.getByText('Only PDF files are supported')).toBeTruthy()
+    expect(fileBox(view).getAttribute('aria-invalid')).toBe('true')
+    expect(said(fileBox(view))).toBe('Only PDF files are supported')
+    expect(auditScreen(view.container)).toEqual([])
+  })
+
+  it('keeps the reason for a file over 5 MB, and replaces it when the next file is refused for another reason', () => {
+    const { view } = open('resume')
+    choose(view, pdf(5 * 1024 * 1024 + 1))
+    expect(said(fileBox(view))).toBe('File exceeds 5 MB limit')
+
+    choose(view, pdf(100, 'cv.docx', 'application/msword'))
+
+    expect(screen.queryByText('File exceeds 5 MB limit')).toBeNull()
+    expect(said(fileBox(view))).toBe('Only PDF files are supported')
+  })
+
+  it('takes the reason away once a good file is chosen, and does not bring it back with the file box', () => {
+    const { view } = open('resume')
+    choose(view, pdf(100, 'cv.docx', 'application/msword'))
+
+    choose(view, pdf())
+
+    expect(screen.queryByText('Only PDF files are supported')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove file' }))
+    expect(screen.queryByText('Only PDF files are supported')).toBeNull()
+    expect(fileBox(view).getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('speaks "Uploading" while a resume is sent, and nothing before or after', async () => {
+    let finish: (r: unknown) => void = () => {}
+    vi.spyOn(candidateAPI, 'uploadResume').mockReturnValue(new Promise((resolve) => (finish = resolve)) as never)
+    const { view } = open('resume')
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+
+    choose(view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await waitFor(() => expect(status.textContent).toBe('Uploading'))
+
+    await act(async () => finish(ok({ parse_error: null })))
+    await waitFor(() => expect(status.textContent).toBe(''))
+  })
+
+  it('speaks "Analyzing" while a job description is sent, and nothing before or after', async () => {
+    let finish: (r: unknown) => void = () => {}
+    vi.spyOn(candidateAPI, 'createJD').mockReturnValue(new Promise((resolve) => (finish = resolve)) as never)
+    open('jd')
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+
+    fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: 'Nurse' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /^Job description/ }), {
+      target: { value: 'Looking after patients on a busy ward.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await waitFor(() => expect(status.textContent).toBe('Analyzing'))
+
+    await act(async () => finish(ok({ parse_error: null })))
+    await waitFor(() => expect(status.textContent).toBe(''))
   })
 })

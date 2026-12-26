@@ -5,6 +5,7 @@ import { candidateAPI } from '../services/api'
 import axios from 'axios'
 import { Trans, formatDecimal, t, useT } from '../i18n'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useModalFocus } from '../shared/useModalFocus'
 
 type Mode = 'resume' | 'jd'
@@ -87,17 +88,21 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
+  // Why the last file was turned away, kept on the screen: a toast is gone in a few seconds.
+  const [fileError, setFileError] = useState<string | null>(null)
+  const errorId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
 
+  function refuse(message: string): false {
+    setFileError(message)
+    toast.error(message)
+    return false
+  }
+
   function validateAndSet(f: File): boolean {
-    if (f.type !== 'application/pdf') {
-      toast.error(t('resume.onlyPdf'))
-      return false
-    }
-    if (f.size > 5 * 1024 * 1024) {
-      toast.error(t('resume.tooBig'))
-      return false
-    }
+    if (f.type !== 'application/pdf') return refuse(t('resume.onlyPdf'))
+    if (f.size > 5 * 1024 * 1024) return refuse(t('resume.tooBig'))
+    setFileError(null)
     setFile(f)
     return true
   }
@@ -135,6 +140,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <div className="p-6">
+      <LiveStatus message={uploading ? t('resume.uploading') : ''} />
       {!file ? (
         <label
           onDragOver={(e) => {
@@ -153,6 +159,8 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
             ref={inputRef}
             type="file"
             accept="application/pdf"
+            aria-invalid={fileError !== null}
+            aria-describedby={fileError !== null ? errorId : undefined}
             onChange={handleFileInput}
             className="sr-only"
           />
@@ -167,6 +175,12 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
         </label>
       ) : (
         <FilePreview file={file} onClear={() => setFile(null)} />
+      )}
+
+      {fileError !== null && (
+        <p id={errorId} className="mt-3 text-xs text-[#FF6B6B]">
+          {fileError}
+        </p>
       )}
 
       <div className="mt-5 flex items-center justify-between text-xs text-[#8996AD]">
@@ -264,6 +278,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <div className="p-6">
+      <LiveStatus message={submitting ? t('resume.analyzing') : ''} />
       <div className="space-y-4">
         <Field id={titleId} label={t('resume.titleLabel')} hint={t('resume.titleHint')}>
           <input

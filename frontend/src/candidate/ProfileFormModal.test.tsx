@@ -476,4 +476,19 @@ describe('what a screen reader finds', () => {
 
     expect(auditScreen(document.body)).toEqual([])
   })
+
+  it('speaks "Saving" while the profile is sent, and nothing before or after', async () => {
+    const { create } = open()
+    let finish: (r: unknown) => void = () => {}
+    create.mockReturnValue(new Promise((resolve) => (finish = resolve)) as never)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+
+    type(skills(), 'Excel')
+    submit()
+    await waitFor(() => expect(status.textContent).toBe('Saving'))
+
+    await act(async () => finish(ok(saved)))
+    await waitFor(() => expect(status.textContent).toBe(''))
+  })
 })

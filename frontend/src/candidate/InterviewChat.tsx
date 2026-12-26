@@ -22,7 +22,8 @@ import {
   ReadAloudSwitch,
   SpeechNotice,
 } from '../voice/VoiceControls'
-import { roleAndCompany, setupLine } from './interviewSetupLine'
+import { roleAndCompany, roleAtCompany, setupLine } from './interviewSetupLine'
+import { t as translate, useT } from '../i18n'
 
 /** The most the answer box takes (its maxLength). */
 const DRAFT_LIMIT = 4000
@@ -43,6 +44,7 @@ type Meta = {
 }
 
 export default function InterviewChat() {
+  const t = useT()
   const { sessionId } = useParams<{ sessionId: string }>()
   const navigate = useNavigate()
 
@@ -143,7 +145,7 @@ export default function InterviewChat() {
         complete: data.session_complete,
       })
     } catch (err: unknown) {
-      toast.error(errorMessage(err, "Couldn't load this interview"))
+      toast.error(errorMessage(err, translate('chat.loadFailed')))
       navigate('/candidate/interview')
     } finally {
       setLoading(false)
@@ -255,11 +257,11 @@ export default function InterviewChat() {
     const current = draftRef.current
     const joined = current.trim() === '' ? text : `${current.trimEnd()} ${text}`
     const full = joined.length > DRAFT_LIMIT
-    if (full) toast('The answer box is full, so the end of the spoken words was left out.')
+    if (full) toast(translate('chat.answerBoxFull'))
     announce(
       full
-        ? 'Your spoken answer was added to the answer box, but the box is full, so the end was left out.'
-        : 'Your spoken answer was added to the answer box.',
+        ? translate('chat.spokenAddedFull')
+        : translate('chat.spokenAdded'),
     )
     setDraft(joined.slice(0, DRAFT_LIMIT))
     setHasSpoken(true)
@@ -322,9 +324,9 @@ export default function InterviewChat() {
   async function handleWithdraw() {
     if (answerVoiceStatus !== 'idle') cancelAnswerVoice()
     if (await voice.withdrawConsent()) {
-      toast('Voice answers are off. You can still type your answers.')
+      toast(translate('chat.voiceOff'))
     } else {
-      toast.error("Couldn't turn voice answers off. Please try again.")
+      toast.error(translate('chat.voiceOffFailed'))
     }
   }
 
@@ -358,12 +360,15 @@ export default function InterviewChat() {
       // Said once, after the answer was sent. A voice that is about to read the question
       // would say it twice, so a screen reader is only told that it is coming.
       const lead = data.session_complete
-        ? 'Interview complete.'
-        : `Question ${data.question_number} of ${data.max_questions}.`
+        ? translate('chat.completeSentence')
+        : translate('chat.questionOfSentence', {
+            number: data.question_number,
+            max: data.max_questions,
+          })
       announce(
         voice.readAloud && speech.supported
-          ? `${lead} The interviewer is reading it aloud.`
-          : `${lead} ${data.question}`,
+          ? translate('chat.readingAloud', { lead })
+          : translate('chat.leadThenQuestion', { lead, question: data.question }),
       )
       setMeta((prev) =>
         prev
@@ -383,10 +388,10 @@ export default function InterviewChat() {
       // Only if nothing has been recorded since: those clips are newer and are already kept.
       if (clips.current.length === 0) clips.current = clipIds
       if (errorStatus(err) === 409) {
-        toast.error('This interview is already finished')
+        toast.error(translate('chat.alreadyFinished'))
         void load()
       } else {
-        toast.error(errorMessage(err, "Couldn't send your answer. Please try again."))
+        toast.error(errorMessage(err, translate('chat.sendFailed')))
       }
     } finally {
       setSending(false)
@@ -402,8 +407,10 @@ export default function InterviewChat() {
 
   useDocumentTitle(
     loading || !meta
-      ? 'Loading interview…'
-      : `${meta.complete ? 'Interview complete' : 'Interview'}: ${roleAndCompany(meta.role, meta.company, ' at ')}`,
+      ? t('chat.loading')
+      : t(meta.complete ? 'chat.titleComplete' : 'chat.title', {
+          place: roleAtCompany(meta.role, meta.company),
+        }),
   )
 
   const answered = messages.filter((m) => m.role === 'candidate').length
@@ -416,7 +423,7 @@ export default function InterviewChat() {
         className="min-h-screen bg-[#0B1220] text-[#8996AD] flex items-center justify-center gap-3"
       >
         <Loader2 size={20} className={SPIN} />
-        Loading interview…
+        {t('chat.loading')}
       </div>
     )
   }
@@ -446,7 +453,7 @@ export default function InterviewChat() {
           className={`${TAP_TARGET} rounded text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
         >
           <ArrowLeft size={14} />
-          Leave
+          {t('chat.leave')}
         </button>
         <div className="text-center min-w-0">
           <h1 className="text-sm font-normal truncate" style={SERIF}>
@@ -457,8 +464,8 @@ export default function InterviewChat() {
           )}
           <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-0.5">
             {meta.complete
-              ? 'Interview complete'
-              : `Question ${meta.questionNumber} of ${meta.maxQuestions}`}
+              ? t('chat.complete')
+              : t('chat.questionOf', { number: meta.questionNumber, max: meta.maxQuestions })}
           </div>
         </div>
         {canFinishEarly ? (
@@ -466,7 +473,7 @@ export default function InterviewChat() {
             onClick={() => navigate(`/candidate/interview/${sessionId}/feedback`)}
             className={`${TAP_TARGET} rounded px-2 text-xs text-[#8996AD] hover:text-[#7CFFC4] transition-colors ${FOCUS_RING}`}
           >
-            End &amp; get feedback
+            {t('chat.endAndFeedback')}
           </button>
         ) : (
           <span className="w-24" />
@@ -474,14 +481,14 @@ export default function InterviewChat() {
       </header>
       <div
         role="progressbar"
-        aria-label="Interview progress"
+        aria-label={t('chat.progress')}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={progress}
         aria-valuetext={
           meta.complete
-            ? 'Interview complete'
-            : `Question ${meta.questionNumber} of ${meta.maxQuestions}`
+            ? t('chat.complete')
+            : t('chat.questionOf', { number: meta.questionNumber, max: meta.maxQuestions })
         }
         className="h-px bg-white/[0.06] shrink-0"
       >
@@ -519,7 +526,7 @@ export default function InterviewChat() {
           {sending && (
             <div className="flex items-center gap-2 text-xs text-[#8996AD]">
               <Loader2 size={14} className={SPIN} />
-              Interviewer is thinking…
+              {t('chat.thinking')}
             </div>
           )}
           <div ref={bottomRef} />
@@ -531,14 +538,12 @@ export default function InterviewChat() {
         <div className="max-w-2xl mx-auto">
           {meta.complete ? (
             <div className="flex items-center justify-between">
-              <span className="text-sm text-[#8996AD]">
-                That's the last question. Nicely done.
-              </span>
+              <span className="text-sm text-[#8996AD]">{t('chat.lastQuestion')}</span>
               <button
                 onClick={() => navigate(`/candidate/interview/${sessionId}/feedback`)}
                 className={`${TAP_TARGET} bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors ${FOCUS_RING}`}
               >
-                See my feedback
+                {t('chat.seeFeedback')}
                 <ArrowRight size={16} />
               </button>
             </div>
@@ -574,18 +579,18 @@ export default function InterviewChat() {
                   disabled={sending}
                   rows={3}
                   maxLength={DRAFT_LIMIT}
-                  aria-label="Your answer"
+                  aria-label={t('chat.yourAnswer')}
                   aria-describedby={hasSpoken ? `${hintId} ${spokenId}` : hintId}
-                  placeholder="Type your answer…  (Enter to send, Shift+Enter for a new line)"
+                  placeholder={t('chat.answerPlaceholder')}
                   className="flex-1 resize-none bg-[#0B1220] border border-[#66728A] focus:border-[#7CFFC4] focus:ring-1 focus:ring-[#7CFFC4] outline-none rounded p-3 text-sm placeholder:text-[#8996AD] transition-colors disabled:opacity-50"
                 />
                 <p id={hintId} className="sr-only">
-                  Press Enter to send. Press Shift and Enter for a new line.
+                  {t('chat.answerHint')}
                 </p>
                 <button
                   onClick={() => void handleSend()}
                   disabled={!draft.trim() || sending}
-                  aria-label="Send answer"
+                  aria-label={t('chat.send')}
                   className={`bg-[#7CFFC4] text-[#0B1220] h-11 w-11 rounded flex items-center justify-center hover:bg-[#5DE9A8] transition-colors ${FOCUS_RING} disabled:opacity-40 disabled:cursor-not-allowed shrink-0`}
                 >
                   <Send size={16} />
@@ -631,6 +636,7 @@ function Bubble({
   /** The button that reads this question aloud, when voice is on. */
   listen?: React.ReactNode
 }) {
+  const t = useT()
   const isInterviewer = message.role === 'interviewer'
   return (
     <div className={isInterviewer ? '' : 'flex justify-end'}>
@@ -640,7 +646,7 @@ function Bubble({
             isInterviewer ? '' : 'justify-end'
           }`}
         >
-          {isInterviewer ? 'Interviewer' : 'You'}
+          {isInterviewer ? t('chat.interviewer') : t('chat.you')}
           {listen}
         </div>
         <p

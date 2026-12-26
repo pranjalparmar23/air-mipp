@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { LogOut, Plus, FileText, Briefcase, ArrowRight, Loader2, Mic } from 'lucide-react'
@@ -10,6 +10,7 @@ import {
 import ResumeUpload from '../candidate/ResumeUpload'
 import ProfileFormModal from '../candidate/ProfileFormModal'
 import { resumeCardCaption } from '../candidate/profileModel'
+import { formatShortDate, t as translate, useT } from '../i18n'
 
 type SelectionState = {
   resumeId: string | null
@@ -17,6 +18,7 @@ type SelectionState = {
 }
 
 export default function CandidateDashboard() {
+  const t = useT()
   const navigate = useNavigate()
   const [resumes, setResumes] = useState<ResumeSummary[]>([])
   const [jds, setJds] = useState<JDSummary[]>([])
@@ -38,7 +40,8 @@ export default function CandidateDashboard() {
       setResumes(resumesRes.data)
       setJds(jdsRes.data)
     } catch {
-      toast.error("Couldn't load your workspace")
+      // Said when the request fails, in the language then in use (and so not a dependency of the effect).
+      toast.error(translate('workspace.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -57,7 +60,8 @@ export default function CandidateDashboard() {
     )
   }
 
-  const statusSentence = useMemo(() => buildStatus(resumes, jds), [resumes, jds])
+  // Not memoised: it is cheap, and the words must follow the language.
+  const statusSentence = buildStatus(resumes, jds)
   const canAnalyze = selection.resumeId && selection.jdId
 
   return (
@@ -66,7 +70,7 @@ export default function CandidateDashboard() {
       <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-[#7CFFC4]">◆</span>
-          <span className="font-medium tracking-tight">AIR-MIPP</span>
+          <span className="font-medium tracking-tight">{t('common.appName')}</span>
         </div>
         <div className="flex items-center gap-6">
           <button
@@ -74,14 +78,14 @@ export default function CandidateDashboard() {
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
           >
             <Mic size={14} />
-            Mock interview
+            {t('common.mockInterview')}
           </button>
           <button
             onClick={handleLogout}
             className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
           >
             <LogOut size={14} />
-            Sign out
+            {t('common.signOut')}
           </button>
         </div>
       </nav>
@@ -89,7 +93,7 @@ export default function CandidateDashboard() {
       {/* ── Status hero ─────────────────────────────────────── */}
       <section className="px-8 py-16 border-b border-white/[0.06]">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
-          Workspace
+          {t('common.workspace')}
         </p>
         <h1
           className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
@@ -108,23 +112,23 @@ export default function CandidateDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.06]">
         {/* Resumes column */}
         <Column
-          eyebrow="Resumes"
+          eyebrow={t('workspace.resumesEyebrow')}
           count={resumes.length}
           onAdd={() => setShowUpload('resume')}
-          addLabel="Upload PDF"
-          extra={{ label: 'No resume yet?', onClick: () => setShowProfile(true) }}
+          addLabel={t('workspace.uploadPdf')}
+          extra={{ label: t('workspace.noResumeYet'), onClick: () => setShowProfile(true) }}
         >
           {loading ? (
             <ColumnSkeleton />
           ) : resumes.length === 0 ? (
             <EmptyState
               icon={<FileText size={20} />}
-              title="No resumes yet"
-              hint="Upload a PDF to get started, or type your skills if you have no resume yet."
-              cta="Upload PDF"
+              title={t('workspace.noResumesTitle')}
+              hint={t('workspace.noResumesHint')}
+              cta={t('workspace.uploadPdf')}
               onClick={() => setShowUpload('resume')}
               secondary={{
-                label: 'I have no resume yet',
+                label: t('workspace.noResumeLink'),
                 onClick: () => setShowProfile(true),
               }}
             />
@@ -146,19 +150,19 @@ export default function CandidateDashboard() {
 
         {/* JDs column */}
         <Column
-          eyebrow="Target roles"
+          eyebrow={t('workspace.rolesEyebrow')}
           count={jds.length}
           onAdd={() => setShowUpload('jd')}
-          addLabel="Add JD"
+          addLabel={t('workspace.addJd')}
         >
           {loading ? (
             <ColumnSkeleton />
           ) : jds.length === 0 ? (
             <EmptyState
               icon={<Briefcase size={20} />}
-              title="No target roles yet"
-              hint="Paste a job description to compare against."
-              cta="Add JD"
+              title={t('workspace.noRolesTitle')}
+              hint={t('workspace.noRolesHint')}
+              cta={t('workspace.addJd')}
               onClick={() => setShowUpload('jd')}
             />
           ) : (
@@ -182,13 +186,13 @@ export default function CandidateDashboard() {
       {canAnalyze && (
         <div className="fixed bottom-0 inset-x-0 border-t border-white/[0.06] bg-[#141B2D]/95 backdrop-blur px-8 py-4 flex items-center justify-between">
           <div className="text-sm text-[#8996AD]">
-            Ready to analyze this pairing
+            {t('workspace.readyToAnalyze')}
           </div>
           <button
             onClick={handleAnalyze}
             className="bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors"
           >
-            Analyze
+            {t('workspace.analyze')}
             <ArrowRight size={16} />
           </button>
         </div>
@@ -286,6 +290,7 @@ function ResumeCard({
   selected: boolean
   onSelect: () => void
 }) {
+  const t = useT()
   return (
     <button
       onClick={onSelect}
@@ -312,7 +317,7 @@ function ResumeCard({
               {resume.ats_score}
             </div>
             <div className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD] mt-0.5">
-              ATS
+              {t('workspace.ats')}
             </div>
           </div>
         )}
@@ -330,6 +335,7 @@ function JDCard({
   selected: boolean
   onSelect: () => void
 }) {
+  const t = useT()
   return (
     <button
       onClick={onSelect}
@@ -339,7 +345,7 @@ function JDCard({
         }`}
     >
       <div className="text-[10px] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
-        Added {formatDate(jd.created_at)}
+        {t('workspace.addedWhen', { when: formatDate(jd.created_at) })}
       </div>
       <div className="text-sm font-medium text-[#E7ECF3] truncate">
         {jd.title}
@@ -390,10 +396,11 @@ function EmptyState({
 }
 
 function SkeletonHero() {
+  const t = useT()
   return (
     <div className="flex items-center gap-3">
       <Loader2 size={24} className="animate-spin text-[#8996AD]" />
-      <span className="text-[#8996AD]">Loading workspace…</span>
+      <span className="text-[#8996AD]">{t('workspace.loading')}</span>
     </div>
   )
 }
@@ -416,18 +423,14 @@ function ColumnSkeleton() {
 // ═════════════════════════════════════════════════════════════
 
 function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso)
-    const now = new Date()
-    const diffMs = now.getTime() - d.getTime()
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-    if (diffDays === 0) return 'today'
-    if (diffDays === 1) return 'yesterday'
-    if (diffDays < 7) return `${diffDays} days ago`
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  } catch {
-    return ''
-  }
+  const d = new Date(iso)
+  const now = new Date()
+  const diffMs = now.getTime() - d.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  if (diffDays === 0) return translate('workspace.today')
+  if (diffDays === 1) return translate('workspace.yesterday')
+  if (diffDays < 7) return translate('workspace.daysAgo', { n: diffDays })
+  return formatShortDate(d)
 }
 
 function buildStatus(
@@ -438,33 +441,30 @@ function buildStatus(
   const jCount = jds.length
 
   if (rCount === 0 && jCount === 0) {
-    return {
-      headline: 'Set up your workspace.',
-      action:
-        'Upload a resume, or type your skills if you have none yet, and paste a target job description to begin.',
-    }
+    return { headline: translate('workspace.setUpHeadline'), action: translate('workspace.setUpAction') }
   }
 
   if (rCount === 0) {
     return {
-      headline: `${jCount} target ${plural('role', jCount)}, no resume yet.`,
-      action: 'Upload your resume, or type your skills if you have none yet, to run an analysis.',
+      headline: translate('workspace.rolesNoResume', { roles: translate('workspace.roleCount', { count: jCount }) }),
+      action: translate('workspace.rolesNoResumeAction'),
     }
   }
 
   if (jCount === 0) {
     return {
-      headline: `${rCount} ${plural('resume', rCount)}, no target roles yet.`,
-      action: 'Add a job description to compare against.',
+      headline: translate('workspace.resumesNoRoles', {
+        resumes: translate('workspace.resumeCount', { count: rCount }),
+      }),
+      action: translate('workspace.resumesNoRolesAction'),
     }
   }
 
   return {
-    headline: `${rCount} ${plural('resume', rCount)}, ${jCount} target ${plural('role', jCount)}.`,
-    action: 'Select a pairing to run analysis.',
+    headline: translate('workspace.resumesAndRoles', {
+      resumes: translate('workspace.resumeCount', { count: rCount }),
+      roles: translate('workspace.roleCount', { count: jCount }),
+    }),
+    action: translate('workspace.pairingAction'),
   }
-}
-
-function plural(word: string, n: number): string {
-  return n === 1 ? word : `${word}s`
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useT } from '../i18n'
 import {
   MAX_HOURS_PER_WEEK,
   MIN_HOURS_PER_WEEK,
@@ -21,6 +22,7 @@ export default function PlanSettings({
   busy: boolean
   onApply: (choice: PlanChoice) => void
 }) {
+  const t = useT()
   const [hoursText, setHoursText] = useState(applied.hours === null ? '' : String(applied.hours))
   const [freeOnly, setFreeOnly] = useState(applied.freeOnly)
 
@@ -36,7 +38,7 @@ export default function PlanSettings({
 
   return (
     <form
-      aria-label="Plan settings"
+      aria-label={t('planSettings.formLabel')}
       onSubmit={submit}
       className="mb-10 flex flex-wrap items-end gap-x-8 gap-y-4 rounded-lg border border-white/[0.06] px-5 py-4"
     >
@@ -45,7 +47,7 @@ export default function PlanSettings({
           htmlFor="plan-hours"
           className="block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-2"
         >
-          Hours per week
+          {t('planSettings.hoursLabel')}
         </label>
         <input
           id="plan-hours"
@@ -53,7 +55,7 @@ export default function PlanSettings({
           inputMode="numeric"
           autoComplete="off"
           value={hoursText}
-          placeholder="No limit"
+          placeholder={t('planSettings.hoursPlaceholder')}
           disabled={busy}
           aria-invalid={!parsed.ok}
           aria-describedby="plan-hours-hint"
@@ -66,8 +68,8 @@ export default function PlanSettings({
           className={`mt-1.5 text-xs ${parsed.ok ? 'text-[#8996AD]' : 'text-[#FF6B6B]'}`}
         >
           {parsed.ok
-            ? `${MIN_HOURS_PER_WEEK} to ${MAX_HOURS_PER_WEEK}, or leave empty`
-            : `Enter a whole number from ${MIN_HOURS_PER_WEEK} to ${MAX_HOURS_PER_WEEK}, or leave it empty.`}
+            ? t('planSettings.hoursHint', { min: MIN_HOURS_PER_WEEK, max: MAX_HOURS_PER_WEEK })
+            : t('planSettings.hoursError', { min: MIN_HOURS_PER_WEEK, max: MAX_HOURS_PER_WEEK })}
         </p>
       </div>
 
@@ -91,7 +93,7 @@ export default function PlanSettings({
           />
         </button>
         <span id="plan-free-label" className="text-sm text-[#E7ECF3]">
-          Free resources only
+          {t('planSettings.freeOnlyLabel')}
         </span>
       </div>
 
@@ -101,7 +103,7 @@ export default function PlanSettings({
           disabled={!canUpdate}
           className="rounded border border-[#7CFFC4]/40 px-4 py-2 text-sm text-[#7CFFC4] transition-colors hover:bg-[#7CFFC4]/10 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-[#8996AD] disabled:hover:bg-transparent"
         >
-          {busy ? 'Updating…' : 'Update plan'}
+          {busy ? t('planSettings.updating') : t('planSettings.update')}
         </button>
       </div>
     </form>

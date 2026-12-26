@@ -3,6 +3,7 @@ import axios from 'axios'
 import toast from 'react-hot-toast'
 import { Loader2, Plus, X } from 'lucide-react'
 import { candidateAPI } from '../services/api'
+import { useT } from '../i18n'
 import {
   EMPTY_EDUCATION_ROW,
   MAX_CERTIFICATIONS,
@@ -31,6 +32,7 @@ const INPUT =
   'w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
 
 export default function ProfileFormModal({ onClose, onSuccess }: Props) {
+  const t = useT()
   const [form, setForm] = useState<ProfileForm>(emptyForm)
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [general, setGeneral] = useState<string | null>(null)
@@ -68,7 +70,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
     setSaving(true)
     try {
       await candidateAPI.createProfile(check.request)
-      toast.success('Profile added to your workspace')
+      toast.success(t('profileForm.added'))
       onSuccess()
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
@@ -94,21 +96,21 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
         <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
           <div>
             <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
-              No resume yet
+              {t('profileForm.eyebrow')}
             </div>
             <h2
               id="profile-title"
               className="text-2xl text-[#E7ECF3] leading-tight"
               style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
             >
-              Tell us what you know
+              {t('profileForm.title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={18} />
           </button>
@@ -116,24 +118,23 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
 
         <form onSubmit={handleSubmit} noValidate className="p-6">
           <p className="text-xs text-[#8996AD] mb-5 leading-relaxed">
-            You can use everything here without a resume. We compare the skills you type with
-            the role you pick, so the score rests on them and not on a resume.
+            {t('profileForm.intro')}
           </p>
 
           <div className="space-y-4">
             <Field
               id="profile-skills"
-              label="Skills"
-              hint={`${skillCount} / ${MAX_SKILLS}`}
+              label={t('profileForm.skills')}
+              hint={t('profileForm.countOf', { n: skillCount, max: MAX_SKILLS })}
               error={errors.skills}
-              help="Separate with commas or new lines."
+              help={t('profileForm.separateHelp')}
             >
               <textarea
                 id="profile-skills"
                 value={form.skills}
                 onChange={(e) => change('skills', e.target.value)}
                 rows={4}
-                placeholder="Customer service, Excel, Data entry"
+                placeholder={t('profileForm.skillsPlaceholder')}
                 aria-invalid={errors.skills !== undefined}
                 aria-describedby="profile-skills-note"
                 className={`${INPUT} resize-none`}
@@ -142,9 +143,9 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
 
             <Field
               id="profile-years"
-              label="Years of relevant work"
+              label={t('profileForm.years')}
               error={errors.years}
-              help="Leave empty if you are a fresher."
+              help={t('profileForm.yearsHelp')}
             >
               <input
                 id="profile-years"
@@ -159,7 +160,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
               />
             </Field>
 
-            <Field id="profile-education-0" label="Education" error={errors.education} group>
+            <Field id="profile-education-0" label={t('profileForm.education')} error={errors.education} group>
               <div className="space-y-2">
                 {form.education.map((row, i) => (
                   <div key={i} className="flex items-start gap-2">
@@ -168,24 +169,24 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                         type="text"
                         value={row.institution}
                         onChange={(e) => changeRow(i, 'institution', e.target.value)}
-                        placeholder="School or college"
-                        aria-label={`School or college ${i + 1}`}
+                        placeholder={t('profileForm.institutionPlaceholder')}
+                        aria-label={t('profileForm.institutionLabel', { n: i + 1 })}
                         className={INPUT}
                       />
                       <input
                         type="text"
                         value={row.degree}
                         onChange={(e) => changeRow(i, 'degree', e.target.value)}
-                        placeholder="Degree or course"
-                        aria-label={`Degree or course ${i + 1}`}
+                        placeholder={t('profileForm.degreePlaceholder')}
+                        aria-label={t('profileForm.degreeLabel', { n: i + 1 })}
                         className={INPUT}
                       />
                       <input
                         type="text"
                         value={row.field}
                         onChange={(e) => changeRow(i, 'field', e.target.value)}
-                        placeholder="Subject"
-                        aria-label={`Subject ${i + 1}`}
+                        placeholder={t('profileForm.subjectPlaceholder')}
+                        aria-label={t('profileForm.subjectLabel', { n: i + 1 })}
                         className={INPUT}
                       />
                     </div>
@@ -198,7 +199,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                         )
                       }
                       className="text-[#8996AD] hover:text-[#E7ECF3] p-2 transition-colors"
-                      aria-label={`Remove education line ${i + 1}`}
+                      aria-label={t('profileForm.removeEducation', { n: i + 1 })}
                     >
                       <X size={14} />
                     </button>
@@ -213,7 +214,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                     className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
                   >
                     <Plus size={12} />
-                    Add education
+                    {t('profileForm.addEducation')}
                   </button>
                 )}
               </div>
@@ -221,30 +222,39 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
 
             <Field
               id="profile-certifications"
-              label="Certificates and licences"
-              hint={certificateCount > 0 ? `${certificateCount} / ${MAX_CERTIFICATIONS}` : undefined}
+              label={t('profileForm.certifications')}
+              hint={
+                certificateCount > 0
+                  ? t('profileForm.countOf', { n: certificateCount, max: MAX_CERTIFICATIONS })
+                  : undefined
+              }
               error={errors.certifications}
-              help="Optional. Separate with commas or new lines."
+              help={t('profileForm.certificationsHelp')}
             >
               <textarea
                 id="profile-certifications"
                 value={form.certifications}
                 onChange={(e) => change('certifications', e.target.value)}
                 rows={2}
-                placeholder="Tally, Basic life support"
+                placeholder={t('profileForm.certificationsPlaceholder')}
                 aria-invalid={errors.certifications !== undefined}
                 aria-describedby="profile-certifications-note"
                 className={`${INPUT} resize-none`}
               />
             </Field>
 
-            <Field id="profile-name" label="Name" error={errors.name} help="Optional.">
+            <Field
+              id="profile-name"
+              label={t('profileForm.name')}
+              error={errors.name}
+              help={t('profileForm.nameHelp')}
+            >
               <input
                 id="profile-name"
                 type="text"
                 value={form.name}
                 onChange={(e) => change('name', e.target.value)}
-                placeholder="How this profile is listed"
+                placeholder={t('profileForm.namePlaceholder')}
                 aria-invalid={errors.name !== undefined}
                 aria-describedby="profile-name-note"
                 className={INPUT}
@@ -265,7 +275,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
               disabled={saving}
               className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -275,10 +285,10 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
               {saving ? (
                 <>
                   <Loader2 size={14} className="animate-spin" />
-                  Saving
+                  {t('profileForm.saving')}
                 </>
               ) : (
-                'Save profile'
+                t('profileForm.save')
               )}
             </button>
           </div>

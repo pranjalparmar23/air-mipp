@@ -3,8 +3,12 @@ import toast from 'react-hot-toast'
 import { X, Upload, FileText, Loader2, AlertCircle } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import axios from 'axios'
+import { Trans, formatDecimal, t, useT } from '../i18n'
 
 type Mode = 'resume' | 'jd'
+
+/** A pasted job description shorter than this is too short to analyse. */
+const MIN_JD_CHARS = 20
 
 interface Props {
   mode: Mode
@@ -35,10 +39,11 @@ export default function ResumeUpload({ mode, onClose, onSuccess }: Props) {
 // ═════════════════════════════════════════════════════════════
 
 function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
+  const t = useT()
   const config =
     mode === 'resume'
-      ? { eyebrow: 'Add resume', title: 'Upload a PDF' }
-      : { eyebrow: 'Add target role', title: 'Paste a job description' }
+      ? { eyebrow: t('resume.addResumeEyebrow'), title: t('resume.addResumeTitle') }
+      : { eyebrow: t('resume.addRoleEyebrow'), title: t('resume.addRoleTitle') }
 
   return (
     <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
@@ -56,7 +61,7 @@ function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
       <button
         onClick={onClose}
         className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
-        aria-label="Close"
+        aria-label={t('common.close')}
       >
         <X size={18} />
       </button>
@@ -69,6 +74,7 @@ function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
 // ═════════════════════════════════════════════════════════════
 
 function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
+  const t = useT()
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -76,11 +82,11 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
 
   function validateAndSet(f: File): boolean {
     if (f.type !== 'application/pdf') {
-      toast.error('Only PDF files are supported')
+      toast.error(t('resume.onlyPdf'))
       return false
     }
     if (f.size > 5 * 1024 * 1024) {
-      toast.error('File exceeds 5 MB limit')
+      toast.error(t('resume.tooBig'))
       return false
     }
     setFile(f)
@@ -105,14 +111,14 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
     try {
       const res = await candidateAPI.uploadResume(file)
       if (res.data.parse_error) {
-        toast('Uploaded, but some fields need review.', { icon: '⚠️' })
+        toast(t('resume.uploadedReview'), { icon: '⚠️' })
       } else {
-        toast.success('Resume added to your workspace')
+        toast.success(t('resume.resumeAdded'))
       }
       onSuccess()
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-      toast.error(typeof detail === 'string' ? detail : 'Upload failed')
+      toast.error(typeof detail === 'string' ? detail : t('resume.uploadFailed'))
     } finally {
       setUploading(false)
     }
@@ -143,20 +149,19 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
           />
           <Upload size={22} className="mx-auto mb-3 text-[#8996AD]" />
           <div className="text-sm text-[#E7ECF3] mb-1">
-            Drop a PDF here, or <span className="text-[#7CFFC4]">browse</span>
+            <Trans
+              i18nKey="resume.dropPdf"
+              components={{ browse: <span className="text-[#7CFFC4]" /> }}
+            />
           </div>
-          <div className="text-xs text-[#8996AD]">
-            Max 5 MB · text-based PDFs only
-          </div>
+          <div className="text-xs text-[#8996AD]">{t('resume.limits')}</div>
         </label>
       ) : (
         <FilePreview file={file} onClear={() => setFile(null)} />
       )}
 
       <div className="mt-5 flex items-center justify-between text-xs text-[#8996AD]">
-        <InlineTip
-          text="Scanned images won't parse. Export your resume as text-based PDF."
-        />
+        <InlineTip text={t('resume.scannedTip')} />
       </div>
 
       <div className="mt-6 flex justify-end gap-2">
@@ -165,7 +170,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
           disabled={!file || uploading}
           className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          Clear
+          {t('resume.clear')}
         </button>
         <button
           onClick={handleUpload}
@@ -175,10 +180,10 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
           {uploading ? (
             <>
               <Loader2 size={14} className="animate-spin" />
-              Uploading
+              {t('resume.uploading')}
             </>
           ) : (
-            'Add to workspace'
+            t('resume.addToWorkspace')
           )}
         </button>
       </div>
@@ -187,6 +192,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
 }
 
 function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
+  const t = useT()
   return (
     <div className="border border-white/[0.08] rounded-lg p-4 flex items-center gap-3">
       <div className="w-10 h-10 rounded bg-[#7CFFC4]/[0.08] text-[#7CFFC4] flex items-center justify-center shrink-0">
@@ -201,7 +207,7 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
       <button
         onClick={onClear}
         className="text-[#8996AD] hover:text-[#E7ECF3] p-1 transition-colors"
-        aria-label="Remove file"
+        aria-label={t('resume.removeFile')}
       >
         <X size={16} />
       </button>
@@ -214,11 +220,12 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
 // ═════════════════════════════════════════════════════════════
 
 function JDComposer({ onSuccess }: { onSuccess: () => void }) {
+  const t = useT()
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const textOK = text.trim().length >= 20
+  const textOK = text.trim().length >= MIN_JD_CHARS
   const titleOK = title.trim().length >= 1
   const canSubmit = textOK && titleOK && !submitting
 
@@ -231,16 +238,14 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
         raw_text: text.trim(),
       })
       if (res.data.parse_error) {
-        toast('Added, but some fields need review.', { icon: '⚠️' })
+        toast(t('resume.addedReview'), { icon: '⚠️' })
       } else {
-        toast.success('Target role added')
+        toast.success(t('resume.roleAdded'))
       }
       onSuccess()
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-      toast.error(
-        typeof detail === 'string' ? detail : "Couldn't save this role",
-      )
+      toast.error(typeof detail === 'string' ? detail : t('resume.roleSaveFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -249,28 +254,28 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="p-6">
       <div className="space-y-4">
-        <Field label="Title" hint="Your reference — how you'll spot this role later.">
+        <Field label={t('resume.titleLabel')} hint={t('resume.titleHint')}>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Senior Backend @ Stripe"
+            placeholder={t('resume.titlePlaceholder')}
             className="w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors"
           />
         </Field>
 
         <Field
-          label="Job description"
+          label={t('resume.jdLabel')}
           hint={
             textOK
-              ? `${text.trim().length} chars`
-              : `${text.trim().length} / 20 chars minimum`
+              ? t('resume.chars', { n: text.trim().length })
+              : t('resume.charsMinimum', { n: text.trim().length, min: MIN_JD_CHARS })
           }
         >
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Paste the full job description — responsibilities, requirements, nice-to-haves."
+            placeholder={t('resume.jdPlaceholder')}
             rows={9}
             className="w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors resize-none"
           />
@@ -286,7 +291,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
           disabled={submitting || (!title && !text)}
           className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          Clear
+          {t('resume.clear')}
         </button>
         <button
           onClick={handleSubmit}
@@ -296,10 +301,10 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
           {submitting ? (
             <>
               <Loader2 size={14} className="animate-spin" />
-              Analyzing
+              {t('resume.analyzing')}
             </>
           ) : (
-            'Add to workspace'
+            t('resume.addToWorkspace')
           )}
         </button>
       </div>
@@ -345,7 +350,7 @@ function InlineTip({ text }: { text: string }) {
 // ═════════════════════════════════════════════════════════════
 
 function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes < 1024) return t('resume.sizeBytes', { n: bytes })
+  if (bytes < 1024 * 1024) return t('resume.sizeKb', { n: formatDecimal(bytes / 1024, 1) })
+  return t('resume.sizeMb', { n: formatDecimal(bytes / (1024 * 1024), 1) })
 }

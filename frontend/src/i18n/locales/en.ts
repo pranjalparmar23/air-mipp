@@ -324,6 +324,7 @@ export const en = {
     tabAts: 'ATS score',
     tabGap: 'Skill gap',
     tabPlan: 'Learning plan',
+    tabsLabel: 'Parts of the analysis',
     loadingAnalysis: 'Loading analysis...',
     outOf100: 'out of 100',
     matched: 'Matched',
@@ -377,6 +378,14 @@ export const en = {
     registerFailed: 'Registration failed',
     haveAccount: 'Already have an account?',
     signInLink: 'Sign in',
+  },
+  // The name of each screen in the browser tab, which a screen reader reads first.
+  pageTitle: {
+    signIn: 'Sign in',
+    register: 'Create an account',
+    workspace: 'Your workspace',
+    analysis: 'Resume analysis',
+    interviewSetup: 'Set up a mock interview',
   },
   jobs: {
     recruiter: 'Recruiter',

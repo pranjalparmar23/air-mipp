@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerLanguage, setLanguage } from '../i18n'
+import { auditScreen } from '../shared/screenAuditFixture'
 import { authAPI } from '../services/api'
 import Login from './Login'
 import Register from './Register'
@@ -38,6 +39,7 @@ registerLanguage(
       invalidInput: 'XX-invalid',
       registerFailed: 'XX-register-failed',
     },
+    pageTitle: { signIn: 'XX-sign-in-page', register: 'XX-register-page' },
   },
 )
 
@@ -273,5 +275,48 @@ describe('the sign-in screens follow the language', () => {
     register.mockResolvedValueOnce({ data: {} } as AxiosResponse)
     submit('XX-create-account')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('XX-created'))
+  })
+})
+
+describe('what a screen reader finds (Phase 9, task 13)', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('on the sign-in page: one main, one h1, a name on everything, and a page title', () => {
+    const { container } = renderAt('/login')
+
+    expect(auditScreen(container, { page: true })).toEqual([])
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Sign in to your account')
+    expect(screen.getByRole('main').contains(screen.getByLabelText('Email'))).toBe(true)
+    expect(document.title).toBe('Sign in')
+  })
+
+  it('on the register page: the same, and the role is a labelled group of two toggle buttons', () => {
+    const { container } = renderAt('/register')
+
+    expect(auditScreen(container, { page: true })).toEqual([])
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create Account')
+    expect(document.title).toBe('Create an account')
+
+    const group = screen.getByRole('group', { name: 'I am a' })
+    const [candidate, recruiter] = Array.from(group.querySelectorAll('button'))
+    expect([candidate!.getAttribute('aria-pressed'), recruiter!.getAttribute('aria-pressed')]).toEqual(['true', 'false'])
+
+    fireEvent.click(recruiter!)
+
+    expect([candidate!.getAttribute('aria-pressed'), recruiter!.getAttribute('aria-pressed')]).toEqual(['false', 'true'])
+  })
+
+  it('gives the title in the language of the screen, and takes it away with the screen', async () => {
+    const { unmount } = renderAt('/login')
+
+    await act(async () => {
+      await setLanguage('xx')
+    })
+    expect(document.title).toBe('XX-sign-in-page')
+
+    unmount()
+    expect(document.title).toBe('The app')
   })
 })

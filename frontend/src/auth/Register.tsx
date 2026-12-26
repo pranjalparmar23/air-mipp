@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authAPI } from '../services/api'
 import toast from 'react-hot-toast'
@@ -7,6 +7,7 @@ import axios from 'axios'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -17,6 +18,8 @@ export default function Register() {
   const [role, setRole] = useState<Role>('candidate')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const roleLabelId = useId()
+  useDocumentTitle(t('pageTitle.register'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -51,7 +54,7 @@ export default function Register() {
       <div className="absolute top-4 right-4">
         <LanguageSwitcher tone="light" />
       </div>
-      <div className="max-w-md w-full">
+      <main className="max-w-md w-full">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">{t('auth.createAccount')}</h1>
           <p className="text-slate-600 mt-2">{t('auth.tagline')}</p>
@@ -60,18 +63,20 @@ export default function Register() {
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">{t('auth.iAmA')}</label>
-              <div className="grid grid-cols-2 gap-3">
+              <span id={roleLabelId} className="block text-sm font-medium text-slate-700 mb-2">
+                {t('auth.iAmA')}
+              </span>
+              <div role="group" aria-labelledby={roleLabelId} className="grid grid-cols-2 gap-3">
                 <RoleButton
                   active={role === 'candidate'}
-                  icon={<GraduationCap className="w-5 h-5" />}
+                  icon={<GraduationCap className="w-5 h-5" aria-hidden="true" />}
                   label={t('auth.candidate')}
                   hint={t('auth.candidateHint')}
                   onClick={() => setRole('candidate')}
                 />
                 <RoleButton
                   active={role === 'recruiter'}
-                  icon={<Briefcase className="w-5 h-5" />}
+                  icon={<Briefcase className="w-5 h-5" aria-hidden="true" />}
                   label={t('auth.recruiter')}
                   hint={t('auth.recruiterHint')}
                   onClick={() => setRole('recruiter')}
@@ -120,12 +125,12 @@ export default function Register() {
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   {t('auth.creatingAccount')}
                 </>
               ) : (
                 <>
-                  <UserPlus className="w-4 h-4" />
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
                   {t('auth.createAccount')}
                 </>
               )}
@@ -142,7 +147,7 @@ export default function Register() {
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
@@ -160,6 +165,7 @@ function RoleButton({ active, icon, label, hint, onClick }: RoleButtonProps) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`flex flex-col items-start gap-1.5 p-3.5 rounded-lg border-2 text-left transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT} ${
         active

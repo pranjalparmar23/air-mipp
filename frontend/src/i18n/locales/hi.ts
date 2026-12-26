@@ -329,6 +329,7 @@ export const hi: Catalog = {
     tabAts: 'ATS स्कोर',
     tabGap: 'कौशल का अंतर',
     tabPlan: 'सीखने की योजना',
+    tabsLabel: 'विश्लेषण के हिस्से',
     loadingAnalysis: 'विश्लेषण लोड हो रहा है...',
     outOf100: '100 में से',
     matched: 'मेल खाए',
@@ -382,6 +383,13 @@ export const hi: Catalog = {
     registerFailed: 'पंजीकरण नहीं हो सका',
     haveAccount: 'पहले से खाता है?',
     signInLink: 'साइन इन करें',
+  },
+  pageTitle: {
+    signIn: 'साइन इन करें',
+    register: 'खाता बनाएँ',
+    workspace: 'आपका वर्कस्पेस',
+    analysis: 'रिज़्यूमे का विश्लेषण',
+    interviewSetup: 'मॉक इंटरव्यू की तैयारी',
   },
   jobs: {
     recruiter: 'रिक्रूटर',

@@ -7,6 +7,7 @@ import { Loader2, LogIn } from 'lucide-react'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -24,6 +25,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  useDocumentTitle(t('pageTitle.signIn'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -60,10 +62,10 @@ export default function Login() {
       <div className="absolute top-4 right-4">
         <LanguageSwitcher tone="light" />
       </div>
-      <div className="max-w-md w-full">
+      <main className="max-w-md w-full">
         <div className="text-center mb-8">
-          <h4 className="text-2xl font-bold text-slate-900">{t('auth.tagline')}</h4>
-          <p className="text-slate-600 mt-2">{t('auth.signInTitle')}</p>
+          <p className="text-2xl font-bold text-slate-900">{t('auth.tagline')}</p>
+          <h1 className="text-slate-600 mt-2">{t('auth.signInTitle')}</h1>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
@@ -107,12 +109,12 @@ export default function Login() {
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   {t('auth.signingIn')}
                 </>
               ) : (
                 <>
-                  <LogIn className="w-4 h-4" />
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
                   {t('auth.signIn')}
                 </>
               )}
@@ -129,7 +131,7 @@ export default function Login() {
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

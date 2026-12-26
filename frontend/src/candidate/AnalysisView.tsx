@@ -139,7 +139,7 @@ export default function AnalysisView() {
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3]">
       {/* ── Nav ─────────────────────────────────────────────── */}
-      <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center gap-4">
+      <nav className="border-b border-white/[0.06] px-8 py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           onClick={() => navigate('/candidate')}
           className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}

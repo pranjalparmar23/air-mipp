@@ -222,7 +222,7 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
         <FileText size={18} aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="text-sm text-[#E7ECF3] truncate">{file.name}</div>
+        <div className="text-sm text-[#E7ECF3] break-words">{file.name}</div>
         <div className="text-xs text-[#8996AD]">
           {formatFileSize(file.size)}
         </div>

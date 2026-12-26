@@ -182,7 +182,7 @@ export default function InterviewSetup() {
 
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3] font-sans pb-28">
-      <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
+      <nav className="border-b border-white/[0.06] px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <button
           onClick={() => navigate('/candidate')}
           className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors rounded ${TAP_TARGET} ${FOCUS_RING}`}
@@ -474,8 +474,8 @@ export default function InterviewSetup() {
         )}
       </main>
 
-      <div className="fixed bottom-0 inset-x-0 border-t border-white/[0.06] bg-[#141B2D]/95 backdrop-blur px-8 py-4 flex items-center justify-between">
-        <div className="text-sm text-[#8996AD] truncate pr-4">
+      <div className="fixed bottom-0 inset-x-0 border-t border-white/[0.06] bg-[#141B2D]/95 backdrop-blur px-8 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-48 break-words text-sm text-[#8996AD]">
           {roleText ? (
             <span className="text-[#E7ECF3]">{summary.join(' · ')}</span>
           ) : (

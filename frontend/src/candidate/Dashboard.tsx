@@ -74,12 +74,12 @@ export default function CandidateDashboard() {
     // from covering the last cards (and what has the focus).
     <div className={`min-h-screen bg-[#0B1220] text-[#E7ECF3] font-sans ${canAnalyze ? 'pb-24' : ''}`}>
       {/* ── Nav ─────────────────────────────────────────────── */}
-      <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
+      <nav className="border-b border-white/[0.06] px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-[#7CFFC4]">◆</span>
           <span className="font-medium tracking-tight">{t('common.appName')}</span>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <LanguageSwitcher />
           <button
             onClick={() => navigate('/candidate/interview')}
@@ -196,7 +196,7 @@ export default function CandidateDashboard() {
 
       {/* ── Analyze bar (fixed bottom when both selected) ──── */}
       {canAnalyze && (
-        <div className="fixed bottom-0 inset-x-0 border-t border-white/[0.06] bg-[#141B2D]/95 backdrop-blur px-8 py-4 flex items-center justify-between">
+        <div className="fixed bottom-0 inset-x-0 border-t border-white/[0.06] bg-[#141B2D]/95 backdrop-blur px-8 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="text-sm text-[#8996AD]">
             {t('workspace.readyToAnalyze')}
           </div>
@@ -271,7 +271,7 @@ function Column({
             {count}
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {extra && (
             <button
               onClick={extra.onClick}
@@ -318,7 +318,7 @@ function ResumeCard({
           <div className="text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
             {resumeCardCaption(resume, formatDate(resume.created_at))}
           </div>
-          <div className="text-sm font-medium text-[#E7ECF3] truncate">
+          <div className="text-sm font-medium text-[#E7ECF3] break-words">
             {resume.name}
           </div>
         </div>
@@ -362,7 +362,7 @@ function JDCard({
       <div className="text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
         {t('workspace.addedWhen', { when: formatDate(jd.created_at) })}
       </div>
-      <div className="text-sm font-medium text-[#E7ECF3] truncate">
+      <div className="text-sm font-medium text-[#E7ECF3] break-words">
         {jd.title}
       </div>
     </button>

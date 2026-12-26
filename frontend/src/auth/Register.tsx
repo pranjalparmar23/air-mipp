@@ -75,7 +75,7 @@ export default function Register() {
               <span id={roleLabelId} className="block text-sm font-medium text-slate-700 mb-2">
                 {t('auth.iAmA')}
               </span>
-              <div role="group" aria-labelledby={roleLabelId} className="grid grid-cols-2 gap-3">
+              <div role="group" aria-labelledby={roleLabelId} className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
                 <RoleButton
                   active={role === 'candidate'}
                   icon={<GraduationCap className="w-5 h-5" aria-hidden="true" />}

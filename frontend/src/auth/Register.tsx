@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authAPI } from '../services/api'
 import toast from 'react-hot-toast'
@@ -6,6 +6,9 @@ import { Loader2, UserPlus, Briefcase, GraduationCap } from 'lucide-react'
 import axios from 'axios'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
+import { FOCUS_RING_LIGHT, SPIN, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -15,13 +18,20 @@ export default function Register() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('candidate')
   const [loading, setLoading] = useState(false)
+  // What went wrong, kept on the screen (a toast is gone in a few seconds), and whether it is about the password.
+  const [error, setError] = useState<{ message: string; password: boolean } | null>(null)
   const navigate = useNavigate()
+  const roleLabelId = useId()
+  useDocumentTitle(t('pageTitle.register'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError(null)
 
     if (password.length < 8) {
-      toast.error(translate('auth.passwordTooShort'))
+      const message = translate('auth.passwordTooShort')
+      setError({ message, password: true })
+      toast.error(message)
       return
     }
 
@@ -34,12 +44,15 @@ export default function Register() {
       navigate('/login')
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+      let message: string
       if (Array.isArray(detail)) {
         // Pydantic validation error array
-        toast.error(detail[0]?.msg || translate('auth.invalidInput'))
+        message = detail[0]?.msg || translate('auth.invalidInput')
       } else {
-        toast.error(typeof detail === 'string' ? detail : translate('auth.registerFailed'))
+        message = typeof detail === 'string' ? detail : translate('auth.registerFailed')
       }
+      setError({ message, password: false })
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -50,27 +63,29 @@ export default function Register() {
       <div className="absolute top-4 right-4">
         <LanguageSwitcher tone="light" />
       </div>
-      <div className="max-w-md w-full">
+      <main className="max-w-md w-full">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">{t('auth.createAccount')}</h1>
-          <p className="text-slate-500 mt-2">{t('auth.tagline')}</p>
+          <p className="text-slate-600 mt-2">{t('auth.tagline')}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">{t('auth.iAmA')}</label>
-              <div className="grid grid-cols-2 gap-3">
+              <span id={roleLabelId} className="block text-sm font-medium text-slate-700 mb-2">
+                {t('auth.iAmA')}
+              </span>
+              <div role="group" aria-labelledby={roleLabelId} className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
                 <RoleButton
                   active={role === 'candidate'}
-                  icon={<GraduationCap className="w-5 h-5" />}
+                  icon={<GraduationCap className="w-5 h-5" aria-hidden="true" />}
                   label={t('auth.candidate')}
                   hint={t('auth.candidateHint')}
                   onClick={() => setRole('candidate')}
                 />
                 <RoleButton
                   active={role === 'recruiter'}
-                  icon={<Briefcase className="w-5 h-5" />}
+                  icon={<Briefcase className="w-5 h-5" aria-hidden="true" />}
                   label={t('auth.recruiter')}
                   hint={t('auth.recruiterHint')}
                   onClick={() => setRole('recruiter')}
@@ -88,9 +103,12 @@ export default function Register() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setError(null)
+                }}
                 placeholder={t('auth.emailPlaceholder')}
-                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
             </div>
 
@@ -105,40 +123,58 @@ export default function Register() {
                 required
                 minLength={8}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={error?.password === true}
+                aria-describedby={error?.password ? 'password-help register-error' : 'password-help'}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setError(null)
+                }}
                 placeholder={t('auth.passwordPlaceholder')}
-                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
-              <p className="text-xs text-slate-400 mt-1.5">{t('auth.passwordHelp')}</p>
+              <p id="password-help" className="text-xs text-slate-600 mt-1.5">
+                {t('auth.passwordHelp')}
+              </p>
             </div>
+
+            {error !== null && (
+              <p id="register-error" className="text-sm text-red-700">
+                {error.message}
+              </p>
+            )}
+
+            <LiveStatus message={loading ? t('auth.creatingAccount') : ''} />
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className={`w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT}`}
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className={`w-4 h-4 ${SPIN}`} aria-hidden="true" />
                   {t('auth.creatingAccount')}
                 </>
               ) : (
                 <>
-                  <UserPlus className="w-4 h-4" />
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
                   {t('auth.createAccount')}
                 </>
               )}
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-500 mt-6">
+          <p className="text-center text-sm text-slate-600 mt-6">
             {t('auth.haveAccount')}{' '}
-            <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
+            <Link
+              to="/login"
+              className={`text-blue-600 hover:text-blue-700 font-medium rounded ${FOCUS_RING_LIGHT}`}
+            >
               {t('auth.signInLink')}
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
@@ -156,17 +192,18 @@ function RoleButton({ active, icon, label, hint, onClick }: RoleButtonProps) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`flex flex-col items-start gap-1.5 p-3.5 rounded-lg border-2 text-left transition-colors ${
+      className={`flex flex-col items-start gap-1.5 p-3.5 rounded-lg border-2 text-left transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT} ${
         active
           ? 'border-blue-600 bg-blue-50 text-blue-900'
           : 'border-slate-200 hover:border-slate-300 text-slate-600'
       }`}
     >
-      <div className={active ? 'text-blue-600' : 'text-slate-400'}>{icon}</div>
+      <div className={active ? 'text-blue-600' : 'text-slate-600'}>{icon}</div>
       <div>
         <div className="text-sm font-semibold">{label}</div>
-        <div className="text-xs text-slate-500">{hint}</div>
+        <div className="text-xs text-slate-600">{hint}</div>
       </div>
     </button>
   )

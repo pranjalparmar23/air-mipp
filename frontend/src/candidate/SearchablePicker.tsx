@@ -71,7 +71,7 @@ export default function SearchablePicker({
 
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+      <legend className="block text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
         {legend}
       </legend>
 
@@ -97,14 +97,14 @@ export default function SearchablePicker({
               placeholder={t('picker.searchPlaceholder')}
               maxLength={60}
               autoComplete="off"
-              className={`w-full bg-transparent border-b border-white/[0.12] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-8 py-2 placeholder:text-[#8996AD]/60 transition-colors ${TAP_TARGET}`}
+              className={`w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-11 py-2 placeholder:text-[#8996AD] transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
             />
             {query !== '' && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={t('picker.clearSearch')}
-                className={`absolute right-0 top-1/2 -translate-y-1/2 rounded text-[#8996AD] hover:text-[#E7ECF3] p-1 ${FOCUS_RING}`}
+                className={`absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center rounded text-[#8996AD] hover:text-[#E7ECF3] ${TAP_TARGET} ${FOCUS_RING}`}
               >
                 <X size={14} aria-hidden="true" />
               </button>
@@ -150,7 +150,7 @@ export default function SearchablePicker({
             <span className={cards ? 'text-sm' : ''}>
               {item.label}
               {notes[item.id] && (
-                <span className="ml-2 text-[10px] uppercase tracking-wider text-[#7CFFC4]">
+                <span className="ml-2 text-[0.6875rem] uppercase tracking-wider text-[#7CFFC4]">
                   {notes[item.id]}
                 </span>
               )}

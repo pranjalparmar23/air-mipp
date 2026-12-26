@@ -16,6 +16,7 @@ import {
   type InterviewSuggestion,
   type VoiceConfig,
 } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import InterviewSetup from './InterviewSetup'
 import { interviewOptions } from './interviewOptionsFixture'
 
@@ -273,7 +274,7 @@ describe('InterviewSetup: the lists come from the server', () => {
   it('shows that the choices are loading, and cannot start until they are', async () => {
     mount({ options: 'pending' })
 
-    expect(screen.getByRole('status').textContent).toContain('Loading the interview choices')
+    expect(screen.getByText(/Loading the interview choices/).getAttribute('role')).toBe('status')
     typeRole('Staff Nurse')
     expect(disabled(startButton())).toBe(true)
     expect(screen.queryByRole('group', { name: 'Field' })).toBeNull()
@@ -1233,5 +1234,70 @@ describe('InterviewSetup: the server refuses', () => {
     expect(radio(/^Healthcare/).checked).toBe(true)
     expect(radio('Senior').checked).toBe(true)
     expect(radio(/^Panel interview/).checked).toBe(true)
+  })
+})
+
+// ── What a screen reader finds (Phase 9, task 13) ─────────────────────────────
+
+describe('what a screen reader finds', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('is a page with one main, one h1, a name on everything and a title', async () => {
+    mount({ voice: true })
+    await lists()
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getByRole('main')).toBeTruthy()
+    expect(document.title).toBe('Set up a mock interview')
+  })
+
+  it('has a name on everything while the lists are still coming', () => {
+    mount({ options: 'pending' })
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('has a name on everything when the lists did not come', async () => {
+    mount({ options: new Error('down') })
+    await screen.findByRole('button', { name: /Try again/ })
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('has a name on everything with the first messages showing', async () => {
+    mount()
+    await lists()
+    fireEvent.click(startButton())
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+})
+
+// What is said aloud while the interview is prepared (Phase 9, task 13, step 4).
+describe('what a screen reader is told while the interview is prepared', () => {
+  const spoken = () => screen.getByRole('main').querySelector('[role="status"]') as HTMLElement
+
+  it('says "Preparing your interviewer…" while it starts, and nothing before', async () => {
+    mount({ start: 'pending' })
+    await lists()
+    expect(spoken().textContent).toBe('')
+
+    typeRole('Staff Nurse')
+    fireEvent.click(startButton())
+
+    await waitFor(() => expect(spoken().textContent).toBe('Preparing your interviewer…'))
+  })
+
+  it('says nothing again when the start is refused', async () => {
+    mount({ start: () => Promise.reject(new Error('down')) })
+    await lists()
+    typeRole('Staff Nurse')
+
+    fireEvent.click(startButton())
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(spoken().textContent).toBe('')
   })
 })

@@ -10,6 +10,7 @@ import {
   type LearningPlanResponse,
   type RoadmapWeek,
 } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import AnalysisView from './AnalysisView'
 
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: vi.fn() }) }))
@@ -79,7 +80,7 @@ function open(first: LearningPlanResponse | Error | Promise<AxiosResponse<Learni
 async function openPlan(first?: LearningPlanResponse | Error | Promise<AxiosResponse<LearningPlanResponse>>) {
   const get = open(first)
   await screen.findByText('70')
-  fireEvent.click(screen.getByRole('button', { name: /Learning plan/ }))
+  fireEvent.click(screen.getByRole('tab', { name: /Learning plan/ }))
   return get
 }
 
@@ -214,8 +215,8 @@ describe('the first plan', () => {
     const get = await openPlan()
     await screen.findByText('Triage basics')
 
-    fireEvent.click(screen.getByRole('button', { name: /ATS score/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Learning plan/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /ATS score/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Learning plan/ }))
 
     expect(get).toHaveBeenCalledTimes(1)
   })
@@ -294,7 +295,8 @@ describe('Update plan', () => {
     fireEvent.change(hours(), { target: { value: '6' } })
     fireEvent.click(update())
 
-    expect(await screen.findByText('Analyzing…')).toBeTruthy()
+    // The words on the panel, and the same words said aloud.
+    expect(await screen.findAllByText('Analyzing…')).toHaveLength(2)
     expect(screen.getByRole('form', { name: 'Plan settings' })).toBeTruthy()
     expect(update().textContent).toBe('Updating…')
     expect(update().matches(':disabled')).toBe(true)
@@ -376,7 +378,8 @@ describe('while the first plan is built', () => {
     let arrive!: (value: AxiosResponse<LearningPlanResponse>) => void
     await openPlan(new Promise((resolve) => (arrive = resolve)))
 
-    expect(await screen.findByText('Analyzing…')).toBeTruthy()
+    // The words on the panel, and the same words said aloud.
+    expect(await screen.findAllByText('Analyzing…')).toHaveLength(2)
     expect(screen.queryByRole('form', { name: 'Plan settings' })).toBeNull()
 
     await act(async () => arrive(ok(plan())))
@@ -387,5 +390,202 @@ describe('while the first plan is built', () => {
     await openPlan(new Error('boom'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Analysis failed'))
+  })
+})
+
+// ── The tabs, with the keyboard ───────────────────────────────────────────────
+
+describe('the tabs', () => {
+  const tabs = () => screen.getAllByRole('tab')
+
+  async function openTabs() {
+    const gap = vi.spyOn(candidateAPI, 'getSkillGap')
+    open()
+    await screen.findByText('70')
+    return gap
+  }
+
+  it('are three tabs in a tab list, with only the open one in the Tab order', async () => {
+    await openTabs()
+
+    expect(screen.getByRole('tablist')).toBeTruthy()
+    expect(tabs().map((tab) => tab.textContent)).toEqual(['ATS score', 'Skill gap', 'Learning plan'])
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1])
+  })
+
+  it('point at the panel they open, and the panel is named by its tab', async () => {
+    await openTabs()
+    const [ats, gap] = tabs()
+    const panel = screen.getByRole('tabpanel')
+
+    expect(ats!.getAttribute('aria-controls')).toBe(panel.id)
+    expect(panel.getAttribute('aria-labelledby')).toBe(ats!.id)
+    expect(gap!.getAttribute('aria-controls')).not.toBe(panel.id)
+  })
+
+  it('open a panel when pressed, and move the tab stop with them', async () => {
+    const gap = await openTabs()
+    gap.mockResolvedValue(ok({ missing_skills: [], matching_skills: [] } as never))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Skill gap' }))
+
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false'])
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1])
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tabs()[1]!.id)
+  })
+
+  it.each([
+    ['ArrowRight', 0, 1],
+    ['ArrowRight', 2, 0],
+    ['ArrowLeft', 1, 0],
+    ['ArrowLeft', 0, 2],
+    ['Home', 2, 0],
+    ['End', 0, 2],
+  ])('move the focus on %s from tab %i to tab %i, without opening it', async (key, from, to) => {
+    const gap = await openTabs()
+    tabs()[from]!.focus()
+
+    const notPrevented = fireEvent.keyDown(tabs()[from]!, { key })
+
+    expect(notPrevented).toBe(false)
+    expect(document.activeElement).toBe(tabs()[to])
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(gap).not.toHaveBeenCalled()
+  })
+
+  it('leave other keys alone', async () => {
+    await openTabs()
+    tabs()[0]!.focus()
+
+    const notPrevented = fireEvent.keyDown(tabs()[0]!, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(document.activeElement).toBe(tabs()[0])
+  })
+})
+
+// ── What a screen reader finds (Phase 9, task 13) ─────────────────────────────
+
+describe('what a screen reader finds', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('on the first tab: one main, one h1, a name on everything, a title and a named tab list', async () => {
+    open()
+    await screen.findByText('70')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getByRole('main')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
+    expect(screen.getByRole('tablist', { name: 'Parts of the analysis' })).toBeTruthy()
+    expect(document.title).toBe('Resume analysis')
+  })
+
+  it('while the numbers are still coming', () => {
+    vi.spyOn(candidateAPI, 'getATSScore').mockReturnValue(new Promise(() => {}))
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the learning plan tab, with its settings and weeks', async () => {
+    await openPlan()
+    await screen.findByText('Triage basics')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the skill gap tab', async () => {
+    vi.spyOn(candidateAPI, 'getSkillGap').mockResolvedValue(
+      ok({ resume_id: 'r1', jd_id: 'j1', missing_skills: ['Triage'], matching_skills: ['Charting'], gap_percentage: 50 }),
+    )
+    open()
+    await screen.findByText('70')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Skill gap' }))
+    await screen.findByText('Triage')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('on the first tab with keywords, advice and formatting notes, each with a heading', async () => {
+    vi.spyOn(candidateAPI, 'getATSScore').mockResolvedValue(
+      ok({
+        ...ats,
+        matching_keywords: ['triage'],
+        missing_keywords: ['ventilator'],
+        recommendations: ['Add a skills section'],
+        formatting_issues: ['Two columns'],
+      }),
+    )
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('Add a skills section')
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+// What is said aloud while a part of the analysis is made (Phase 9, task 13, step 4). Only the
+// part on show is spoken about, and a part that failed is left to the toast.
+describe('what a screen reader is told while a part is made', () => {
+  const spoken = () => screen.getByRole('main').querySelector('[role="status"]') as HTMLElement
+  const panel = () => screen.getByRole('tabpanel')
+
+  it('says "Analyzing…" and marks the panel busy, then says the analysis is ready', async () => {
+    let arrive!: (value: AxiosResponse<ATSScoreResponse>) => void
+    vi.spyOn(candidateAPI, 'getATSScore').mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(spoken().textContent).toBe('Analyzing…'))
+    expect(panel().getAttribute('aria-busy')).toBe('true')
+
+    await act(async () => arrive(ok(ats)))
+
+    await waitFor(() => expect(spoken().textContent).toBe('Analysis ready'))
+    expect(panel().getAttribute('aria-busy')).toBe('false')
+  })
+
+  it('says it again when the plan is made again', async () => {
+    const get = await openPlan()
+    await screen.findByText('Triage basics')
+    expect(spoken().textContent).toBe('Analysis ready')
+    let arrive!: (value: AxiosResponse<LearningPlanResponse>) => void
+    get.mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+
+    fireEvent.change(hours(), { target: { value: '6' } })
+    fireEvent.click(update())
+    await waitFor(() => expect(spoken().textContent).toBe('Analyzing…'))
+    expect(panel().getAttribute('aria-busy')).toBe('true')
+
+    await act(async () => arrive(ok(plan())))
+    await waitFor(() => expect(spoken().textContent).toBe('Analysis ready'))
+  })
+
+  it('does not say "ready" for a part that failed', async () => {
+    await openPlan(new Error('down'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Analysis failed'))
+    expect(spoken().textContent).toBe('')
+    expect(panel().getAttribute('aria-busy')).toBe('false')
   })
 })

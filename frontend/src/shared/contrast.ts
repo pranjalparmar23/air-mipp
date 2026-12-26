@@ -64,3 +64,47 @@ export const SURFACES: Record<string, Rgb> = {
   /** The note about sources: amber at 6%. */
   notice: blend(parseHex('#F5C26B'), PAGE, 0.06),
 }
+
+/**
+ * The Tailwind colours (version 3.4) the light pages use: sign-in, register and the light
+ * language menu. They are written as names in the source (`text-slate-500`), so the test needs
+ * their values. A name that is not here makes the test fail, so add it when a page uses one.
+ */
+export const TAILWIND: Record<string, string> = {
+  white: '#ffffff',
+  'slate-50': '#f8fafc',
+  'slate-100': '#f1f5f9',
+  'slate-200': '#e2e8f0',
+  'slate-300': '#cbd5e1',
+  'slate-400': '#94a3b8',
+  'slate-500': '#64748b',
+  'slate-600': '#475569',
+  'slate-700': '#334155',
+  'slate-800': '#1e293b',
+  'slate-900': '#0f172a',
+  'blue-50': '#eff6ff',
+  'blue-100': '#dbeafe',
+  'blue-200': '#bfdbfe',
+  'blue-300': '#93c5fd',
+  'blue-400': '#60a5fa',
+  'blue-500': '#3b82f6',
+  'blue-600': '#2563eb',
+  'blue-700': '#1d4ed8',
+  'blue-800': '#1e40af',
+  'blue-900': '#1e3a8a',
+}
+
+/** A Tailwind colour name ("slate-500", "white") as a colour. Throws for a name it does not know. */
+export function tailwind(name: string): Rgb {
+  const hex = TAILWIND[name]
+  if (!hex) throw new Error(`Unknown Tailwind colour "${name}": add it to TAILWIND in contrast.ts`)
+  return parseHex(hex)
+}
+
+/** What text can sit on in the light pages: the card, both ends of the page gradient, a notice. */
+export const LIGHT_SURFACES: Record<string, Rgb> = {
+  card: tailwind('white'),
+  'page start': tailwind('slate-50'),
+  'page end': tailwind('slate-100'),
+  notice: tailwind('blue-50'),
+}

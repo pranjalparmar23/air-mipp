@@ -10,6 +10,11 @@ export const FOCUS_RING =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ' +
   'focus-visible:outline-[#7CFFC4]'
 
+/** The same ring for the light pages (sign-in and register), where the mint would not show. */
+export const FOCUS_RING_LIGHT =
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ' +
+  'focus-visible:outline-blue-600'
+
 /**
  * At least 44 by 44 CSS pixels to press, the size a thumb needs. It adds room around
  * small things; for an icon that should not push its neighbours apart, give it a
@@ -19,6 +24,9 @@ export const TAP_TARGET = 'min-h-[44px] min-w-[44px]'
 
 /** A spinner that stands still for people who asked their system for less motion. */
 export const SPIN = 'animate-spin motion-reduce:animate-none'
+
+/** A placeholder that pulses while something loads, and stands still for the same people. */
+export const PULSE = 'animate-pulse motion-reduce:animate-none'
 
 /** True when the person asked their system for less motion. False when the browser cannot say. */
 export function prefersReducedMotion(): boolean {

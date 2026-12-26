@@ -4,6 +4,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { candidateAPI, type ProfileCreateResponse } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import ProfileFormModal from './ProfileFormModal'
 
 vi.mock('react-hot-toast', () => ({
@@ -407,5 +408,87 @@ describe('a refusal from the server', () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(screen.queryByText('Rate limit exceeded')).toBeNull()
+  })
+})
+
+// ── The keyboard ──────────────────────────────────────────────────────────────
+
+describe('the keyboard', () => {
+  it('moves focus into the dialog, and Escape closes it', () => {
+    const { onClose } = open()
+
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores Escape while the profile is being saved', async () => {
+    const { create, onClose, onSuccess } = open()
+    let finish: (value: AxiosResponse<ProfileCreateResponse>) => void = () => {}
+    create.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    type(skills(), 'Excel')
+    submit()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => finish(ok(saved)))
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Tab inside: from the last button it goes round to the first', () => {
+    open()
+    const dialog = screen.getByRole('dialog')
+    const save = screen.getByRole('button', { name: 'Save profile' })
+    save.focus()
+
+    fireEvent.keyDown(save, { key: 'Tab' })
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+})
+
+// ── What a screen reader finds ────────────────────────────────────────────────
+
+describe('what a screen reader finds', () => {
+  it('has a name on everything, and its headings sit under the page behind', () => {
+    open()
+
+    expect(auditScreen(document.body)).toEqual([])
+  })
+
+  it('has a name on everything while it is being saved', () => {
+    const { create } = open()
+    create.mockReturnValue(new Promise(() => {}))
+    type(skills(), 'Excel')
+    submit()
+
+    expect(save().textContent).toContain('Saving')
+    expect(auditScreen(document.body)).toEqual([])
+  })
+
+  it('has a name on everything after a refusal, with the messages tied to their boxes', () => {
+    open()
+    submit()
+
+    expect(auditScreen(document.body)).toEqual([])
+  })
+
+  it('speaks "Saving" while the profile is sent, and nothing before or after', async () => {
+    const { create } = open()
+    let finish: (r: unknown) => void = () => {}
+    create.mockReturnValue(new Promise((resolve) => (finish = resolve)) as never)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+
+    type(skills(), 'Excel')
+    submit()
+    await waitFor(() => expect(status.textContent).toBe('Saving'))
+
+    await act(async () => finish(ok(saved)))
+    await waitFor(() => expect(status.textContent).toBe(''))
   })
 })

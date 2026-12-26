@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
@@ -22,6 +22,9 @@ import { safeHref } from '../shared/sourceHelpers'
 import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
 import { t as translate, useT } from '../i18n'
+import { FOCUS_RING, PULSE, SPIN, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
+import { useDocumentTitle } from '../shared/useDocumentTitle'
 import {
   appliedChoice,
   kindLabel,
@@ -33,6 +36,9 @@ import {
 
 type Section = 'ats' | 'gap' | 'plan'
 
+/** The tabs from left to right, for the arrow keys. */
+const SECTIONS: Section[] = ['ats', 'gap', 'plan']
+
 export default function AnalysisView() {
   const t = useT()
   const navigate = useNavigate()
@@ -41,6 +47,9 @@ export default function AnalysisView() {
   const jdId = params.get('jd')
 
   const [active, setActive] = useState<Section>('ats')
+  const tabsId = useId()
+  useDocumentTitle(t('pageTitle.analysis'))
+  const tabButtons = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({})
   const [ats, setAts] = useState<ATSScoreResponse | null>(null)
   const [gap, setGap] = useState<SkillGapResponse | null>(null)
   const [plan, setPlan] = useState<LearningPlanResponse | null>(null)
@@ -49,6 +58,10 @@ export default function AnalysisView() {
     gap: false,
     plan: false,
   })
+  // Said aloud about the part on show: it is being worked on, or it is there. A part that failed
+  // says nothing here, because the toast has said so.
+  const shown = { ats, gap, plan }[active]
+  const statusMessage = loading[active] ? t('analysis.analyzing') : shown !== null ? t('analysis.ready') : ''
 
   useEffect(() => {
     if (!resumeId || !jdId) {
@@ -103,66 +116,98 @@ export default function AnalysisView() {
     void loadSection(section)
   }
 
+  // The arrow keys, Home and End move the focus between the tabs; Enter or Space opens the
+  // one that has it. (Opening one asks the server for its numbers, so the arrow keys do not.)
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, section: Section) {
+    const at = SECTIONS.indexOf(section)
+    const last = SECTIONS.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? (at + 1) % SECTIONS.length
+        : event.key === 'ArrowLeft'
+          ? (at + last) % SECTIONS.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    if (target === null) return
+    event.preventDefault()
+    tabButtons.current[SECTIONS[target]!]?.focus()
+  }
+
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3]">
       {/* ── Nav ─────────────────────────────────────────────── */}
-      <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center gap-4">
+      <nav className="border-b border-white/[0.06] px-8 py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           onClick={() => navigate('/candidate')}
-          className="text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm transition-colors"
+          className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         >
-          <ArrowLeft size={14} />
+          <ArrowLeft size={14} aria-hidden="true" />
           {t('common.workspace')}
         </button>
       </nav>
 
-      {/* ── Header ──────────────────────────────────────────── */}
-      <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-          {t('analysis.eyebrow')}
-        </p>
-        <h1
-          className="text-4xl md:text-5xl leading-tight tracking-tight"
-          style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+      <main>
+        <LiveStatus message={statusMessage} />
+        {/* ── Header ──────────────────────────────────────────── */}
+        <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
+          <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+            {t('analysis.eyebrow')}
+          </p>
+          <h1
+            className="text-4xl md:text-5xl leading-tight tracking-tight"
+            style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+          >
+            {t('analysis.title')}
+          </h1>
+        </section>
+
+        {/* ── Section tabs ────────────────────────────────────── */}
+        <div role="tablist" aria-label={t('analysis.tabsLabel')} className="px-8 border-b border-white/[0.06] flex gap-6">
+          {(
+            [
+              ['ats', t('analysis.tabAts'), <Target key="ats" size={14} aria-hidden="true" />],
+              ['gap', t('analysis.tabGap'), <Layers key="gap" size={14} aria-hidden="true" />],
+              ['plan', t('analysis.tabPlan'), <Map key="plan" size={14} aria-hidden="true" />],
+            ] as const
+          ).map(([section, label, icon]) => (
+            <Tab
+              key={section}
+              id={`${tabsId}-tab-${section}`}
+              panelId={`${tabsId}-panel-${section}`}
+              label={label}
+              icon={icon}
+              active={active === section}
+              onClick={() => handleTabClick(section)}
+              onKeyDown={(event) => handleTabKey(event, section)}
+              buttonRef={(el) => {
+                tabButtons.current[section] = el
+              }}
+            />
+          ))}
+        </div>
+
+        {/* ── Section content ─────────────────────────────────── */}
+        <div
+          role="tabpanel"
+          id={`${tabsId}-panel-${active}`}
+          aria-labelledby={`${tabsId}-tab-${active}`}
+          aria-busy={loading[active]}
+          className="px-8 py-10"
         >
-          {t('analysis.title')}
-        </h1>
-      </section>
-
-      {/* ── Section tabs ────────────────────────────────────── */}
-      <div className="px-8 border-b border-white/[0.06] flex gap-6">
-        <Tab
-          label={t('analysis.tabAts')}
-          icon={<Target size={14} />}
-          active={active === 'ats'}
-          onClick={() => handleTabClick('ats')}
-        />
-        <Tab
-          label={t('analysis.tabGap')}
-          icon={<Layers size={14} />}
-          active={active === 'gap'}
-          onClick={() => handleTabClick('gap')}
-        />
-        <Tab
-          label={t('analysis.tabPlan')}
-          icon={<Map size={14} />}
-          active={active === 'plan'}
-          onClick={() => handleTabClick('plan')}
-        />
-      </div>
-
-      {/* ── Section content ─────────────────────────────────── */}
-      <div className="px-8 py-10">
-        {active === 'ats' && (
-          <ATSPanel data={ats} loading={loading.ats} />
-        )}
-        {active === 'gap' && (
-          <GapPanel data={gap} loading={loading.gap} />
-        )}
-        {active === 'plan' && (
-          <PlanPanel data={plan} loading={loading.plan} onUpdate={updatePlan} />
-        )}
-      </div>
+          {active === 'ats' && (
+            <ATSPanel data={ats} loading={loading.ats} />
+          )}
+          {active === 'gap' && (
+            <GapPanel data={gap} loading={loading.gap} />
+          )}
+          {active === 'plan' && (
+            <PlanPanel data={plan} loading={loading.plan} onUpdate={updatePlan} />
+          )}
+        </div>
+      </main>
     </div>
   )
 }
@@ -172,20 +217,36 @@ export default function AnalysisView() {
 // ═════════════════════════════════════════════════════════════
 
 function Tab({
+  id,
+  panelId,
   label,
   icon,
   active,
   onClick,
+  onKeyDown,
+  buttonRef,
 }: {
+  id: string
+  panelId: string
   label: string
   icon: React.ReactNode
   active: boolean
   onClick: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
+  buttonRef: (el: HTMLButtonElement | null) => void
 }) {
+  // Only the open tab is in the Tab order; the arrow keys move between the tabs.
   return (
     <button
+      ref={buttonRef}
+      id={id}
+      role="tab"
+      aria-selected={active}
+      aria-controls={panelId}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
-      className={`py-4 flex items-center gap-2 text-sm border-b-2 transition-colors ${
+      onKeyDown={onKeyDown}
+      className={`py-4 flex items-center gap-2 text-sm border-b-2 transition-colors ${TAP_TARGET} ${FOCUS_RING} ${
         active
           ? 'border-[#7CFFC4] text-[#E7ECF3]'
           : 'border-transparent text-[#8996AD] hover:text-[#E7ECF3]'
@@ -230,7 +291,7 @@ function ATSPanel({
           >
             {data.ats_score}
           </div>
-          <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
+          <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
             {t('analysis.outOf100')}
           </div>
         </div>
@@ -261,9 +322,9 @@ function ATSPanel({
       {/* Recommendations */}
       {data.recommendations.length > 0 && (
         <div>
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.recommendations')}
-          </p>
+          </h2>
           <ul className="space-y-3">
             {data.recommendations.map((r, i) => (
               <li key={i} className="flex gap-3 text-sm text-[#E7ECF3] leading-relaxed">
@@ -278,13 +339,13 @@ function ATSPanel({
       {/* Formatting issues */}
       {data.formatting_issues.length > 0 && (
         <div className="mt-10 pt-6 border-t border-white/[0.06]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.formattingNotes')}
-          </p>
+          </h2>
           <ul className="space-y-2">
             {data.formatting_issues.map((f, i) => (
               <li key={i} className="flex gap-3 text-sm text-[#8996AD]">
-                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <AlertCircle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
                 {f}
               </li>
             ))}
@@ -312,9 +373,9 @@ function KeywordList({
 
   return (
     <div>
-      <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
+      <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
-      </p>
+      </h2>
       {items.length === 0 ? (
         <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
@@ -364,7 +425,7 @@ function GapPanel({
             {matchPct}
             <span className="text-[#8996AD] text-4xl">%</span>
           </div>
-          <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
+          <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
             {t('analysis.skillsMatched')}
           </div>
         </div>
@@ -390,7 +451,7 @@ function GapPanel({
             style={{ width: `${100 - matchPct}%` }}
           />
         </div>
-        <div className="flex justify-between mt-2 text-[10px] tracking-[0.15em] uppercase text-[#8996AD]">
+        <div className="flex justify-between mt-2 text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD]">
           <span>{t('analysis.matchedCount', { n: data.matching_skills.length })}</span>
           <span>{t('analysis.toLearnCount', { n: data.missing_skills.length })}</span>
         </div>
@@ -425,9 +486,9 @@ function SkillList({
   const t = useT()
   return (
     <div>
-      <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+      <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
-      </p>
+      </h2>
       {items.length === 0 ? (
         <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
@@ -435,7 +496,7 @@ function SkillList({
           {items.map((s, i) => (
             <li key={i} className="flex items-center gap-2 text-sm text-[#E7ECF3]">
               {tone === 'positive' ? (
-                <Check size={14} className="text-[#7CFFC4] shrink-0" />
+                <Check size={14} className="text-[#7CFFC4] shrink-0" aria-hidden="true" />
               ) : (
                 <span className="w-3.5 h-3.5 rounded-full border border-[#FF6B6B]/50 shrink-0" />
               )}
@@ -504,7 +565,7 @@ function PlanPanel({
 
       {/* Plan hero */}
       <div className="mb-12">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
+        <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
           {data.target_role || t('analysis.tabPlan')}
         </p>
         <h2
@@ -551,14 +612,14 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
         >
           {String(week.week).padStart(2, '0')}
         </div>
-        <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-1">
+        <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-1">
           {t('analysis.week')}
         </div>
       </div>
 
       {/* Content */}
       <div className="min-w-0">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#7CFFC4]/80 mb-1">
+        <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#7CFFC4]/80 mb-1">
           {kindLabel(week.kind)}
         </p>
         <div className="flex items-baseline justify-between gap-4 mb-2">
@@ -594,7 +655,7 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
           <div className="mt-3 flex flex-wrap gap-2">
             {week.resources.map((r, i) => {
               const chip =
-                'text-[10px] tracking-[0.1em] uppercase text-[#8996AD] px-2 py-1 rounded border border-white/[0.06]'
+                'text-[0.6875rem] tracking-[0.1em] uppercase text-[#8996AD] px-2 py-1 rounded border border-white/[0.06]'
               const typeName = resourceTypeLabel(r.type)
               const label = (
                 <>
@@ -634,14 +695,14 @@ function PanelSkeleton({ lines }: { lines: number }) {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex items-center gap-3 text-[#8996AD]">
-        <Loader2 size={16} className="animate-spin" />
+        <Loader2 size={16} className={SPIN} aria-hidden="true" />
         <span className="text-sm">{t('analysis.analyzing')}</span>
       </div>
       <div className="space-y-3">
         {Array.from({ length: lines }).map((_, i) => (
           <div
             key={i}
-            className="h-4 bg-white/[0.04] rounded animate-pulse"
+            className={`h-4 bg-white/[0.04] rounded ${PULSE}`}
             style={{ width: `${60 + Math.random() * 30}%` }}
           />
         ))}
@@ -653,7 +714,7 @@ function PanelSkeleton({ lines }: { lines: number }) {
 function EmptyPanel({ message }: { message: string }) {
   return (
     <div className="text-sm text-[#8996AD] flex items-center gap-2">
-      <Loader2 size={14} className="animate-spin" />
+      <Loader2 size={14} className={SPIN} aria-hidden="true" />
       {message}
     </div>
   )

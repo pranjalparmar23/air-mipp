@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_RING, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
+import { FOCUS_RING, FOCUS_RING_LIGHT, PULSE, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
 
 const original = window.matchMedia
 
@@ -27,6 +27,18 @@ describe('FOCUS_RING', () => {
   })
 })
 
+describe('FOCUS_RING_LIGHT', () => {
+  it('is the same ring in a blue that shows on white, and only for keyboard focus', () => {
+    const classes = FOCUS_RING_LIGHT.split(/\s+/)
+
+    expect(classes).toContain('focus-visible:outline')
+    expect(classes).toContain('focus-visible:outline-2')
+    expect(classes).toContain('focus-visible:outline-offset-2')
+    expect(classes).toContain('focus-visible:outline-blue-600')
+    expect(classes.every((c) => c.startsWith('focus-visible:'))).toBe(true)
+  })
+})
+
 describe('TAP_TARGET', () => {
   it('asks for 44 pixels in both directions', () => {
     expect(TAP_TARGET.split(/\s+/).sort()).toEqual(['min-h-[44px]', 'min-w-[44px]'])
@@ -36,6 +48,12 @@ describe('TAP_TARGET', () => {
 describe('SPIN', () => {
   it('spins, and stands still when less motion was asked for', () => {
     expect(SPIN.split(/\s+/).sort()).toEqual(['animate-spin', 'motion-reduce:animate-none'])
+  })
+})
+
+describe('PULSE', () => {
+  it('pulses, and stands still when less motion was asked for', () => {
+    expect(PULSE.split(/\s+/).sort()).toEqual(['animate-pulse', 'motion-reduce:animate-none'])
   })
 })
 

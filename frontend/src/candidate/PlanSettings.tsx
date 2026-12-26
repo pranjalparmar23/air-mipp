@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useT } from '../i18n'
+import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
 import {
   MAX_HOURS_PER_WEEK,
   MIN_HOURS_PER_WEEK,
@@ -45,7 +46,7 @@ export default function PlanSettings({
       <div>
         <label
           htmlFor="plan-hours"
-          className="block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-2"
+          className="block text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-2"
         >
           {t('planSettings.hoursLabel')}
         </label>
@@ -60,7 +61,7 @@ export default function PlanSettings({
           aria-invalid={!parsed.ok}
           aria-describedby="plan-hours-hint"
           onChange={(e) => setHoursText(e.target.value)}
-          className="w-28 rounded border border-white/10 bg-transparent px-3 py-2 text-sm text-[#E7ECF3] placeholder:text-[#8996AD]/60 focus:border-[#7CFFC4]/60 focus:outline-none disabled:opacity-50"
+          className={`w-28 rounded border border-[#66728A] bg-transparent px-3 py-2 text-sm text-[#E7ECF3] placeholder:text-[#8996AD] focus:border-[#7CFFC4]/60 focus:outline-none disabled:opacity-50 ${FOCUS_RING}`}
         />
         <p
           id="plan-hours-hint"
@@ -81,16 +82,21 @@ export default function PlanSettings({
           aria-labelledby="plan-free-label"
           disabled={busy}
           onClick={() => setFreeOnly((on) => !on)}
-          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-            freeOnly ? 'bg-[#7CFFC4]/70' : 'bg-white/15'
-          }`}
+          className={`flex shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${TAP_TARGET} ${FOCUS_RING}`}
         >
+          {/* The track has an edge the colour of a text box's, so it shows in both positions. */}
           <span
             aria-hidden="true"
-            className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#0B1220] transition-all ${
-              freeOnly ? 'left-[1.125rem]' : 'left-0.5'
+            className={`relative block h-5 w-9 rounded-full border transition-colors ${
+              freeOnly ? 'border-[#7CFFC4] bg-[#7CFFC4]' : 'border-[#66728A] bg-transparent'
             }`}
-          />
+          >
+            <span
+              className={`absolute top-px h-4 w-4 rounded-full transition-all motion-reduce:transition-none ${
+                freeOnly ? 'left-[1.0625rem] bg-[#0B1220]' : 'left-px bg-[#8996AD]'
+              }`}
+            />
+          </span>
         </button>
         <span id="plan-free-label" className="text-sm text-[#E7ECF3]">
           {t('planSettings.freeOnlyLabel')}
@@ -101,7 +107,7 @@ export default function PlanSettings({
         <button
           type="submit"
           disabled={!canUpdate}
-          className="rounded border border-[#7CFFC4]/40 px-4 py-2 text-sm text-[#7CFFC4] transition-colors hover:bg-[#7CFFC4]/10 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-[#8996AD] disabled:hover:bg-transparent"
+          className={`rounded border border-[#7CFFC4]/40 px-4 py-2 text-sm text-[#7CFFC4] transition-colors hover:bg-[#7CFFC4]/10 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-[#8996AD] disabled:hover:bg-transparent ${TAP_TARGET} ${FOCUS_RING}`}
         >
           {busy ? t('planSettings.updating') : t('planSettings.update')}
         </button>

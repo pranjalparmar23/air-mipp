@@ -4,6 +4,9 @@ import toast from 'react-hot-toast'
 import { Loader2, Plus, X } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import { useT } from '../i18n'
+import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
+import { useModalFocus } from '../shared/useModalFocus'
 import {
   EMPTY_EDUCATION_ROW,
   MAX_CERTIFICATIONS,
@@ -29,7 +32,8 @@ interface Props {
 }
 
 const INPUT =
-  'w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
+  'w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors ' +
+  FOCUS_RING
 
 export default function ProfileFormModal({ onClose, onSuccess }: Props) {
   const t = useT()
@@ -37,6 +41,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [general, setGeneral] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const modal = useModalFocus({ onEscape: onClose, locked: saving })
 
   // Typing in a part takes away the message beside it: it was about the old text.
   function change<K extends ProfileField>(field: K, value: ProfileForm[K]) {
@@ -91,11 +96,12 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-title"
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl"
+        {...modal}
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl outline-none"
       >
         <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
           <div>
-            <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
+            <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
               {t('profileForm.eyebrow')}
             </div>
             <h2
@@ -109,10 +115,10 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
+            className={`text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-3 -mr-3 flex items-center justify-center rounded ${TAP_TARGET} ${FOCUS_RING}`}
             aria-label={t('common.close')}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -198,10 +204,10 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                           form.education.filter((_, at) => at !== i),
                         )
                       }
-                      className="text-[#8996AD] hover:text-[#E7ECF3] p-2 transition-colors"
+                      className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center justify-center rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                       aria-label={t('profileForm.removeEducation', { n: i + 1 })}
                     >
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -211,9 +217,9 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                     onClick={() =>
                       change('education', [...form.education, { ...EMPTY_EDUCATION_ROW }])
                     }
-                    className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+                    className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                   >
-                    <Plus size={12} />
+                    <Plus size={12} aria-hidden="true" />
                     {t('profileForm.addEducation')}
                   </button>
                 )}
@@ -268,23 +274,25 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
             </p>
           )}
 
+          <LiveStatus message={saving ? t('profileForm.saving') : ''} />
+
           <div className="mt-6 flex justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              className={`bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 ${TAP_TARGET} ${FOCUS_RING}`}
             >
               {saving ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className={SPIN} aria-hidden="true" />
                   {t('profileForm.saving')}
                 </>
               ) : (
@@ -321,20 +329,20 @@ function Field({
     <div role={group ? 'group' : undefined} aria-label={group ? label : undefined}>
       <div className="flex items-baseline justify-between mb-1.5">
         {group ? (
-          <span className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">{label}</span>
+          <span className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD]">{label}</span>
         ) : (
-          <label htmlFor={id} className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+          <label htmlFor={id} className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD]">
             {label}
           </label>
         )}
-        {hint && <span className="text-[10px] text-[#8996AD]/70">{hint}</span>}
+        {hint && <span className="text-[0.6875rem] text-[#8996AD]">{hint}</span>}
       </div>
       {children}
       <p id={noteId} role={error ? 'alert' : undefined} className="mt-1.5 text-xs">
         {error ? (
           <span className="text-[#FF6B6B]">{error}</span>
         ) : help ? (
-          <span className="text-[#8996AD]/70">{help}</span>
+          <span className="text-[#8996AD]">{help}</span>
         ) : null}
       </p>
     </div>

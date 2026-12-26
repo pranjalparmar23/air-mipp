@@ -72,7 +72,7 @@ function Header({ mode, titleId, onClose }: { mode: Mode; titleId: string; onClo
         className={`text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-3 -mr-3 flex items-center justify-center rounded ${TAP_TARGET} ${FOCUS_RING}`}
         aria-label={t('common.close')}
       >
-        <X size={18} />
+        <X size={18} aria-hidden="true" />
       </button>
     </div>
   )
@@ -156,7 +156,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
             onChange={handleFileInput}
             className="sr-only"
           />
-          <Upload size={22} className="mx-auto mb-3 text-[#8996AD]" />
+          <Upload size={22} className="mx-auto mb-3 text-[#8996AD]" aria-hidden="true" />
           <div className="text-sm text-[#E7ECF3] mb-1">
             <Trans
               i18nKey="resume.dropPdf"
@@ -188,7 +188,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
         >
           {uploading ? (
             <>
-              <Loader2 size={14} className="animate-spin" />
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               {t('resume.uploading')}
             </>
           ) : (
@@ -205,7 +205,7 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
   return (
     <div className="border border-white/[0.08] rounded-lg p-4 flex items-center gap-3">
       <div className="w-10 h-10 rounded bg-[#7CFFC4]/[0.08] text-[#7CFFC4] flex items-center justify-center shrink-0">
-        <FileText size={18} />
+        <FileText size={18} aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-sm text-[#E7ECF3] truncate">{file.name}</div>
@@ -218,7 +218,7 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
         className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center justify-center rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         aria-label={t('resume.removeFile')}
       >
-        <X size={16} />
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   )
@@ -233,6 +233,8 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const titleId = useId()
+  const textId = useId()
 
   const textOK = text.trim().length >= MIN_JD_CHARS
   const titleOK = title.trim().length >= 1
@@ -263,8 +265,10 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="p-6">
       <div className="space-y-4">
-        <Field label={t('resume.titleLabel')} hint={t('resume.titleHint')}>
+        <Field id={titleId} label={t('resume.titleLabel')} hint={t('resume.titleHint')}>
           <input
+            id={titleId}
+            aria-describedby={`${titleId}-hint`}
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -274,6 +278,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
         </Field>
 
         <Field
+          id={textId}
           label={t('resume.jdLabel')}
           hint={
             textOK
@@ -282,6 +287,8 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
           }
         >
           <textarea
+            id={textId}
+            aria-describedby={`${textId}-hint`}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t('resume.jdPlaceholder')}
@@ -309,7 +316,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
         >
           {submitting ? (
             <>
-              <Loader2 size={14} className="animate-spin" />
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               {t('resume.analyzing')}
             </>
           ) : (
@@ -322,10 +329,12 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
 }
 
 function Field({
+  id,
   label,
   hint,
   children,
 }: {
+  id: string
   label: string
   hint?: string
   children: React.ReactNode
@@ -333,11 +342,13 @@ function Field({
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
-        <label className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+        <label htmlFor={id} className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
           {label}
         </label>
         {hint && (
-          <span className="text-[10px] text-[#8996AD]">{hint}</span>
+          <span id={`${id}-hint`} className="text-[10px] text-[#8996AD]">
+            {hint}
+          </span>
         )}
       </div>
       {children}
@@ -348,7 +359,7 @@ function Field({
 function InlineTip({ text }: { text: string }) {
   return (
     <div className="flex items-center gap-1.5 text-[#8996AD]">
-      <AlertCircle size={12} />
+      <AlertCircle size={12} aria-hidden="true" />
       <span>{text}</span>
     </div>
   )

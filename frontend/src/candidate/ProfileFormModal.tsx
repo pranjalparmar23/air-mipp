@@ -117,7 +117,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
             className={`text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-3 -mr-3 flex items-center justify-center rounded ${TAP_TARGET} ${FOCUS_RING}`}
             aria-label={t('common.close')}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -206,7 +206,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                       className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center justify-center rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                       aria-label={t('profileForm.removeEducation', { n: i + 1 })}
                     >
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -218,7 +218,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                     }
                     className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                   >
-                    <Plus size={12} />
+                    <Plus size={12} aria-hidden="true" />
                     {t('profileForm.addEducation')}
                   </button>
                 )}
@@ -289,7 +289,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
             >
               {saving ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                   {t('profileForm.saving')}
                 </>
               ) : (

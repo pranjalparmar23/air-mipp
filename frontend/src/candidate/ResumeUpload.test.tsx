@@ -8,6 +8,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { candidateAPI } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import ResumeUpload from './ResumeUpload'
 
 vi.mock('react-hot-toast', () => ({
@@ -291,5 +292,51 @@ describe('the keyboard', () => {
 
     input.focus()
     expect(document.activeElement).toBe(input)
+  })
+})
+
+describe('what a screen reader finds', () => {
+  it.each(['resume', 'jd'] as const)('has a name on everything, in the %s box', (mode) => {
+    const { view } = open(mode)
+
+    expect(auditScreen(view.container)).toEqual([])
+  })
+
+  it('has a name on everything once a file is chosen', () => {
+    const { view } = open('resume')
+    choose(view, pdf())
+
+    expect(screen.getByRole('button', { name: 'Remove file' })).toBeTruthy()
+    expect(auditScreen(view.container)).toEqual([])
+  })
+
+  it('names the two text boxes of the job description box by their labels, and describes them by their hints', () => {
+    open('jd')
+    const title = screen.getByRole('textbox', { name: /^Title/ })
+    const text = screen.getByRole('textbox', { name: /^Job description/ })
+
+    const described = (el: HTMLElement) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent
+    expect(described(title)).toBe('Your reference — how you\'ll spot this role later.')
+    expect(described(text)).toMatch(/minimum|characters|chars/i)
+  })
+
+  it('has a name on everything while a file is being sent and while a role is being analysed', async () => {
+    vi.spyOn(candidateAPI, 'uploadResume').mockReturnValue(new Promise(() => {}) as never)
+    vi.spyOn(candidateAPI, 'createJD').mockReturnValue(new Promise(() => {}) as never)
+    const sending = open('resume')
+    choose(sending.view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await screen.findByRole('button', { name: 'Uploading' })
+    expect(auditScreen(sending.view.container)).toEqual([])
+    cleanup()
+
+    const analysing = open('jd')
+    fireEvent.change(screen.getByRole('textbox', { name: /^Title/ }), { target: { value: 'Nurse' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /^Job description/ }), {
+      target: { value: 'Looking after patients on a busy ward.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await screen.findByRole('button', { name: 'Analyzing' })
+    expect(auditScreen(analysing.view.container)).toEqual([])
   })
 })

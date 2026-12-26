@@ -4,6 +4,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { candidateAPI, type ProfileCreateResponse } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import ProfileFormModal from './ProfileFormModal'
 
 vi.mock('react-hot-toast', () => ({
@@ -447,5 +448,32 @@ describe('the keyboard', () => {
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
     expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+})
+
+// ── What a screen reader finds ────────────────────────────────────────────────
+
+describe('what a screen reader finds', () => {
+  it('has a name on everything, and its headings sit under the page behind', () => {
+    open()
+
+    expect(auditScreen(document.body)).toEqual([])
+  })
+
+  it('has a name on everything while it is being saved', () => {
+    const { create } = open()
+    create.mockReturnValue(new Promise(() => {}))
+    type(skills(), 'Excel')
+    submit()
+
+    expect(save().textContent).toContain('Saving')
+    expect(auditScreen(document.body)).toEqual([])
+  })
+
+  it('has a name on everything after a refusal, with the messages tied to their boxes', () => {
+    open()
+    submit()
+
+    expect(auditScreen(document.body)).toEqual([])
   })
 })

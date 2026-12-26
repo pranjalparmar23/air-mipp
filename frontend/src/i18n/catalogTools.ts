@@ -26,6 +26,30 @@ export function isPluralKey(key: string): boolean {
   return PLURAL_SUFFIX.test(key)
 }
 
+/** A simple tag such as `<link>` or `</link>`: letters and digits only, no attributes. */
+const TAG = /<(\/?)([a-z][a-z0-9]*)>/g
+
+/**
+ * The tag names a value uses, one for each pair, sorted: "Drop a PDF, or <link>browse</link>"
+ * gives `link`. A tag that is not closed (or closed with no opening) is reported as `?name`
+ * so that a test can see it.
+ */
+export function tagsOf(text: string): string[] {
+  const open = new Map<string, number>()
+  for (const match of text.matchAll(TAG)) {
+    const name = match[2] ?? ''
+    open.set(name, (open.get(name) ?? 0) + (match[1] === '/' ? -1 : 1))
+  }
+  const names: string[] = []
+  for (const [name, balance] of open) names.push(balance === 0 ? name : `?${name}`)
+  return names.sort()
+}
+
+/** True when `<` or `>` is left once the simple tags are taken out (real HTML, for example). */
+export function hasStrayMarkup(text: string): boolean {
+  return /[<>]/.test(text.replace(TAG, ''))
+}
+
 /** The placeholder names in a value, sorted and without repeats: "{{a}} {{b}} {{a}}" gives a, b. */
 export function placeholdersOf(text: string): string[] {
   const names = new Set<string>()

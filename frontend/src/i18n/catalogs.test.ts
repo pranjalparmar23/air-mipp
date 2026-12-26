@@ -4,7 +4,14 @@
 // also check what a type cannot: placeholders, plural forms and empty text.
 
 import { describe, expect, it } from 'vitest'
-import { flatten, isPluralKey, placeholdersOf, pluralBase } from './catalogTools'
+import {
+  flatten,
+  hasStrayMarkup,
+  isPluralKey,
+  placeholdersOf,
+  pluralBase,
+  tagsOf,
+} from './catalogTools'
 import { LOCALES } from './locales'
 import { en } from './locales/en'
 
@@ -18,7 +25,8 @@ describe('the English catalog', () => {
   it.each([...english])('%s is written as a clean sentence or label', (_key, value) => {
     expect(value.trim()).toBe(value)
     expect(value).not.toBe('')
-    expect(value).not.toMatch(/<[a-z/][^>]*>/i)
+    expect(hasStrayMarkup(value)).toBe(false)
+    expect(tagsOf(value).filter((name) => name.startsWith('?'))).toEqual([])
     expect(value).not.toMatch(/\s{2,}/)
   })
 
@@ -101,8 +109,22 @@ describe.each(LOCALES.filter((l) => l.code !== 'en').map((l) => [l.code, l] as c
       }
     })
 
-    it('has no markup in the text', () => {
-      for (const [key, value] of own) expect(value, key).not.toMatch(/<[a-z/][^>]*>/i)
+    it('has no markup other than the simple tags English has', () => {
+      for (const [key, value] of own) {
+        expect(hasStrayMarkup(value), key).toBe(false)
+        expect(tagsOf(value).filter((name) => name.startsWith('?')), key).toEqual([])
+      }
+    })
+
+    it('uses the same tags as English in each text', () => {
+      for (const base of baseKeys(english)) {
+        const wanted = new Set(
+          [...english].filter(([k]) => pluralBase(k) === base).flatMap(([, v]) => tagsOf(v)),
+        )
+        for (const [key, value] of [...own].filter(([k]) => pluralBase(k) === base)) {
+          expect(new Set(tagsOf(value)), key).toEqual(wanted)
+        }
+      }
     })
   },
 )
@@ -132,6 +154,21 @@ describe('the catalog helpers', () => {
     expect(pluralBase('a.once')).toBe('a.once')
     expect(isPluralKey('files_one')).toBe(true)
     expect(isPluralKey('files')).toBe(false)
+  })
+
+  it('finds the tags of a text', () => {
+    expect(tagsOf('Drop a PDF, or <link>browse</link>')).toEqual(['link'])
+    expect(tagsOf('<b>a</b> and <i>b</i> and <b>c</b>')).toEqual(['b', 'i'])
+    expect(tagsOf('no tags')).toEqual([])
+    expect(tagsOf('<b>never closed')).toEqual(['?b'])
+    expect(tagsOf('closed only</b>')).toEqual(['?b'])
+  })
+
+  it('finds markup that is not a simple tag', () => {
+    expect(hasStrayMarkup('<link>fine</link>')).toBe(false)
+    expect(hasStrayMarkup('<a href="x">no</a>')).toBe(true)
+    expect(hasStrayMarkup('1 < 2')).toBe(true)
+    expect(hasStrayMarkup('plain')).toBe(false)
   })
 
   it('lists placeholder names once each, sorted', () => {

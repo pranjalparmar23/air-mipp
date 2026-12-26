@@ -7,8 +7,19 @@
 //   import { t } from '../i18n'            // outside a component (a model file)
 //
 // Importing this file starts i18next in English (see instance.ts).
+//
+// Which one to use:
+//   - Text that is drawn (JSX, a placeholder, an aria-label): `const t = useT()` in the
+//     component, so it is drawn again when the language changes.
+//   - Text made when something happens (a toast, a message announced, an error from a
+//     request) and text made by a plain function in a model file: the `t` of this module,
+//     which reads the language at the moment it is called. A callback that took the hook's
+//     `t` would change identity with the language, and an effect that depends on it would
+//     run again (a request sent a second time).
+//   - A function that makes words must not keep them in a constant read once at load
+//     (`const HINT = t('...')`): make it a function, or a getter.
 
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { i18n } from './instance'
 import {
@@ -21,6 +32,9 @@ import {
   type LanguageDef,
 } from './languages'
 import type { Catalog } from './locales'
+
+/** A text with tags in it, such as "Drop a PDF, or <link>browse</link>", rendered with real elements. */
+export { Trans }
 
 export {
   DEFAULT_LANGUAGE,

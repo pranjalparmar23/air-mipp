@@ -16,6 +16,7 @@ import {
   type InterviewSuggestion,
   type VoiceConfig,
 } from '../services/api'
+import { auditScreen } from '../shared/screenAuditFixture'
 import InterviewSetup from './InterviewSetup'
 import { interviewOptions } from './interviewOptionsFixture'
 
@@ -1233,5 +1234,43 @@ describe('InterviewSetup: the server refuses', () => {
     expect(radio(/^Healthcare/).checked).toBe(true)
     expect(radio('Senior').checked).toBe(true)
     expect(radio(/^Panel interview/).checked).toBe(true)
+  })
+})
+
+// ── What a screen reader finds (Phase 9, task 13) ─────────────────────────────
+
+describe('what a screen reader finds', () => {
+  beforeEach(() => {
+    document.title = 'The app'
+  })
+
+  it('is a page with one main, one h1, a name on everything and a title', async () => {
+    mount({ voice: true })
+    await lists()
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+    expect(screen.getByRole('main')).toBeTruthy()
+    expect(document.title).toBe('Set up a mock interview')
+  })
+
+  it('has a name on everything while the lists are still coming', () => {
+    mount({ options: 'pending' })
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('has a name on everything when the lists did not come', async () => {
+    mount({ options: new Error('down') })
+    await screen.findByRole('button', { name: /Try again/ })
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
+  })
+
+  it('has a name on everything with the first messages showing', async () => {
+    mount()
+    await lists()
+    fireEvent.click(startButton())
+
+    expect(auditScreen(document.body, { page: true })).toEqual([])
   })
 })

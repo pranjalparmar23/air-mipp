@@ -101,7 +101,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
       >
         <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
           <div>
-            <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
+            <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
               {t('profileForm.eyebrow')}
             </div>
             <h2
@@ -329,13 +329,13 @@ function Field({
     <div role={group ? 'group' : undefined} aria-label={group ? label : undefined}>
       <div className="flex items-baseline justify-between mb-1.5">
         {group ? (
-          <span className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">{label}</span>
+          <span className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD]">{label}</span>
         ) : (
-          <label htmlFor={id} className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+          <label htmlFor={id} className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD]">
             {label}
           </label>
         )}
-        {hint && <span className="text-[10px] text-[#8996AD]">{hint}</span>}
+        {hint && <span className="text-[0.6875rem] text-[#8996AD]">{hint}</span>}
       </div>
       {children}
       <p id={noteId} role={error ? 'alert' : undefined} className="mt-1.5 text-xs">

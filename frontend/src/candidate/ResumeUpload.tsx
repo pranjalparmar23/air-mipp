@@ -57,7 +57,7 @@ function Header({ mode, titleId, onClose }: { mode: Mode; titleId: string; onClo
   return (
     <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
       <div>
-        <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
+        <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
           {config.eyebrow}
         </div>
         <h2
@@ -357,11 +357,11 @@ function Field({
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
-        <label htmlFor={id} className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
+        <label htmlFor={id} className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD]">
           {label}
         </label>
         {hint && (
-          <span id={`${id}-hint`} className="text-[10px] text-[#8996AD]">
+          <span id={`${id}-hint`} className="text-[0.6875rem] text-[#8996AD]">
             {hint}
           </span>
         )}

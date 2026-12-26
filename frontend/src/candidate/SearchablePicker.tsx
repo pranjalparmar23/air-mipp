@@ -71,7 +71,7 @@ export default function SearchablePicker({
 
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+      <legend className="block text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
         {legend}
       </legend>
 
@@ -150,7 +150,7 @@ export default function SearchablePicker({
             <span className={cards ? 'text-sm' : ''}>
               {item.label}
               {notes[item.id] && (
-                <span className="ml-2 text-[10px] uppercase tracking-wider text-[#7CFFC4]">
+                <span className="ml-2 text-[0.6875rem] uppercase tracking-wider text-[#7CFFC4]">
                   {notes[item.id]}
                 </span>
               )}

@@ -153,7 +153,7 @@ export default function AnalysisView() {
         <LiveStatus message={statusMessage} />
         {/* ── Header ──────────────────────────────────────────── */}
         <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.eyebrow')}
           </p>
           <h1
@@ -291,7 +291,7 @@ function ATSPanel({
           >
             {data.ats_score}
           </div>
-          <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
+          <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
             {t('analysis.outOf100')}
           </div>
         </div>
@@ -322,7 +322,7 @@ function ATSPanel({
       {/* Recommendations */}
       {data.recommendations.length > 0 && (
         <div>
-          <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.recommendations')}
           </h2>
           <ul className="space-y-3">
@@ -339,7 +339,7 @@ function ATSPanel({
       {/* Formatting issues */}
       {data.formatting_issues.length > 0 && (
         <div className="mt-10 pt-6 border-t border-white/[0.06]">
-          <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+          <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
             {t('analysis.formattingNotes')}
           </h2>
           <ul className="space-y-2">
@@ -373,7 +373,7 @@ function KeywordList({
 
   return (
     <div>
-      <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
+      <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
       </h2>
       {items.length === 0 ? (
@@ -425,7 +425,7 @@ function GapPanel({
             {matchPct}
             <span className="text-[#8996AD] text-4xl">%</span>
           </div>
-          <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
+          <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
             {t('analysis.skillsMatched')}
           </div>
         </div>
@@ -451,7 +451,7 @@ function GapPanel({
             style={{ width: `${100 - matchPct}%` }}
           />
         </div>
-        <div className="flex justify-between mt-2 text-[10px] tracking-[0.15em] uppercase text-[#8996AD]">
+        <div className="flex justify-between mt-2 text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD]">
           <span>{t('analysis.matchedCount', { n: data.matching_skills.length })}</span>
           <span>{t('analysis.toLearnCount', { n: data.missing_skills.length })}</span>
         </div>
@@ -486,7 +486,7 @@ function SkillList({
   const t = useT()
   return (
     <div>
-      <h2 className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
+      <h2 className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
         {t('analysis.labelCount', { label: eyebrow, n: items.length })}
       </h2>
       {items.length === 0 ? (
@@ -565,7 +565,7 @@ function PlanPanel({
 
       {/* Plan hero */}
       <div className="mb-12">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
+        <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
           {data.target_role || t('analysis.tabPlan')}
         </p>
         <h2
@@ -612,14 +612,14 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
         >
           {String(week.week).padStart(2, '0')}
         </div>
-        <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-1">
+        <div className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mt-1">
           {t('analysis.week')}
         </div>
       </div>
 
       {/* Content */}
       <div className="min-w-0">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#7CFFC4]/80 mb-1">
+        <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#7CFFC4]/80 mb-1">
           {kindLabel(week.kind)}
         </p>
         <div className="flex items-baseline justify-between gap-4 mb-2">
@@ -655,7 +655,7 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
           <div className="mt-3 flex flex-wrap gap-2">
             {week.resources.map((r, i) => {
               const chip =
-                'text-[10px] tracking-[0.1em] uppercase text-[#8996AD] px-2 py-1 rounded border border-white/[0.06]'
+                'text-[0.6875rem] tracking-[0.1em] uppercase text-[#8996AD] px-2 py-1 rounded border border-white/[0.06]'
               const typeName = resourceTypeLabel(r.type)
               const label = (
                 <>

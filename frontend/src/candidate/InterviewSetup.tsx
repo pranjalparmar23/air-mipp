@@ -21,7 +21,7 @@ import {
 } from './interviewSetupModel'
 
 const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }
-const EYEBROW = 'block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4'
+const EYEBROW = 'block text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-4'
 const TEXT_FIELD =
   'w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none ' +
   'text-2xl pb-2 placeholder:text-[#8996AD] transition-colors disabled:opacity-50 ' +
@@ -199,7 +199,7 @@ export default function InterviewSetup() {
       <main>
         <LiveStatus message={starting ? t('setup.preparing') : ''} />
         <section className="px-8 py-16 border-b border-white/[0.06]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
+          <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
             {t('common.mockInterview')}
           </p>
           <h1 className="text-4xl md:text-5xl leading-tight tracking-tight" style={SERIF}>

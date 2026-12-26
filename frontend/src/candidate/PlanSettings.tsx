@@ -46,7 +46,7 @@ export default function PlanSettings({
       <div>
         <label
           htmlFor="plan-hours"
-          className="block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-2"
+          className="block text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-2"
         >
           {t('planSettings.hoursLabel')}
         </label>

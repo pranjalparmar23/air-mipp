@@ -103,7 +103,7 @@ export default function CandidateDashboard() {
         <LiveStatus message={loading ? t('workspace.loading') : statusSentence.headline} />
         {/* ── Status hero ─────────────────────────────────────── */}
         <section className="px-8 py-16 border-b border-white/[0.06]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
+          <p className="text-[0.6875rem] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
             {t('common.workspace')}
           </p>
           <h1
@@ -261,7 +261,7 @@ function Column({
     <section aria-labelledby={titleId} className="p-8 min-h-[400px]">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-baseline gap-3">
-          <h2 id={titleId} className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD]">
+          <h2 id={titleId} className="text-[0.6875rem] font-normal tracking-[0.2em] uppercase text-[#8996AD]">
             {eyebrow}
           </h2>
           <span
@@ -315,7 +315,7 @@ function ResumeCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[10px] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
+          <div className="text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
             {resumeCardCaption(resume, formatDate(resume.created_at))}
           </div>
           <div className="text-sm font-medium text-[#E7ECF3] truncate">
@@ -330,7 +330,7 @@ function ResumeCard({
             >
               {resume.ats_score}
             </div>
-            <div className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD] mt-0.5">
+            <div className="text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD] mt-0.5">
               {t('workspace.ats')}
             </div>
           </div>
@@ -359,7 +359,7 @@ function JDCard({
           : 'border-white/[0.06] hover:border-white/[0.12]'
         }`}
     >
-      <div className="text-[10px] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
+      <div className="text-[0.6875rem] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
         {t('workspace.addedWhen', { when: formatDate(jd.created_at) })}
       </div>
       <div className="text-sm font-medium text-[#E7ECF3] truncate">

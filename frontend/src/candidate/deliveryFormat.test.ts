@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { DeliveryAnswer, DeliveryNumbers, DeliveryReport } from '../services/api'
 import {
-  PACE_HINT,
-  PACE_TOO_SHORT,
-  PACE_TOO_SHORT_WHY,
+  paceHint,
+  paceTooShort,
+  paceTooShortWhy,
   answerLabel,
   describeAnswer,
   describeFillers,
@@ -291,19 +291,19 @@ describe('describePace', () => {
   it('gives the pace in words a minute, with the guide under it', () => {
     expect(describePace(numbers({ pace_wpm: 144 }))).toEqual({
       headline: '144 words a minute',
-      detail: PACE_HINT,
+      detail: paceHint(),
     })
   })
 
   it('says it is too short to tell, and why, when there is no pace', () => {
     expect(describePace(numbers({ pace_wpm: null }))).toEqual({
-      headline: PACE_TOO_SHORT,
-      detail: PACE_TOO_SHORT_WHY,
+      headline: paceTooShort(),
+      detail: paceTooShortWhy(),
     })
   })
 
   it('does not give the guide when there is no pace', () => {
-    expect(describePace(numbers({ pace_wpm: null })).detail).not.toBe(PACE_HINT)
+    expect(describePace(numbers({ pace_wpm: null })).detail).not.toBe(paceHint())
   })
 
   it('does not call any pace good or bad', () => {

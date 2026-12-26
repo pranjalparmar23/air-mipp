@@ -3,12 +3,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeliveryAnswer, DeliveryNumbers, DeliveryReport } from '../services/api'
 import {
-  FILLERS_LOWER_BOUND,
-  METHOD_NOTE,
-  NOT_SCORED,
-  PACE_HINT,
-  PACE_TOO_SHORT,
-  PAUSE_RULE,
+  fillersLowerBound,
+  methodNote,
+  notScored,
+  paceHint,
+  paceTooShort,
+  pauseRule,
 } from './deliveryFormat'
 import DeliveryCard from './DeliveryCard'
 
@@ -73,7 +73,7 @@ describe('the card', () => {
 
     expect(screen.getByText('How you sounded')).toBeTruthy()
     expect(
-      screen.getByText(`From the 2 of 4 answers you spoke. ${NOT_SCORED}`),
+      screen.getByText(`From the 2 of 4 answers you spoke. ${notScored()}`),
     ).toBeTruthy()
   })
 
@@ -114,10 +114,10 @@ describe('the card', () => {
   it('gives the pace guide, the filler caution, the pause rule and the method note', () => {
     show(report())
 
-    expect(screen.getByText(PACE_HINT)).toBeTruthy()
-    expect(screen.getByText(FILLERS_LOWER_BOUND)).toBeTruthy()
-    expect(screen.getByText(PAUSE_RULE)).toBeTruthy()
-    expect(screen.getByText(METHOD_NOTE)).toBeTruthy()
+    expect(screen.getByText(paceHint())).toBeTruthy()
+    expect(screen.getByText(fillersLowerBound())).toBeTruthy()
+    expect(screen.getByText(pauseRule())).toBeTruthy()
+    expect(screen.getByText(methodNote())).toBeTruthy()
   })
 
   it('gives the rate and the names of the fillers', () => {
@@ -135,7 +135,7 @@ describe('the card', () => {
   it('says the whole interview was spoken when it was', () => {
     show(report({ answers_spoken: 4, answers_total: 4 }))
 
-    expect(screen.getByText(`From all 4 answers you spoke. ${NOT_SCORED}`)).toBeTruthy()
+    expect(screen.getByText(`From all 4 answers you spoke. ${notScored()}`)).toBeTruthy()
   })
 })
 
@@ -143,9 +143,9 @@ describe('numbers that are missing or zero', () => {
   it('says the pace is too short to tell, and why', () => {
     show(report({ overall: numbers({ pace_wpm: null }) }))
 
-    expect(screen.getByText(PACE_TOO_SHORT)).toBeTruthy()
+    expect(screen.getByText(paceTooShort())).toBeTruthy()
     expect(screen.getByText('A pace needs at least 10 words and 5 seconds of speech.')).toBeTruthy()
-    expect(screen.queryByText(PACE_HINT)).toBeNull()
+    expect(screen.queryByText(paceHint())).toBeNull()
   })
 
   it('says no filler was heard, and still warns there may be more', () => {
@@ -153,7 +153,7 @@ describe('numbers that are missing or zero', () => {
 
     expect(screen.getByText('None heard')).toBeTruthy()
     expect(screen.queryByText(/At least/)).toBeNull()
-    expect(screen.getByText(FILLERS_LOWER_BOUND)).toBeTruthy()
+    expect(screen.getByText(fillersLowerBound())).toBeTruthy()
   })
 
   it('says there were no long pauses, and still gives the rule', () => {
@@ -161,7 +161,7 @@ describe('numbers that are missing or zero', () => {
 
     expect(screen.getByText('No long pauses')).toBeTruthy()
     expect(screen.queryByText(/longest lasted/i)).toBeNull()
-    expect(screen.getByText(PAUSE_RULE)).toBeTruthy()
+    expect(screen.getByText(pauseRule())).toBeTruthy()
   })
 
   it('says "pause" for one pause', () => {

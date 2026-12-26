@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useT } from '../i18n'
 import {
-  FILLERS_LOWER_BOUND,
-  METHOD_NOTE,
-  NOT_SCORED,
-  PAUSE_RULE,
+  fillersLowerBound,
+  methodNote,
+  notScored,
+  pauseRule,
   answerLabel,
   describeAnswer,
   describeFillers,
@@ -29,6 +30,7 @@ const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, ser
  * and carry no colour or verdict: see deliveryFormat.ts.
  */
 export default function DeliveryCard({ delivery }: { delivery: unknown }) {
+  const t = useT()
   const report = readReport(delivery)
   const [open, setOpen] = useState(false)
   const headingId = useId()
@@ -50,16 +52,24 @@ export default function DeliveryCard({ delivery }: { delivery: unknown }) {
         id={headingId}
         className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD] mb-2"
       >
-        How you sounded
+        {t('delivery.title')}
       </h2>
       <p className="text-sm text-[#8996AD] mb-6">
-        {describeScope(report)} {NOT_SCORED}
+        {describeScope(report)} {notScored()}
       </p>
 
       <dl className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Tile label="Pace" described={describePace(overall)} />
-        <Tile label="Filler words" described={describeFillers(overall)} note={FILLERS_LOWER_BOUND} />
-        <Tile label="Pauses" described={describePauses(overall)} note={PAUSE_RULE} />
+        <Tile label={t('delivery.paceLabel')} described={describePace(overall)} />
+        <Tile
+          label={t('delivery.fillersLabel')}
+          described={describeFillers(overall)}
+          note={fillersLowerBound()}
+        />
+        <Tile
+          label={t('delivery.pausesLabel')}
+          described={describePauses(overall)}
+          note={pauseRule()}
+        />
       </dl>
 
       {showAnswers && (
@@ -76,7 +86,7 @@ export default function DeliveryCard({ delivery }: { delivery: unknown }) {
               aria-hidden="true"
               className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
             />
-            By answer
+            {t('delivery.byAnswer')}
           </button>
           <ul id={listId} hidden={!open} className="mt-4 space-y-3">
             {report.per_answer.map((a) => (
@@ -89,7 +99,7 @@ export default function DeliveryCard({ delivery }: { delivery: unknown }) {
         </div>
       )}
 
-      <p className="mt-8 text-xs text-[#8996AD]">{METHOD_NOTE}</p>
+      <p className="mt-8 text-xs text-[#8996AD]">{methodNote()}</p>
     </section>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InterviewConfig } from '../services/api'
-import { roleAndCompany, setupLine, setupParts } from './interviewSetupLine'
+import { roleAndCompany, roleAtCompany, setupLine, setupParts } from './interviewSetupLine'
 
 const PANEL: InterviewConfig = {
   role_family: 'healthcare',
@@ -90,5 +90,28 @@ describe('roleAndCompany', () => {
   it('is empty when there is neither', () => {
     expect(roleAndCompany('', '', ' at ')).toBe('')
     expect(roleAndCompany(undefined, undefined, ' at ')).toBe('')
+  })
+})
+
+describe('roleAtCompany', () => {
+  it('says the role at the company', () => {
+    expect(roleAtCompany('Staff Nurse', 'Acme')).toBe('Staff Nurse at Acme')
+  })
+
+  it('trims both', () => {
+    expect(roleAtCompany('  Staff Nurse ', ' Acme  ')).toBe('Staff Nurse at Acme')
+  })
+
+  it.each([null, undefined, '', '   '])('gives just the role when the company is %j', (company) => {
+    expect(roleAtCompany('Staff Nurse', company)).toBe('Staff Nurse')
+  })
+
+  it.each([null, undefined, '', '   '])('gives just the company when the role is %j', (role) => {
+    expect(roleAtCompany(role, 'Acme')).toBe('Acme')
+  })
+
+  it('gives nothing when there is neither', () => {
+    expect(roleAtCompany('', '')).toBe('')
+    expect(roleAtCompany(null, undefined)).toBe('')
   })
 })

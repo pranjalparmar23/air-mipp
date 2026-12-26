@@ -409,3 +409,43 @@ describe('a refusal from the server', () => {
     expect(screen.queryByText('Rate limit exceeded')).toBeNull()
   })
 })
+
+// ── The keyboard ──────────────────────────────────────────────────────────────
+
+describe('the keyboard', () => {
+  it('moves focus into the dialog, and Escape closes it', () => {
+    const { onClose } = open()
+
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores Escape while the profile is being saved', async () => {
+    const { create, onClose, onSuccess } = open()
+    let finish: (value: AxiosResponse<ProfileCreateResponse>) => void = () => {}
+    create.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    type(skills(), 'Excel')
+    submit()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => finish(ok(saved)))
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Tab inside: from the last button it goes round to the first', () => {
+    open()
+    const dialog = screen.getByRole('dialog')
+    const save = screen.getByRole('button', { name: 'Save profile' })
+    save.focus()
+
+    fireEvent.keyDown(save, { key: 'Tab' })
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+})

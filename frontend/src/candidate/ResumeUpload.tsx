@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { X, Upload, FileText, Loader2, AlertCircle } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import axios from 'axios'
 import { Trans, formatDecimal, t, useT } from '../i18n'
+import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useModalFocus } from '../shared/useModalFocus'
 
 type Mode = 'resume' | 'jd'
 
@@ -17,13 +19,19 @@ interface Props {
 }
 
 export default function ResumeUpload({ mode, onClose, onSuccess }: Props) {
+  const modal = useModalFocus({ onEscape: onClose })
+  const titleId = useId()
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div
-        className="w-full max-w-lg bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        {...modal}
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <Header mode={mode} onClose={onClose} />
+        <Header mode={mode} titleId={titleId} onClose={onClose} />
         {mode === 'resume' ? (
           <ResumeUploader onSuccess={onSuccess} />
         ) : (
@@ -38,7 +46,7 @@ export default function ResumeUpload({ mode, onClose, onSuccess }: Props) {
 // Header
 // ═════════════════════════════════════════════════════════════
 
-function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
+function Header({ mode, titleId, onClose }: { mode: Mode; titleId: string; onClose: () => void }) {
   const t = useT()
   const config =
     mode === 'resume'
@@ -52,6 +60,7 @@ function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
           {config.eyebrow}
         </div>
         <h2
+          id={titleId}
           className="text-2xl text-[#E7ECF3] leading-tight"
           style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
         >
@@ -60,7 +69,7 @@ function Header({ mode, onClose }: { mode: Mode; onClose: () => void }) {
       </div>
       <button
         onClick={onClose}
-        className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
+        className={`text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-3 -mr-3 flex items-center justify-center rounded ${TAP_TARGET} ${FOCUS_RING}`}
         aria-label={t('common.close')}
       >
         <X size={18} />
@@ -134,7 +143,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`block border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-all ${
+          className={`block border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-all has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#7CFFC4] ${
             dragging
               ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
               : 'border-white/[0.1] hover:border-white/[0.2]'
@@ -145,7 +154,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
             type="file"
             accept="application/pdf"
             onChange={handleFileInput}
-            className="hidden"
+            className="sr-only"
           />
           <Upload size={22} className="mx-auto mb-3 text-[#8996AD]" />
           <div className="text-sm text-[#E7ECF3] mb-1">
@@ -168,14 +177,14 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
         <button
           onClick={() => setFile(null)}
           disabled={!file || uploading}
-          className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         >
           {t('resume.clear')}
         </button>
         <button
           onClick={handleUpload}
           disabled={!file || uploading}
-          className="bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+          className={`bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 ${TAP_TARGET} ${FOCUS_RING}`}
         >
           {uploading ? (
             <>
@@ -206,7 +215,7 @@ function FilePreview({ file, onClear }: { file: File; onClear: () => void }) {
       </div>
       <button
         onClick={onClear}
-        className="text-[#8996AD] hover:text-[#E7ECF3] p-1 transition-colors"
+        className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center justify-center rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         aria-label={t('resume.removeFile')}
       >
         <X size={16} />
@@ -260,7 +269,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('resume.titlePlaceholder')}
-            className="w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors"
+            className={`w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors ${FOCUS_RING}`}
           />
         </Field>
 
@@ -277,7 +286,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
             onChange={(e) => setText(e.target.value)}
             placeholder={t('resume.jdPlaceholder')}
             rows={9}
-            className="w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors resize-none"
+            className={`w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors resize-none ${FOCUS_RING}`}
           />
         </Field>
       </div>
@@ -289,14 +298,14 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
             setText('')
           }}
           disabled={submitting || (!title && !text)}
-          className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         >
           {t('resume.clear')}
         </button>
         <button
           onClick={handleSubmit}
           disabled={!canSubmit}
-          className="bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+          className={`bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 ${TAP_TARGET} ${FOCUS_RING}`}
         >
           {submitting ? (
             <>

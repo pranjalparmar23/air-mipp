@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import { Loader2, Plus, X } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import { useT } from '../i18n'
+import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useModalFocus } from '../shared/useModalFocus'
 import {
   EMPTY_EDUCATION_ROW,
   MAX_CERTIFICATIONS,
@@ -29,7 +31,8 @@ interface Props {
 }
 
 const INPUT =
-  'w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
+  'w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors ' +
+  FOCUS_RING
 
 export default function ProfileFormModal({ onClose, onSuccess }: Props) {
   const t = useT()
@@ -37,6 +40,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [general, setGeneral] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const modal = useModalFocus({ onEscape: onClose, locked: saving })
 
   // Typing in a part takes away the message beside it: it was about the old text.
   function change<K extends ProfileField>(field: K, value: ProfileForm[K]) {
@@ -91,7 +95,8 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-title"
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl"
+        {...modal}
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#141B2D] border border-white/[0.08] rounded-lg shadow-2xl outline-none"
       >
         <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
           <div>
@@ -109,7 +114,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1"
+            className={`text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-3 -mr-3 flex items-center justify-center rounded ${TAP_TARGET} ${FOCUS_RING}`}
             aria-label={t('common.close')}
           >
             <X size={18} />
@@ -198,7 +203,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                           form.education.filter((_, at) => at !== i),
                         )
                       }
-                      className="text-[#8996AD] hover:text-[#E7ECF3] p-2 transition-colors"
+                      className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center justify-center rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                       aria-label={t('profileForm.removeEducation', { n: i + 1 })}
                     >
                       <X size={14} />
@@ -211,7 +216,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
                     onClick={() =>
                       change('education', [...form.education, { ...EMPTY_EDUCATION_ROW }])
                     }
-                    className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+                    className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
                   >
                     <Plus size={12} />
                     {t('profileForm.addEducation')}
@@ -273,14 +278,14 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              className={`bg-[#7CFFC4] text-[#0B1220] px-4 py-2 rounded text-sm font-medium hover:bg-[#5DE9A8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 ${TAP_TARGET} ${FOCUS_RING}`}
             >
               {saving ? (
                 <>

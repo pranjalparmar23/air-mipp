@@ -243,3 +243,53 @@ describe('the job description box', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 })
+
+describe('the keyboard', () => {
+  it.each(['resume', 'jd'] as const)('is a modal dialog named by its heading (%s)', (mode) => {
+    open(mode)
+
+    const dialog = screen.getByRole('dialog')
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)
+
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(title?.tagName).toBe('H2')
+    expect(title?.textContent).toBeTruthy()
+  })
+
+  it('moves focus into the dialog, and Escape closes it', () => {
+    const { onClose } = open('resume')
+
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Tab inside: from the last button it goes to the first', () => {
+    open('jd')
+    const buttons = screen.getAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled)
+    const last = buttons[buttons.length - 1]!
+    last.focus()
+
+    fireEvent.keyDown(last, { key: 'Tab' })
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+  })
+
+  it('lets the PDF box be reached with the keyboard, and shows where the focus is', () => {
+    const { view } = open('resume')
+    const input = view.container.querySelector('input[type="file"]') as HTMLInputElement
+
+    // display:none (the "hidden" class) takes an input out of the tab order for good.
+    expect(input.className.split(/\s+/)).not.toContain('hidden')
+    expect(input.className.split(/\s+/)).toContain('sr-only')
+    const label = input.closest('label')!.className.split(/\s+/)
+    for (const c of ['outline', 'outline-2', 'outline-offset-2', 'outline-[#7CFFC4]']) {
+      expect(label, c).toContain(`has-[:focus-visible]:${c}`)
+    }
+
+    input.focus()
+    expect(document.activeElement).toBe(input)
+  })
+})

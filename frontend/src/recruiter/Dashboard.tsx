@@ -15,12 +15,14 @@ import {
 } from 'lucide-react'
 import { recruiterAPI, type JDSummary } from '../services/api'
 import { errorMessage } from '../shared/errors'
+import { Trans, formatDecimal, formatShortDate, t as translate, useT } from '../i18n'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const ACCEPT = '.pdf,.txt,.md,application/pdf,text/plain,text/markdown'
 const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif'
 
 export default function RecruiterDashboard() {
+  const t = useT()
   const navigate = useNavigate()
   const [jds, setJds] = useState<JDSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,7 +35,7 @@ export default function RecruiterDashboard() {
       const res = await recruiterAPI.listJDs()
       setJds(res.data)
     } catch (err: unknown) {
-      setLoadError(errorMessage(err, "Couldn't load your job descriptions."))
+      setLoadError(errorMessage(err, translate('jobs.loadFailed')))
     } finally {
       setLoading(false)
     }
@@ -65,9 +67,9 @@ export default function RecruiterDashboard() {
       <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-[#7CFFC4]">◆</span>
-          <span className="font-medium tracking-tight">AIR-MIPP</span>
+          <span className="font-medium tracking-tight">{t('common.appName')}</span>
           <span className="ml-2 text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
-            Recruiter
+            {t('jobs.recruiter')}
           </span>
         </div>
         <button
@@ -75,14 +77,14 @@ export default function RecruiterDashboard() {
           className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
         >
           <LogOut size={14} />
-          Sign out
+          {t('common.signOut')}
         </button>
       </nav>
 
       {/* ── Hero ────────────────────────────────────────────── */}
       <section className="px-8 py-16 border-b border-white/[0.06]">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
-          Hiring
+          {t('jobs.hiring')}
         </p>
         <h1
           className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
@@ -91,7 +93,7 @@ export default function RecruiterDashboard() {
           {loading ? (
             <span className="flex items-center gap-3 text-[#8996AD]">
               <Loader2 size={24} className="animate-spin" />
-              Loading roles…
+              {t('jobs.loadingRoles')}
             </span>
           ) : (
             headline(jds.length)
@@ -101,8 +103,8 @@ export default function RecruiterDashboard() {
           <p className="mt-4 text-sm text-[#8996AD]">
             <span className="text-[#7CFFC4]">→</span>{' '}
             {jds.length === 0
-              ? 'Upload a job description to rank your candidates against it.'
-              : 'Open a role to rank candidates, get interview questions and a hiring recommendation.'}
+              ? t('jobs.hintEmpty')
+              : t('jobs.hintRoles')}
           </p>
         )}
       </section>
@@ -112,7 +114,7 @@ export default function RecruiterDashboard() {
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-baseline gap-3">
             <span className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
-              Open roles
+              {t('jobs.openRoles')}
             </span>
             <span className="text-lg text-[#E7ECF3]" style={{ fontFamily: SERIF }}>
               {jds.length}
@@ -123,7 +125,7 @@ export default function RecruiterDashboard() {
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
           >
             <Plus size={14} />
-            Upload JD
+            {t('jobs.uploadJd')}
           </button>
         </div>
 
@@ -143,15 +145,15 @@ export default function RecruiterDashboard() {
                 >
                   <div className="min-w-0">
                     <div className="text-[10px] tracking-[0.15em] uppercase text-[#8996AD] mb-1">
-                      Added {formatDate(jd.created_at)}
+                      {t('jobs.added', { when: formatDate(jd.created_at) })}
                     </div>
                     <div className="text-sm font-medium text-[#E7ECF3] truncate">
-                      {jd.title || 'Untitled JD'}
+                      {jd.title || t('jobs.untitled')}
                     </div>
                   </div>
                   <span className="shrink-0 flex items-center gap-2 text-xs text-[#8996AD] group-hover:text-[#7CFFC4] transition-colors">
                     <Users size={14} />
-                    Rank candidates
+                    {t('jobs.rankCandidates')}
                     <ArrowRight size={14} />
                   </span>
                 </Link>
@@ -185,6 +187,7 @@ function UploadModal({
   onClose: () => void
   onSuccess: () => void
 }) {
+  const t = useT()
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -192,15 +195,15 @@ function UploadModal({
 
   function validateAndSet(f: File) {
     if (!isSupported(f)) {
-      toast.error('Upload a PDF, .txt or .md file')
+      toast.error(translate('jobs.badType'))
       return
     }
     if (f.size === 0) {
-      toast.error('That file is empty')
+      toast.error(translate('jobs.emptyFile'))
       return
     }
     if (f.size > MAX_BYTES) {
-      toast.error('File exceeds 5 MB limit')
+      toast.error(translate('jobs.tooBig'))
       return
     }
     setFile(f)
@@ -225,13 +228,13 @@ function UploadModal({
     try {
       const res = await recruiterAPI.uploadJD(file)
       if (res.data.parse_error) {
-        toast('Added, but some fields need review.', { icon: '⚠️' })
+        toast(translate('jobs.addedReview'), { icon: '⚠️' })
       } else {
-        toast.success('Job description added')
+        toast.success(translate('jobs.addedOk'))
       }
       onSuccess()
     } catch (err: unknown) {
-      toast.error(errorMessage(err, 'Upload failed'))
+      toast.error(errorMessage(err, translate('jobs.uploadFailed')))
       setUploading(false)
     }
   }
@@ -246,22 +249,22 @@ function UploadModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Upload job description"
+        aria-label={t('jobs.uploadDialog')}
       >
         <div className="flex items-start justify-between p-6 border-b border-white/[0.06]">
           <div>
             <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-1">
-              Add role
+              {t('jobs.addRole')}
             </div>
             <h2 className="text-2xl text-[#E7ECF3] leading-tight" style={{ fontFamily: SERIF }}>
-              Upload a job description
+              {t('jobs.uploadTitle')}
             </h2>
           </div>
           <button
             onClick={onClose}
             disabled={uploading}
             className="text-[#8996AD] hover:text-[#E7ECF3] transition-colors -mt-1 -mr-1 p-1 disabled:opacity-40"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={18} />
           </button>
@@ -291,9 +294,12 @@ function UploadModal({
               />
               <Upload size={22} className="mx-auto mb-3 text-[#8996AD]" />
               <div className="text-sm text-[#E7ECF3] mb-1">
-                Drop a file here, or <span className="text-[#7CFFC4]">browse</span>
+                <Trans
+                  i18nKey="jobs.dropFile"
+                  components={{ browse: <span className="text-[#7CFFC4]" /> }}
+                />
               </div>
-              <div className="text-xs text-[#8996AD]">PDF, .txt or .md · max 5 MB</div>
+              <div className="text-xs text-[#8996AD]">{t('jobs.fileTypes')}</div>
             </label>
           ) : (
             <div className="border border-white/[0.08] rounded-lg p-4 flex items-center gap-3">
@@ -308,7 +314,7 @@ function UploadModal({
                 onClick={() => setFile(null)}
                 disabled={uploading}
                 className="text-[#8996AD] hover:text-[#E7ECF3] p-1 transition-colors disabled:opacity-40"
-                aria-label="Remove file"
+                aria-label={t('jobs.removeFile')}
               >
                 <X size={16} />
               </button>
@@ -317,7 +323,7 @@ function UploadModal({
 
           <div className="mt-5 flex items-center gap-1.5 text-xs text-[#8996AD]/70">
             <AlertCircle size={12} />
-            <span>The role title is read from the document. Scanned PDFs won&apos;t parse.</span>
+            <span>{t('jobs.titleNote')}</span>
           </div>
 
           <div className="mt-6 flex justify-end gap-2">
@@ -326,7 +332,7 @@ function UploadModal({
               disabled={uploading}
               className="text-xs text-[#8996AD] hover:text-[#E7ECF3] px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               onClick={() => void handleUpload()}
@@ -336,10 +342,10 @@ function UploadModal({
               {uploading ? (
                 <>
                   <Loader2 size={14} className="animate-spin" />
-                  Analyzing
+                  {t('jobs.analyzing')}
                 </>
               ) : (
-                'Add role'
+                t('jobs.addRole')
               )}
             </button>
           </div>
@@ -354,26 +360,28 @@ function UploadModal({
 // ═════════════════════════════════════════════════════════════
 
 function EmptyState({ onUpload }: { onUpload: () => void }) {
+  const t = useT()
   return (
     <div className="border border-dashed border-white/[0.08] rounded p-8 text-center">
       <div className="text-[#8996AD] flex justify-center mb-3">
         <Briefcase size={20} />
       </div>
-      <div className="text-sm font-medium text-[#E7ECF3] mb-1">No roles yet</div>
+      <div className="text-sm font-medium text-[#E7ECF3] mb-1">{t('jobs.noRolesTitle')}</div>
       <div className="text-xs text-[#8996AD] mb-4">
-        Upload a job description (PDF or text) to get started.
+        {t('jobs.noRolesBody')}
       </div>
       <button
         onClick={onUpload}
         className="text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors"
       >
-        Upload JD
+        {t('jobs.uploadJd')}
       </button>
     </div>
   )
 }
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useT()
   return (
     <div className="border border-[#FF7A7A]/30 bg-[#FF7A7A]/[0.04] rounded p-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2 text-sm text-[#FF7A7A]">
@@ -384,7 +392,7 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
         onClick={onRetry}
         className="text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors"
       >
-        Retry
+        {t('jobs.retry')}
       </button>
     </div>
   )
@@ -408,8 +416,8 @@ function ListSkeleton() {
 // ═════════════════════════════════════════════════════════════
 
 function headline(count: number): string {
-  if (count === 0) return 'No open roles yet.'
-  return `${count} open ${count === 1 ? 'role' : 'roles'}.`
+  if (count === 0) return translate('jobs.headlineNone')
+  return translate('jobs.headline', { count })
 }
 
 function isSupported(f: File): boolean {
@@ -425,16 +433,16 @@ function isSupported(f: File): boolean {
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes < 1024 * 1024) return `${formatDecimal(bytes / 1024, 1)} KB`
+  return `${formatDecimal(bytes / (1024 * 1024), 1)} MB`
 }
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24))
-  if (diffDays <= 0) return 'today'
-  if (diffDays === 1) return 'yesterday'
-  if (diffDays < 7) return `${diffDays} days ago`
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (diffDays <= 0) return translate('jobs.today')
+  if (diffDays === 1) return translate('jobs.yesterday')
+  if (diffDays < 7) return translate('jobs.daysAgo', { count: diffDays })
+  return formatShortDate(d)
 }

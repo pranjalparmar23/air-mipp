@@ -15,18 +15,24 @@ import {
   type CandidateRankingResponse,
 } from '../services/api'
 import { errorMessage, errorStatus } from '../shared/errors'
+import { formatDecimal, t as translate, useT } from '../i18n'
 
 const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif'
-const TOP_N_OPTIONS: { label: string; value: number | undefined }[] = [
-  { label: 'All candidates', value: undefined },
-  { label: 'Top 5', value: 5 },
-  { label: 'Top 10', value: 10 },
-  { label: 'Top 25', value: 25 },
-  { label: 'Top 50', value: 50 },
-  { label: 'Top 100', value: 100 },
-]
+const TOP_N_VALUES: (number | undefined)[] = [undefined, 5, 10, 25, 50, 100]
+
+/** The "Show" choices, worded in the active language at the moment they are drawn. */
+function topNOptions(): { label: string; value: number | undefined }[] {
+  return TOP_N_VALUES.map((value) => ({
+    label:
+      value === undefined
+        ? translate('ranking.allCandidates')
+        : translate('ranking.topN', { count: value }),
+    value,
+  }))
+}
 
 export default function CandidateRankings() {
+  const t = useT()
   const { jdId = '' } = useParams<{ jdId: string }>()
   const navigate = useNavigate()
   const [topN, setTopN] = useState<number | undefined>(undefined)
@@ -78,14 +84,14 @@ export default function CandidateRankings() {
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-[#7CFFC4]">◆</span>
-            <span className="font-medium tracking-tight">AIR-MIPP</span>
+            <span className="font-medium tracking-tight">{t('common.appName')}</span>
           </div>
           <Link
             to="/recruiter"
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
           >
             <ArrowLeft size={14} />
-            All roles
+            {t('ranking.allRoles')}
           </Link>
         </div>
         <button
@@ -93,25 +99,29 @@ export default function CandidateRankings() {
           className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
         >
           <LogOut size={14} />
-          Sign out
+          {t('common.signOut')}
         </button>
       </nav>
 
       {/* ── Header ──────────────────────────────────────────── */}
       <section className="px-8 py-14 border-b border-white/[0.06]">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
-          Candidate ranking
+          {t('ranking.eyebrow')}
         </p>
         <h1
           className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
           style={{ fontFamily: SERIF }}
         >
-          {data ? data.jd_title || 'Untitled JD' : loading ? 'Ranking candidates…' : 'Ranking'}
+          {data
+            ? data.jd_title || t('jobs.untitled')
+            : loading
+              ? t('ranking.titleLoading')
+              : t('ranking.title')}
         </h1>
         {data && !loading && (
           <p className="mt-4 text-sm text-[#8996AD]">
-            <span className="text-[#7CFFC4]">→</span> Showing {candidates.length} of{' '}
-            {data.total_candidates} {data.total_candidates === 1 ? 'candidate' : 'candidates'}
+            <span className="text-[#7CFFC4]">→</span>{' '}
+            {t('ranking.showing', { shown: candidates.length, count: data.total_candidates })}
           </p>
         )}
       </section>
@@ -120,14 +130,14 @@ export default function CandidateRankings() {
       <section className="p-8 max-w-5xl">
         <div className="flex items-center justify-between gap-4 mb-6">
           <label className="flex items-center gap-3 text-[10px] tracking-[0.2em] uppercase text-[#8996AD]">
-            Show
+            {t('ranking.show')}
             <select
               value={topN ?? ''}
               onChange={(e) => setTopN(e.target.value ? Number(e.target.value) : undefined)}
               disabled={loading}
               className="bg-[#141B2D] border border-white/[0.08] rounded px-2.5 py-1.5 text-xs normal-case tracking-normal text-[#E7ECF3] focus:outline-none focus:border-[#7CFFC4]/50 disabled:opacity-50"
             >
-              {TOP_N_OPTIONS.map((o) => (
+              {topNOptions().map((o) => (
                 <option key={o.label} value={o.value ?? ''}>
                   {o.label}
                 </option>
@@ -140,7 +150,7 @@ export default function CandidateRankings() {
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors disabled:opacity-50"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Re-rank
+            {t('ranking.reRank')}
           </button>
         </div>
 
@@ -178,6 +188,7 @@ function CandidateCard({
   jdId: string
   candidate: CandidateRankingItem
 }) {
+  const t = useT()
   const scored = c.match_score !== null
   const matching = c.matching_skills.slice(0, MAX_MATCHING_CHIPS)
   const missing = c.missing_skills.slice(0, MAX_MISSING_CHIPS)
@@ -193,7 +204,7 @@ function CandidateCard({
         <div
           className="w-10 shrink-0 text-3xl leading-none text-[#8996AD] text-center"
           style={{ fontFamily: SERIF }}
-          aria-label={c.rank !== null ? `Rank ${c.rank}` : 'Not ranked'}
+          aria-label={c.rank !== null ? t('ranking.rankN', { rank: c.rank }) : t('ranking.notRanked')}
         >
           {c.rank ?? '—'}
         </div>
@@ -202,11 +213,11 @@ function CandidateCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-[#E7ECF3] truncate">
-              {c.name || 'Unnamed candidate'}
+              {c.name || t('ranking.unnamed')}
             </span>
             {!scored && (
               <span className="text-[10px] tracking-[0.15em] uppercase text-[#FFC857] border border-[#FFC857]/30 rounded px-1.5 py-0.5">
-                Not scored
+                {t('ranking.notScored')}
               </span>
             )}
           </div>
@@ -219,10 +230,10 @@ function CandidateCard({
 
           {scored && (
             <div className="mt-4 grid grid-cols-3 gap-4 max-w-md">
-              <MiniBar label="Skills" value={c.skill_match} />
-              <MiniBar label="Experience" value={c.experience_match} />
+              <MiniBar label={t('ranking.skills')} value={c.skill_match} />
+              <MiniBar label={t('ranking.experience')} value={c.experience_match} />
               <MiniBar
-                label="Semantic"
+                label={t('ranking.semantic')}
                 value={c.semantic_available ? c.semantic_match : null}
               />
             </div>
@@ -259,12 +270,12 @@ function CandidateCard({
             {c.match_score !== null ? Math.round(c.match_score) : '—'}
           </div>
           <div className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD] mt-1">
-            Match
+            {t('ranking.match')}
           </div>
           <div className="mt-3 text-xs text-[#E7ECF3]">
             {c.interview_score !== null ? (
               <>
-                {c.interview_score.toFixed(1)}
+                {formatDecimal(c.interview_score, 1)}
                 <span className="text-[#8996AD]">/10</span>
               </>
             ) : (
@@ -272,7 +283,7 @@ function CandidateCard({
             )}
           </div>
           <div className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD] mt-0.5">
-            {c.interview_score !== null ? 'Interview' : 'No interview'}
+            {c.interview_score !== null ? t('ranking.interview') : t('ranking.noInterview')}
           </div>
           <ArrowRight
             size={14}
@@ -285,13 +296,14 @@ function CandidateCard({
 }
 
 function MiniBar({ label, value }: { label: string; value: number | null }) {
+  const t = useT()
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value))
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1">
         <span className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD]">{label}</span>
         <span className="text-[10px] text-[#8996AD]">
-          {value === null ? 'n/a' : Math.round(pct)}
+          {value === null ? t('ranking.notAvailable') : Math.round(pct)}
         </span>
       </div>
       <div className="h-1 rounded bg-white/[0.06] overflow-hidden">
@@ -324,20 +336,22 @@ function Chip({
 // ═════════════════════════════════════════════════════════════
 
 function EmptyState() {
+  const t = useT()
   return (
     <div className="border border-dashed border-white/[0.08] rounded p-8 text-center">
       <div className="text-[#8996AD] flex justify-center mb-3">
         <Users size={20} />
       </div>
-      <div className="text-sm font-medium text-[#E7ECF3] mb-1">No candidates to rank yet</div>
+      <div className="text-sm font-medium text-[#E7ECF3] mb-1">{t('ranking.emptyTitle')}</div>
       <div className="text-xs text-[#8996AD]">
-        Candidates appear here once they have uploaded a resume that was parsed successfully.
+        {t('ranking.emptyBody')}
       </div>
     </div>
   )
 }
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useT()
   return (
     <div className="border border-[#FF7A7A]/30 bg-[#FF7A7A]/[0.04] rounded p-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2 text-sm text-[#FF7A7A]">
@@ -348,18 +362,19 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
         onClick={onRetry}
         className="text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors"
       >
-        Try again
+        {t('common.tryAgain')}
       </button>
     </div>
   )
 }
 
 function ListSkeleton() {
+  const t = useT()
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs text-[#8996AD] mb-2">
         <Loader2 size={14} className="animate-spin" />
-        Scoring resumes against this role…
+        {t('ranking.scoring')}
       </div>
       {[1, 2, 3].map((i) => (
         <div key={i} className="p-5 rounded border border-white/[0.06] animate-pulse">
@@ -387,12 +402,12 @@ function scoreColor(score: number | null): string {
 function rankingError(err: unknown): string {
   switch (errorStatus(err)) {
     case 404:
-      return 'This job description was not found.'
+      return translate('ranking.notFound')
     case 403:
-      return 'Only recruiter accounts can rank candidates.'
+      return translate('ranking.forbidden')
     case 429:
-      return 'Too many requests. Wait a minute and try again.'
+      return translate('ranking.tooMany')
     default:
-      return errorMessage(err, "Couldn't rank candidates. Please try again.")
+      return errorMessage(err, translate('ranking.failed'))
   }
 }

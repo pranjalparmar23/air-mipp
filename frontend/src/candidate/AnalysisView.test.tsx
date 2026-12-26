@@ -79,7 +79,7 @@ function open(first: LearningPlanResponse | Error | Promise<AxiosResponse<Learni
 async function openPlan(first?: LearningPlanResponse | Error | Promise<AxiosResponse<LearningPlanResponse>>) {
   const get = open(first)
   await screen.findByText('70')
-  fireEvent.click(screen.getByRole('button', { name: /Learning plan/ }))
+  fireEvent.click(screen.getByRole('tab', { name: /Learning plan/ }))
   return get
 }
 
@@ -214,8 +214,8 @@ describe('the first plan', () => {
     const get = await openPlan()
     await screen.findByText('Triage basics')
 
-    fireEvent.click(screen.getByRole('button', { name: /ATS score/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Learning plan/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /ATS score/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Learning plan/ }))
 
     expect(get).toHaveBeenCalledTimes(1)
   })
@@ -387,5 +387,77 @@ describe('while the first plan is built', () => {
     await openPlan(new Error('boom'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Analysis failed'))
+  })
+})
+
+// ── The tabs, with the keyboard ───────────────────────────────────────────────
+
+describe('the tabs', () => {
+  const tabs = () => screen.getAllByRole('tab')
+
+  async function openTabs() {
+    const gap = vi.spyOn(candidateAPI, 'getSkillGap')
+    open()
+    await screen.findByText('70')
+    return gap
+  }
+
+  it('are three tabs in a tab list, with only the open one in the Tab order', async () => {
+    await openTabs()
+
+    expect(screen.getByRole('tablist')).toBeTruthy()
+    expect(tabs().map((tab) => tab.textContent)).toEqual(['ATS score', 'Skill gap', 'Learning plan'])
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1])
+  })
+
+  it('point at the panel they open, and the panel is named by its tab', async () => {
+    await openTabs()
+    const [ats, gap] = tabs()
+    const panel = screen.getByRole('tabpanel')
+
+    expect(ats!.getAttribute('aria-controls')).toBe(panel.id)
+    expect(panel.getAttribute('aria-labelledby')).toBe(ats!.id)
+    expect(gap!.getAttribute('aria-controls')).not.toBe(panel.id)
+  })
+
+  it('open a panel when pressed, and move the tab stop with them', async () => {
+    const gap = await openTabs()
+    gap.mockResolvedValue(ok({ missing_skills: [], matching_skills: [] } as never))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Skill gap' }))
+
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false'])
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1])
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tabs()[1]!.id)
+  })
+
+  it.each([
+    ['ArrowRight', 0, 1],
+    ['ArrowRight', 2, 0],
+    ['ArrowLeft', 1, 0],
+    ['ArrowLeft', 0, 2],
+    ['Home', 2, 0],
+    ['End', 0, 2],
+  ])('move the focus on %s from tab %i to tab %i, without opening it', async (key, from, to) => {
+    const gap = await openTabs()
+    tabs()[from]!.focus()
+
+    const notPrevented = fireEvent.keyDown(tabs()[from]!, { key })
+
+    expect(notPrevented).toBe(false)
+    expect(document.activeElement).toBe(tabs()[to])
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(gap).not.toHaveBeenCalled()
+  })
+
+  it('leave other keys alone', async () => {
+    await openTabs()
+    tabs()[0]!.focus()
+
+    const notPrevented = fireEvent.keyDown(tabs()[0]!, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(document.activeElement).toBe(tabs()[0])
   })
 })

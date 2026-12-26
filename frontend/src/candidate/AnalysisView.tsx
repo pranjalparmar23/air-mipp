@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
@@ -22,6 +22,7 @@ import { safeHref } from '../shared/sourceHelpers'
 import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
 import { t as translate, useT } from '../i18n'
+import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
 import {
   appliedChoice,
   kindLabel,
@@ -33,6 +34,9 @@ import {
 
 type Section = 'ats' | 'gap' | 'plan'
 
+/** The tabs from left to right, for the arrow keys. */
+const SECTIONS: Section[] = ['ats', 'gap', 'plan']
+
 export default function AnalysisView() {
   const t = useT()
   const navigate = useNavigate()
@@ -41,6 +45,8 @@ export default function AnalysisView() {
   const jdId = params.get('jd')
 
   const [active, setActive] = useState<Section>('ats')
+  const tabsId = useId()
+  const tabButtons = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({})
   const [ats, setAts] = useState<ATSScoreResponse | null>(null)
   const [gap, setGap] = useState<SkillGapResponse | null>(null)
   const [plan, setPlan] = useState<LearningPlanResponse | null>(null)
@@ -103,13 +109,33 @@ export default function AnalysisView() {
     void loadSection(section)
   }
 
+  // The arrow keys, Home and End move the focus between the tabs; Enter or Space opens the
+  // one that has it. (Opening one asks the server for its numbers, so the arrow keys do not.)
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, section: Section) {
+    const at = SECTIONS.indexOf(section)
+    const last = SECTIONS.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? (at + 1) % SECTIONS.length
+        : event.key === 'ArrowLeft'
+          ? (at + last) % SECTIONS.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    if (target === null) return
+    event.preventDefault()
+    tabButtons.current[SECTIONS[target]!]?.focus()
+  }
+
   return (
     <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3]">
       {/* ── Nav ─────────────────────────────────────────────── */}
       <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center gap-4">
         <button
           onClick={() => navigate('/candidate')}
-          className="text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm transition-colors"
+          className={`text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
         >
           <ArrowLeft size={14} />
           {t('common.workspace')}
@@ -130,29 +156,37 @@ export default function AnalysisView() {
       </section>
 
       {/* ── Section tabs ────────────────────────────────────── */}
-      <div className="px-8 border-b border-white/[0.06] flex gap-6">
-        <Tab
-          label={t('analysis.tabAts')}
-          icon={<Target size={14} />}
-          active={active === 'ats'}
-          onClick={() => handleTabClick('ats')}
-        />
-        <Tab
-          label={t('analysis.tabGap')}
-          icon={<Layers size={14} />}
-          active={active === 'gap'}
-          onClick={() => handleTabClick('gap')}
-        />
-        <Tab
-          label={t('analysis.tabPlan')}
-          icon={<Map size={14} />}
-          active={active === 'plan'}
-          onClick={() => handleTabClick('plan')}
-        />
+      <div role="tablist" className="px-8 border-b border-white/[0.06] flex gap-6">
+        {(
+          [
+            ['ats', t('analysis.tabAts'), <Target key="ats" size={14} />],
+            ['gap', t('analysis.tabGap'), <Layers key="gap" size={14} />],
+            ['plan', t('analysis.tabPlan'), <Map key="plan" size={14} />],
+          ] as const
+        ).map(([section, label, icon]) => (
+          <Tab
+            key={section}
+            id={`${tabsId}-tab-${section}`}
+            panelId={`${tabsId}-panel-${section}`}
+            label={label}
+            icon={icon}
+            active={active === section}
+            onClick={() => handleTabClick(section)}
+            onKeyDown={(event) => handleTabKey(event, section)}
+            buttonRef={(el) => {
+              tabButtons.current[section] = el
+            }}
+          />
+        ))}
       </div>
 
       {/* ── Section content ─────────────────────────────────── */}
-      <div className="px-8 py-10">
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel-${active}`}
+        aria-labelledby={`${tabsId}-tab-${active}`}
+        className="px-8 py-10"
+      >
         {active === 'ats' && (
           <ATSPanel data={ats} loading={loading.ats} />
         )}
@@ -172,20 +206,36 @@ export default function AnalysisView() {
 // ═════════════════════════════════════════════════════════════
 
 function Tab({
+  id,
+  panelId,
   label,
   icon,
   active,
   onClick,
+  onKeyDown,
+  buttonRef,
 }: {
+  id: string
+  panelId: string
   label: string
   icon: React.ReactNode
   active: boolean
   onClick: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
+  buttonRef: (el: HTMLButtonElement | null) => void
 }) {
+  // Only the open tab is in the Tab order; the arrow keys move between the tabs.
   return (
     <button
+      ref={buttonRef}
+      id={id}
+      role="tab"
+      aria-selected={active}
+      aria-controls={panelId}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
-      className={`py-4 flex items-center gap-2 text-sm border-b-2 transition-colors ${
+      onKeyDown={onKeyDown}
+      className={`py-4 flex items-center gap-2 text-sm border-b-2 transition-colors ${TAP_TARGET} ${FOCUS_RING} ${
         active
           ? 'border-[#7CFFC4] text-[#E7ECF3]'
           : 'border-transparent text-[#8996AD] hover:text-[#E7ECF3]'

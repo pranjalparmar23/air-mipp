@@ -23,6 +23,7 @@ import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
 import { t as translate, useT } from '../i18n'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import {
   appliedChoice,
@@ -57,6 +58,10 @@ export default function AnalysisView() {
     gap: false,
     plan: false,
   })
+  // Said aloud about the part on show: it is being worked on, or it is there. A part that failed
+  // says nothing here, because the toast has said so.
+  const shown = { ats, gap, plan }[active]
+  const statusMessage = loading[active] ? t('analysis.analyzing') : shown !== null ? t('analysis.ready') : ''
 
   useEffect(() => {
     if (!resumeId || !jdId) {
@@ -145,6 +150,7 @@ export default function AnalysisView() {
       </nav>
 
       <main>
+        <LiveStatus message={statusMessage} />
         {/* ── Header ──────────────────────────────────────────── */}
         <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
           <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
@@ -188,6 +194,7 @@ export default function AnalysisView() {
           role="tabpanel"
           id={`${tabsId}-panel-${active}`}
           aria-labelledby={`${tabsId}-tab-${active}`}
+          aria-busy={loading[active]}
           className="px-8 py-10"
         >
           {active === 'ats' && (

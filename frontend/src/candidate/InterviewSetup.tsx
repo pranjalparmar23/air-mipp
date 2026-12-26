@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import { errorMessage, fieldErrors } from '../shared/errors'
 import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import { useVoiceSettings } from '../voice/useVoiceSettings'
 import { Trans, useT } from '../i18n'
@@ -196,6 +197,7 @@ export default function InterviewSetup() {
       </nav>
 
       <main>
+        <LiveStatus message={starting ? t('setup.preparing') : ''} />
         <section className="px-8 py-16 border-b border-white/[0.06]">
           <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
             {t('common.mockInterview')}

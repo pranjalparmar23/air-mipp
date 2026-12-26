@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -144,7 +144,7 @@ describe('with no resume yet', () => {
     open([], [role()])
     await loaded()
 
-    expect(screen.getByText('1 target role, no resume yet.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('1 target role, no resume yet.')
     expect(
       screen.getByText('Upload your resume, or type your skills if you have none yet, to run an analysis.'),
     ).toBeTruthy()
@@ -368,5 +368,61 @@ describe('what a screen reader finds', () => {
     fireEvent.click(resume)
 
     expect([resume.getAttribute('aria-pressed'), target.getAttribute('aria-pressed')]).toEqual(['true', 'false'])
+  })
+})
+
+// What is said aloud as the workspace loads and changes (Phase 9, task 13, step 4). The headline
+// is a status sentence: it appears when the load ends and changes when a resume is added.
+describe('what a screen reader is told as the workspace loads and changes', () => {
+  afterEach(async () => {
+    await setLanguage('en')
+  })
+
+  // The line of the page itself: the profile form has a line of its own while it is open.
+  const spoken = () => screen.getByRole('main').querySelector('[role="status"]') as HTMLElement
+  const headline = () => screen.getByRole('heading', { level: 1 }).textContent
+
+  it('says the workspace is loading, and marks it busy, then says the headline', async () => {
+    open([uploaded()], [role()])
+    const main = screen.getByRole('main')
+    expect(main.getAttribute('aria-busy')).toBe('true')
+    expect(spoken().textContent).toBe('Loading workspace…')
+
+    await loaded()
+
+    expect(main.getAttribute('aria-busy')).toBe('false')
+    expect(spoken().textContent).toBe('1 resume, 1 target role.')
+    expect(spoken().textContent).toBe(headline())
+  })
+
+  it('says the new headline when a profile is added', async () => {
+    const { listResumes } = open([])
+    await loaded()
+    const before = spoken().textContent
+    expect(before).toBe(headline())
+    vi.spyOn(candidateAPI, 'createProfile').mockResolvedValue(
+      ok({ resume_id: 'r-typed', parsed_data: {}, source: 'declared' }),
+    )
+    listResumes.mockResolvedValue(ok([typed()]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'No resume yet?' }))
+    fireEvent.change(screen.getByLabelText(/^Skills/), { target: { value: 'Excel' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+    await waitFor(() => expect(spoken().textContent).not.toBe(before))
+    expect(spoken().textContent).toBe(headline())
+  })
+
+  it('says the headline in the new language', async () => {
+    open([uploaded()], [role()])
+    await loaded()
+    const english = spoken().textContent
+
+    await act(async () => {
+      await setLanguage('hi')
+    })
+
+    expect(spoken().textContent).not.toBe(english)
+    expect(spoken().textContent).toBe(headline())
   })
 })

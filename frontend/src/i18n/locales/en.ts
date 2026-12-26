@@ -348,6 +348,7 @@ export const en = {
     week: 'Week',
     hoursShort: '{{n}}h',
     analyzing: 'Analyzing…',
+    ready: 'Analysis ready',
     failed: 'Analysis failed',
   },
   auth: {

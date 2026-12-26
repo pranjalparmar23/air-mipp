@@ -295,7 +295,8 @@ describe('Update plan', () => {
     fireEvent.change(hours(), { target: { value: '6' } })
     fireEvent.click(update())
 
-    expect(await screen.findByText('Analyzing…')).toBeTruthy()
+    // The words on the panel, and the same words said aloud.
+    expect(await screen.findAllByText('Analyzing…')).toHaveLength(2)
     expect(screen.getByRole('form', { name: 'Plan settings' })).toBeTruthy()
     expect(update().textContent).toBe('Updating…')
     expect(update().matches(':disabled')).toBe(true)
@@ -377,7 +378,8 @@ describe('while the first plan is built', () => {
     let arrive!: (value: AxiosResponse<LearningPlanResponse>) => void
     await openPlan(new Promise((resolve) => (arrive = resolve)))
 
-    expect(await screen.findByText('Analyzing…')).toBeTruthy()
+    // The words on the panel, and the same words said aloud.
+    expect(await screen.findAllByText('Analyzing…')).toHaveLength(2)
     expect(screen.queryByRole('form', { name: 'Plan settings' })).toBeNull()
 
     await act(async () => arrive(ok(plan())))
@@ -535,5 +537,55 @@ describe('what a screen reader finds', () => {
 
     expect(auditScreen(document.body, { page: true })).toEqual([])
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+// What is said aloud while a part of the analysis is made (Phase 9, task 13, step 4). Only the
+// part on show is spoken about, and a part that failed is left to the toast.
+describe('what a screen reader is told while a part is made', () => {
+  const spoken = () => screen.getByRole('main').querySelector('[role="status"]') as HTMLElement
+  const panel = () => screen.getByRole('tabpanel')
+
+  it('says "Analyzing…" and marks the panel busy, then says the analysis is ready', async () => {
+    let arrive!: (value: AxiosResponse<ATSScoreResponse>) => void
+    vi.spyOn(candidateAPI, 'getATSScore').mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    render(
+      <MemoryRouter initialEntries={['/analysis?resume=r1&jd=j1']} future={ROUTER_FUTURE}>
+        <Routes>
+          <Route path="/analysis" element={<AnalysisView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(spoken().textContent).toBe('Analyzing…'))
+    expect(panel().getAttribute('aria-busy')).toBe('true')
+
+    await act(async () => arrive(ok(ats)))
+
+    await waitFor(() => expect(spoken().textContent).toBe('Analysis ready'))
+    expect(panel().getAttribute('aria-busy')).toBe('false')
+  })
+
+  it('says it again when the plan is made again', async () => {
+    const get = await openPlan()
+    await screen.findByText('Triage basics')
+    expect(spoken().textContent).toBe('Analysis ready')
+    let arrive!: (value: AxiosResponse<LearningPlanResponse>) => void
+    get.mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+
+    fireEvent.change(hours(), { target: { value: '6' } })
+    fireEvent.click(update())
+    await waitFor(() => expect(spoken().textContent).toBe('Analyzing…'))
+    expect(panel().getAttribute('aria-busy')).toBe('true')
+
+    await act(async () => arrive(ok(plan())))
+    await waitFor(() => expect(spoken().textContent).toBe('Analysis ready'))
+  })
+
+  it('does not say "ready" for a part that failed', async () => {
+    await openPlan(new Error('down'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Analysis failed'))
+    expect(spoken().textContent).toBe('')
+    expect(panel().getAttribute('aria-busy')).toBe('false')
   })
 })

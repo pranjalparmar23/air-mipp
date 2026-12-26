@@ -2888,3 +2888,62 @@ describe('the set-up in the header', () => {
     expect(document.title).toContain('Interview complete: Backend Engineer at Amazon')
   })
 })
+
+// ── Captions ──────────────────────────────────────────────────────────────────
+
+// Sound alone leaves out people who cannot hear it (WCAG 1.2.1). Every question the voice can
+// read is also written on the screen, in the words the voice reads, where it can be seen and
+// where a screen reader finds it (Phase 9, task 13, step 4).
+describe('captions: what is read aloud is also on the screen', () => {
+  const THIRD = 'What did you change afterwards?'
+
+  function shown(text: string): HTMLElement[] {
+    return screen.getAllByText(text).filter((el) => el.closest('[aria-hidden="true"], [hidden], .sr-only') === null)
+  }
+
+  it('shows every question the voice can read, in the words it reads', async () => {
+    await open({
+      session: {
+        messages: [
+          interviewer(QUESTION_1),
+          candidate('A'),
+          interviewer(QUESTION_2),
+          candidate('B'),
+          interviewer(THIRD),
+        ],
+      },
+    })
+    expect(listenButtons()).toHaveLength(3)
+
+    for (const [position, button] of listenButtons().entries()) {
+      fireEvent.click(button)
+      const read = (sp.speak.mock.calls[position]![0] as { text: string }).text
+      expect(shown(read), `"${read}" is read aloud but not on the screen`).toHaveLength(1)
+    }
+    expect(sp.speak.mock.calls.map((call) => (call[0] as { text: string }).text)).toEqual([
+      QUESTION_1,
+      QUESTION_2,
+      THIRD,
+    ])
+  })
+
+  it('shows the question in the same words when the server makes the voice', async () => {
+    await open({
+      config: { ...ON, tts_provider: 'orpheus' },
+      session: { messages: [interviewer(QUESTION_1)] },
+    })
+
+    expect(sp.options?.provider).toBe('orpheus')
+    fireEvent.click(listenButtons()[0]!)
+
+    const read = (sp.speak.mock.calls[0]![0] as { text: string }).text
+    expect(shown(read)).toHaveLength(1)
+  })
+
+  it('never reads a question that is not shown', async () => {
+    await open({ session: { messages: [interviewer(QUESTION_1)] } })
+
+    expect(listenButtons()).toHaveLength(1)
+    expect(sp.speak).not.toHaveBeenCalled()
+  })
+})

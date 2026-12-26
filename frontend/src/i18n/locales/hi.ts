@@ -353,6 +353,7 @@ export const hi: Catalog = {
     week: 'हफ़्ता',
     hoursShort: '{{n}} घं',
     analyzing: 'विश्लेषण हो रहा है…',
+    ready: 'विश्लेषण तैयार है',
     failed: 'विश्लेषण नहीं हो सका',
   },
   auth: {

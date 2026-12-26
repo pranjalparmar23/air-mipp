@@ -13,6 +13,7 @@ import { resumeCardCaption } from '../candidate/profileModel'
 import { formatShortDate, t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type SelectionState = {
@@ -97,7 +98,9 @@ export default function CandidateDashboard() {
         </div>
       </nav>
 
-      <main>
+      <main aria-busy={loading}>
+        {/* The headline is also said aloud when it appears and when it changes (a resume was added). */}
+        <LiveStatus message={loading ? t('workspace.loading') : statusSentence.headline} />
         {/* ── Status hero ─────────────────────────────────────── */}
         <section className="px-8 py-16 border-b border-white/[0.06]">
           <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">

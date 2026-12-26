@@ -18,6 +18,7 @@ import {
 } from '../services/api'
 import { errorMessage, errorStatus } from '../shared/errors'
 import { formatDecimal, t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif'
 
@@ -123,13 +124,16 @@ export default function CandidateDetail() {
             {t('review.backToRanking')}
           </Link>
         </div>
-        <button
-          onClick={handleLogout}
-          className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
-        >
-          <LogOut size={14} />
-          {t('common.signOut')}
-        </button>
+        <div className="flex items-center gap-6">
+          <LanguageSwitcher />
+          <button
+            onClick={handleLogout}
+            className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
+          >
+            <LogOut size={14} />
+            {t('common.signOut')}
+          </button>
+        </div>
       </nav>
 
       {/* ── Header ──────────────────────────────────────────── */}

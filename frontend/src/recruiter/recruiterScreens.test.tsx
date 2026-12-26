@@ -214,6 +214,16 @@ function pickFile(file: File) {
 
 // ── Roles ─────────────────────────────────────────────────────────────────────
 
+// The "Show" menu of the ranking page. The language menu in the nav is a combobox too, so a
+// bare getByRole('combobox') finds two.
+function showSelect(): HTMLElement {
+  const found = screen
+    .getAllByRole('combobox')
+    .find((el) => el.querySelector('option[value="5"]'))
+  if (!found) throw new Error('the Show menu is not on the page')
+  return found
+}
+
 describe('the roles page in English', () => {
   it('says there are no roles yet', async () => {
     openDashboard([])
@@ -387,7 +397,7 @@ describe('the ranking page in English', () => {
   it('says one candidate in the singular, and lists the Show choices', async () => {
     openRankings(Promise.resolve(ok(ranking([candidate()]))))
     await waitFor(() => expect(screen.getByText(/Showing 1 of 1 candidate$/)).toBeTruthy())
-    const labels = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map(
+    const labels = Array.from(showSelect().querySelectorAll('option')).map(
       (o) => o.textContent,
     )
     expect(labels).toEqual(['All candidates', 'Top 5', 'Top 10', 'Top 25', 'Top 50', 'Top 100'])
@@ -578,7 +588,7 @@ describe('the recruiter screens follow the language', () => {
     expect(screen.getAllByLabelText('XX-rank-1').length).toBeGreaterThan(0)
     expect(screen.getByText('XX-not-scored')).toBeTruthy()
     expect(screen.getAllByText('XX-skills').length).toBeGreaterThan(0)
-    const labels = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map(
+    const labels = Array.from(showSelect().querySelectorAll('option')).map(
       (o) => o.textContent,
     )
     expect(labels).toEqual(['XX-all-candidates', 'XX-top-5', 'XX-top-10', 'XX-top-25', 'XX-top-50', 'XX-top-100'])
@@ -632,5 +642,45 @@ describe('the recruiter screens follow the language', () => {
     openDetail(Promise.reject(new Error('down')), Promise.resolve(ok(questions({ parse_error: true }))))
     await waitFor(() => expect(screen.getByText('XX-load-rec-failed')).toBeTruthy())
     await waitFor(() => expect(screen.getByText('XX-questions-failed')).toBeTruthy())
+  })
+})
+
+// ── The language menu ─────────────────────────────────────────────────────────
+
+describe('the language menu in the recruiter nav', () => {
+  const menu = () => screen.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement
+
+  it('is on the roles page, and Hindi from it words the page and is remembered', async () => {
+    openDashboard([role()])
+    await waitFor(() => expect(screen.getByText('1 open role.')).toBeTruthy())
+    expect(menu().value).toBe('en')
+    // (this file also registers the made-up language xx, so check the two real ones are first)
+    expect(Array.from(menu().options).map((o) => o.textContent).slice(0, 2)).toEqual(['English', 'हिन्दी'])
+
+    fireEvent.change(menu(), { target: { value: 'hi' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'साइन आउट' })).toBeTruthy())
+    expect(screen.getByRole('combobox', { name: 'भाषा' })).toBeTruthy()
+    expect(screen.getByText('1 खुला पद।')).toBeTruthy()
+    expect(screen.getByText('खुले पद')).toBeTruthy()
+    expect(document.documentElement.lang).toBe('hi')
+    expect(localStorage.getItem('airmipp.language')).toBe('hi')
+  })
+
+  it('is on the ranking page', async () => {
+    openRankings(Promise.resolve(ok(ranking([candidate()]))))
+    await waitFor(() => expect(screen.getByText(/Showing 1 of 1 candidate$/)).toBeTruthy())
+    fireEvent.change(menu(), { target: { value: 'hi' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'साइन आउट' })).toBeTruthy())
+    expect(screen.getByText('सभी पद')).toBeTruthy()
+  })
+
+  it('is on the candidate page', async () => {
+    openDetail(Promise.resolve(ok(recommendation())), Promise.resolve(ok(questions())))
+    await waitFor(() => expect(screen.getByText('HIRE')).toBeTruthy())
+    fireEvent.change(menu(), { target: { value: 'hi' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'साइन आउट' })).toBeTruthy())
+    expect(screen.getByText('भर्ती की सिफ़ारिश')).toBeTruthy()
+    // the verdict is the server's word, and stays English
+    expect(screen.getByText('HIRE')).toBeTruthy()
   })
 })

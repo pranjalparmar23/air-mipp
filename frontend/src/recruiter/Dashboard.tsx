@@ -16,6 +16,7 @@ import {
 import { recruiterAPI, type JDSummary } from '../services/api'
 import { errorMessage } from '../shared/errors'
 import { Trans, formatDecimal, formatShortDate, t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const ACCEPT = '.pdf,.txt,.md,application/pdf,text/plain,text/markdown'
@@ -72,13 +73,16 @@ export default function RecruiterDashboard() {
             {t('jobs.recruiter')}
           </span>
         </div>
-        <button
-          onClick={handleLogout}
-          className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
-        >
-          <LogOut size={14} />
-          {t('common.signOut')}
-        </button>
+        <div className="flex items-center gap-6">
+          <LanguageSwitcher />
+          <button
+            onClick={handleLogout}
+            className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
+          >
+            <LogOut size={14} />
+            {t('common.signOut')}
+          </button>
+        </div>
       </nav>
 
       {/* ── Hero ────────────────────────────────────────────── */}

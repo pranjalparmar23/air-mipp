@@ -7,6 +7,7 @@ import { Loader2, LogIn } from 'lucide-react'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type Role = 'candidate' | 'recruiter'
@@ -24,13 +25,18 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  // What went wrong, kept on the screen: a toast is gone in a few seconds.
+  const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
   useDocumentTitle(t('pageTitle.signIn'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError(null)
     if (!email || !password) {
-      toast.error(translate('auth.fillBoth'))
+      const message = translate('auth.fillBoth')
+      setError(message)
+      toast.error(message)
       return
     }
 
@@ -51,7 +57,9 @@ export default function Login() {
       navigate(role === 'recruiter' ? '/recruiter' : '/candidate')
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-      toast.error(typeof detail === 'string' ? detail : translate('auth.loginFailed'))
+      const message = typeof detail === 'string' ? detail : translate('auth.loginFailed')
+      setError(message)
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -80,7 +88,12 @@ export default function Login() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={error !== null}
+                aria-describedby={error !== null ? 'login-error' : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setError(null)
+                }}
                 placeholder={t('auth.emailPlaceholder')}
                 className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
@@ -96,11 +109,24 @@ export default function Login() {
                 autoComplete="current-password"
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={error !== null}
+                aria-describedby={error !== null ? 'login-error' : undefined}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setError(null)
+                }}
                 placeholder="••••••••"
                 className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
             </div>
+
+            {error !== null && (
+              <p id="login-error" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+
+            <LiveStatus message={loading ? t('auth.signingIn') : ''} />
 
             <button
               type="submit"

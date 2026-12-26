@@ -7,6 +7,7 @@ import axios from 'axios'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
 import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
 type Role = 'candidate' | 'recruiter'
@@ -17,15 +18,20 @@ export default function Register() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('candidate')
   const [loading, setLoading] = useState(false)
+  // What went wrong, kept on the screen (a toast is gone in a few seconds), and whether it is about the password.
+  const [error, setError] = useState<{ message: string; password: boolean } | null>(null)
   const navigate = useNavigate()
   const roleLabelId = useId()
   useDocumentTitle(t('pageTitle.register'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError(null)
 
     if (password.length < 8) {
-      toast.error(translate('auth.passwordTooShort'))
+      const message = translate('auth.passwordTooShort')
+      setError({ message, password: true })
+      toast.error(message)
       return
     }
 
@@ -38,12 +44,15 @@ export default function Register() {
       navigate('/login')
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+      let message: string
       if (Array.isArray(detail)) {
         // Pydantic validation error array
-        toast.error(detail[0]?.msg || translate('auth.invalidInput'))
+        message = detail[0]?.msg || translate('auth.invalidInput')
       } else {
-        toast.error(typeof detail === 'string' ? detail : translate('auth.registerFailed'))
+        message = typeof detail === 'string' ? detail : translate('auth.registerFailed')
       }
+      setError({ message, password: false })
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -94,7 +103,10 @@ export default function Register() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setError(null)
+                }}
                 placeholder={t('auth.emailPlaceholder')}
                 className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
@@ -111,12 +123,27 @@ export default function Register() {
                 required
                 minLength={8}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={error?.password === true}
+                aria-describedby={error?.password ? 'password-help register-error' : 'password-help'}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setError(null)
+                }}
                 placeholder={t('auth.passwordPlaceholder')}
                 className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
-              <p className="text-xs text-slate-600 mt-1.5">{t('auth.passwordHelp')}</p>
+              <p id="password-help" className="text-xs text-slate-600 mt-1.5">
+                {t('auth.passwordHelp')}
+              </p>
             </div>
+
+            {error !== null && (
+              <p id="register-error" className="text-sm text-red-700">
+                {error.message}
+              </p>
+            )}
+
+            <LiveStatus message={loading ? t('auth.creatingAccount') : ''} />
 
             <button
               type="submit"

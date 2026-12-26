@@ -9,6 +9,7 @@ import {
 import toast from 'react-hot-toast'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerLanguage, setLanguage } from '../i18n'
 import {
   candidateAPI,
   type InterviewConfig,
@@ -19,7 +20,7 @@ import {
 } from '../services/api'
 import * as consentWords from '../voice/consentText'
 import { CHANGED_NOTICE, FAILED_NOTICE, OUTDATED_NOTICE } from '../voice/consentText'
-import { CHECK_SPOKEN, ENGLISH_ONLY } from '../voice/voiceMessages'
+import { checkSpoken, englishOnly } from '../voice/voiceMessages'
 import type { UseSpeechOptions } from '../voice/useSpeech'
 import type { UseVoiceAnswerOptions } from '../voice/useVoiceAnswer'
 import { HANDS_FREE_KEY, READ_ALOUD_KEY } from '../voice/useVoiceSettings'
@@ -219,11 +220,17 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-afterEach(() => {
+registerLanguage(
+  { code: 'xx', name: 'Test language', dir: 'ltr' },
+  { sources: { basedOn: 'XX-based-on' }, voice: { checkSpoken: 'XX-check-spoken' } },
+)
+
+afterEach(async () => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
+  await setLanguage('en')
 })
 
 // ── The screen without voice: what it did before, still does ──────────────────
@@ -2474,36 +2481,36 @@ describe('the name of the screen', () => {
 
 // ── Language and spoken words that may be wrong (task 13) ─────────────────────
 
-const checkNote = () => screen.queryByText(CHECK_SPOKEN)
+const checkNote = () => screen.queryByText(checkSpoken())
 
 describe('the language, on the screen', () => {
   it('says beside the microphone that voice is English only', async () => {
     await open()
 
-    expect(screen.getByText(ENGLISH_ONLY).parentElement).toBe(mic()!.parentElement)
+    expect(screen.getByText(englishOnly()).parentElement).toBe(mic()!.parentElement)
   })
 
   it('does not say it while the candidate has not agreed to be recorded: there is no microphone', async () => {
     await open({ config: NO_CONSENT })
 
-    expect(screen.queryByText(ENGLISH_ONLY)).toBeNull()
+    expect(screen.queryByText(englishOnly())).toBeNull()
   })
 
   it('does not say it when voice is off', async () => {
     await open({ config: 'fails' })
 
-    expect(screen.queryByText(ENGLISH_ONLY)).toBeNull()
+    expect(screen.queryByText(englishOnly())).toBeNull()
   })
 
   it('does not say it while a recording is under way', async () => {
     av.status = 'recording'
     await open()
 
-    expect(screen.queryByText(ENGLISH_ONLY)).toBeNull()
+    expect(screen.queryByText(englishOnly())).toBeNull()
   })
 
   it('is not in the words of the agreement, which keep their version', () => {
-    expect(JSON.stringify(consentWords)).not.toContain(ENGLISH_ONLY)
+    expect(JSON.stringify(consentWords)).not.toContain(englishOnly())
   })
 })
 
@@ -2542,7 +2549,20 @@ describe('the note about spoken words that may be wrong', () => {
     const ids = box().getAttribute('aria-describedby')!.split(' ')
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(before)
-    expect(document.getElementById(ids[1]!)!.textContent).toBe(CHECK_SPOKEN)
+    expect(document.getElementById(ids[1]!)!.textContent).toBe(checkSpoken())
+  })
+
+  it('is worded in the active language, and drawn again when that changes', async () => {
+    await open()
+    act(() => av.options!.onText('I rolled back the deploy.', null))
+    expect(screen.getByText('Voice can mishear. Read your answer and fix any words before you send it.')).toBeTruthy()
+
+    await act(async () => {
+      await setLanguage('xx')
+    })
+
+    expect(screen.getByText('XX-check-spoken')).toBeTruthy()
+    expect(screen.queryByText(/Voice can mishear/)).toBeNull()
   })
 
   it('goes from the description when it goes from the screen', async () => {
@@ -2569,7 +2589,7 @@ describe('the note about spoken words that may be wrong', () => {
     act(() => av.options!.onText('One.', null))
     act(() => av.options!.onText('Two.', null))
 
-    expect(screen.getAllByText(CHECK_SPOKEN)).toHaveLength(1)
+    expect(screen.getAllByText(checkSpoken())).toHaveLength(1)
   })
 
   it('goes when the box is emptied', async () => {
@@ -2688,6 +2708,18 @@ describe('the pages behind the first question', () => {
     licence: 'CC BY 4.0',
     attribution: '',
   }
+
+  it('words the heading in the language that is active, and draws it again when that changes', async () => {
+    await open({ config: 'fails', session: { sources: [PAGE] } })
+    expect(screen.getByRole('region', { name: 'Based on' })).toBeTruthy()
+
+    await act(async () => {
+      await setLanguage('xx')
+    })
+
+    expect(screen.getByRole('region', { name: 'XX-based-on' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Based on' })).toBeNull()
+  })
 
   it('lists them under the first question, each with its link and credit line', async () => {
     await open({ config: 'fails', session: { sources: [PAGE] } })

@@ -3,6 +3,7 @@ import { StrictMode, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { AxiosError, CanceledError, type AxiosResponse } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { registerLanguage, setLanguage } from '../i18n'
 import { candidateAPI, type TranscribeResponse, type TranscribeUpload } from '../services/api'
 import type { RecorderErrorCode } from './recorderSupport'
 import type { AudioLevel, UseAudioLevelOptions } from './useAudioLevel'
@@ -157,10 +158,16 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
   localStorage.clear()
+  await setLanguage('en')
 })
+
+registerLanguage(
+  { code: 'xx', name: 'Test language', dir: 'ltr' },
+  { voice: { nothingHeard: 'XX-nothing-heard', nobodySpoke: 'XX-nobody-spoke' } },
+)
 
 // ── What the recorder shows ───────────────────────────────────────────────────
 
@@ -1045,5 +1052,37 @@ describe('hands-free can be switched on or off during a recording', () => {
     act(() => onFinished('no_speech'))
     expect(rec.stop).not.toHaveBeenCalled()
     expect(rec.cancel).not.toHaveBeenCalled()
+  })
+})
+
+describe('its own sentences', () => {
+  it('says so when the transcript comes back blank', async () => {
+    const { result } = setup()
+    await deliver()
+    await calls[0]!.ok(transcript({ text: '   ' }))
+    expect(result.current.error).toBe('We could not hear anything. Please try again, or type your answer.')
+  })
+
+  it('says so, in the language active at that moment, when the transcript comes back blank', async () => {
+    const { result } = setup()
+    await setLanguage('xx')
+    await deliver()
+    await calls[0]!.ok(transcript({ text: '' }))
+    expect(result.current.error).toBe('XX-nothing-heard')
+  })
+
+  it('says, in the language active at that moment, that hands-free heard nobody', async () => {
+    const { result } = setup({ handsFree: true })
+    await setLanguage('xx')
+    act(() => al.options!.onFinished!('no_speech'))
+    expect(result.current.error).toBe('XX-nobody-spoke')
+  })
+
+  it('words the hands-free silence in English when nothing else is set', () => {
+    const { result } = setup({ handsFree: true })
+    act(() => al.options!.onFinished!('no_speech'))
+    expect(result.current.error).toBe(
+      'We did not hear anything, so nothing was sent. Click the microphone to try again, or type your answer.',
+    )
   })
 })

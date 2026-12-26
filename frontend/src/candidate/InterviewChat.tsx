@@ -12,7 +12,7 @@ import { ConsentDialog } from '../voice/ConsentDialog'
 import { useSpeech } from '../voice/useSpeech'
 import { useVoiceAnswer, type VoiceAnswer } from '../voice/useVoiceAnswer'
 import { useVoiceSettings } from '../voice/useVoiceSettings'
-import { CHECK_SPOKEN } from '../voice/voiceMessages'
+import { checkSpoken } from '../voice/voiceMessages'
 import {
   AnswerVoice,
   ConsentPrompt,
@@ -518,7 +518,7 @@ export default function InterviewChat() {
               {i === 0 && m.role === 'interviewer' && opening && (
                 <div className="mt-4 max-w-[85%] space-y-3">
                   <Notice text={opening.notice} />
-                  <SourceList sources={opening.sources} heading="Based on" />
+                  <SourceList sources={opening.sources} heading={t('sources.basedOn')} />
                 </div>
               )}
             </div>
@@ -598,7 +598,7 @@ export default function InterviewChat() {
               </div>
               {hasSpoken && (
                 <p id={spokenId} className="mt-2 text-xs text-[#8996AD]">
-                  {CHECK_SPOKEN}
+                  {checkSpoken()}
                 </p>
               )}
               {voice.micAvailable && (

@@ -37,6 +37,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useT } from '../i18n'
 import {
   AGREE_LABEL,
   CHANGED_NOTICE,
@@ -81,6 +82,7 @@ function focusableIn(root: HTMLElement | null): HTMLElement[] {
 }
 
 export function ConsentDialog({ version, outdated, busy, onAgree, onClose }: ConsentDialogProps) {
+  const t = useT()
   const titleId = useId()
   const bodyId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -239,7 +241,7 @@ export function ConsentDialog({ version, outdated, busy, onAgree, onClose }: Con
             </button>
           </div>
 
-          <p className={`text-xs ${MUTED}`}>Wording version {version}</p>
+          <p className={`text-xs ${MUTED}`}>{t('voice.wordingVersion', { version })}</p>
         </div>
       </div>
     </div>,

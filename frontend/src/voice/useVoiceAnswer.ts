@@ -40,6 +40,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { candidateAPI, MAX_CLIP_ID_LENGTH, type TranscribeResponse } from '../services/api'
+import { t } from '../i18n'
 import { voiceError } from '../shared/errors'
 import { recorderMessage, transcribeMessage } from './voiceMessages'
 import { useAudioLevel, type AudioLevel } from './useAudioLevel'
@@ -97,11 +98,14 @@ export interface VoiceAnswer {
 }
 
 /** Same words as the server's `no_speech`, for a transcript that came back blank. */
-const NOTHING_HEARD = 'We could not hear anything. Please try again, or type your answer.'
+function nothingHeard(): string {
+  return t('voice.nothingHeard')
+}
 
 /** Hands-free gave up because nobody spoke. Nothing was recorded or sent. */
-const NOBODY_SPOKE =
-  'We did not hear anything, so nothing was sent. Click the microphone to try again, or type your answer.'
+function nobodySpoke(): string {
+  return t('voice.nobodySpoke')
+}
 
 /** One request for a transcript. `cancelled` means: ignore whatever it still reports. */
 interface Run {
@@ -174,7 +178,7 @@ export function useVoiceAnswer(options: UseVoiceAnswerOptions): VoiceAnswer {
             ? data.clip_id
             : null
         if (heard === '') {
-          setFailure(transcribeMessage({ code: 'no_speech', message: NOTHING_HEARD }))
+          setFailure(transcribeMessage({ code: 'no_speech', message: nothingHeard() }))
         }
       } catch (err) {
         const error = await voiceError(err)
@@ -215,7 +219,7 @@ export function useVoiceAnswer(options: UseVoiceAnswerOptions): VoiceAnswer {
         return
       }
       cancelRecording()
-      setFailure(NOBODY_SPOKE)
+      setFailure(nobodySpoke())
     },
     [stop, cancelRecording],
   )

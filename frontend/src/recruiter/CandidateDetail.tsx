@@ -17,20 +17,43 @@ import {
   type RecruiterQuestionsResponse,
 } from '../services/api'
 import { errorMessage, errorStatus } from '../shared/errors'
+import { formatDecimal, t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif'
 
-const VERDICT_STYLE: Record<HiringVerdict, { color: string; blurb: string }> = {
-  HIRE: { color: '#7CFFC4', blurb: 'Strong fit — move forward.' },
-  CONSIDER: { color: '#FFC857', blurb: 'Promising — worth a closer look.' },
-  REJECT: { color: '#FF7A7A', blurb: 'Weak fit for this role.' },
+const VERDICT_COLOR: Record<HiringVerdict, string> = {
+  HIRE: '#7CFFC4',
+  CONSIDER: '#FFC857',
+  REJECT: '#FF7A7A',
 }
 
-const FLAG_LABELS: Record<string, string> = {
-  no_interview: 'No mock interview taken',
-  no_match_score: 'Resume could not be scored',
-  downgraded_weak_interview: 'Downgraded: weak interview',
-  insufficient_data: 'Not enough data',
+/** The one-line meaning of a verdict, in the active language. */
+function verdictBlurb(verdict: HiringVerdict): string {
+  switch (verdict) {
+    case 'HIRE':
+      return translate('review.hireBlurb')
+    case 'CONSIDER':
+      return translate('review.considerBlurb')
+    case 'REJECT':
+      return translate('review.rejectBlurb')
+  }
+}
+
+/** The label of a flag the server raised, or null for a flag this screen has no words for. */
+function flagLabel(flag: string): string | null {
+  switch (flag) {
+    case 'no_interview':
+      return translate('review.flagNoInterview')
+    case 'no_match_score':
+      return translate('review.flagNoMatchScore')
+    case 'downgraded_weak_interview':
+      return translate('review.flagDowngraded')
+    case 'insufficient_data':
+      return translate('review.flagInsufficientData')
+    default:
+      return null
+  }
 }
 
 type Async<T> =
@@ -39,6 +62,7 @@ type Async<T> =
   | { status: 'ready'; data: T }
 
 export default function CandidateDetail() {
+  const t = useT()
   const { jdId = '', candidateId = '' } = useParams<{ jdId: string; candidateId: string }>()
   const location = useLocation()
   const navigate = useNavigate()
@@ -90,47 +114,52 @@ export default function CandidateDetail() {
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-[#7CFFC4]">◆</span>
-            <span className="font-medium tracking-tight">AIR-MIPP</span>
+            <span className="font-medium tracking-tight">{t('common.appName')}</span>
           </div>
           <Link
             to={`/recruiter/jd/${jdId}`}
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
           >
             <ArrowLeft size={14} />
-            Back to ranking
+            {t('review.backToRanking')}
           </Link>
         </div>
-        <button
-          onClick={handleLogout}
-          className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
-        >
-          <LogOut size={14} />
-          Sign out
-        </button>
+        <div className="flex items-center gap-6">
+          <LanguageSwitcher />
+          <button
+            onClick={handleLogout}
+            className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
+          >
+            <LogOut size={14} />
+            {t('common.signOut')}
+          </button>
+        </div>
       </nav>
 
       {/* ── Header ──────────────────────────────────────────── */}
       <section className="px-8 py-14 border-b border-white/[0.06]">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-6">
-          Candidate review
+          {t('review.eyebrow')}
         </p>
         <h1
           className="text-4xl md:text-5xl leading-tight tracking-tight text-[#E7ECF3]"
           style={{ fontFamily: SERIF }}
         >
-          {name ?? 'Candidate'}
+          {name ?? t('review.candidate')}
         </h1>
         {!name && (
-          <p className="mt-3 text-xs text-[#8996AD]">ID {candidateId.slice(0, 8)}…</p>
+          <p className="mt-3 text-xs text-[#8996AD]">
+            {t('review.idLine', { id: candidateId.slice(0, 8) })}
+          </p>
         )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.06]">
         {/* ── Recommendation ──────────────────────────────── */}
         <section className="p-8">
-          <Eyebrow>Hiring recommendation</Eyebrow>
+          <Eyebrow>{t('review.recommendation')}</Eyebrow>
           {rec.status === 'loading' ? (
-            <Loading label="Weighing the evidence…" />
+            <Loading label={t('review.weighing')} />
           ) : rec.status === 'error' ? (
             <ErrorBox message={rec.message} onRetry={() => setRecKey((k) => k + 1)} />
           ) : (
@@ -140,14 +169,14 @@ export default function CandidateDetail() {
 
         {/* ── Questions ───────────────────────────────────── */}
         <section className="p-8">
-          <Eyebrow>Suggested interview questions</Eyebrow>
+          <Eyebrow>{t('review.questions')}</Eyebrow>
           {qs.status === 'loading' ? (
-            <Loading label="Writing questions tailored to this candidate…" />
+            <Loading label={t('review.writing')} />
           ) : qs.status === 'error' ? (
             <ErrorBox message={qs.message} onRetry={() => setQsKey((k) => k + 1)} />
           ) : qs.data.parse_error || qs.data.questions.length === 0 ? (
             <ErrorBox
-              message="Questions couldn't be generated this time."
+              message={t('review.questionsFailed')}
               onRetry={() => setQsKey((k) => k + 1)}
             />
           ) : (
@@ -168,7 +197,8 @@ export default function CandidateDetail() {
 // ═════════════════════════════════════════════════════════════
 
 function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
-  const style = VERDICT_STYLE[rec.recommendation]
+  const t = useT()
+  const color = VERDICT_COLOR[rec.recommendation]
 
   return (
     <div>
@@ -176,28 +206,28 @@ function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
         <div>
           <div
             className="text-6xl leading-none tracking-tight"
-            style={{ fontFamily: SERIF, color: style.color }}
+            style={{ fontFamily: SERIF, color }}
           >
             {rec.recommendation}
           </div>
-          <p className="mt-2 text-sm text-[#8996AD]">{style.blurb}</p>
+          <p className="mt-2 text-sm text-[#8996AD]">{verdictBlurb(rec.recommendation)}</p>
         </div>
         <div className="text-right shrink-0">
           <div className="text-2xl leading-none text-[#E7ECF3]" style={{ fontFamily: SERIF }}>
             {rec.confidence}%
           </div>
           <div className="text-[9px] tracking-[0.15em] uppercase text-[#8996AD] mt-1">
-            Confidence
+            {t('review.confidence')}
           </div>
         </div>
       </div>
 
       <div className="mt-6 grid grid-cols-3 gap-px bg-white/[0.06] border border-white/[0.06] rounded overflow-hidden">
-        <Stat label="Combined" value={fmtScore(rec.combined_score)} />
-        <Stat label="Resume match" value={fmtScore(rec.match_score)} />
+        <Stat label={t('review.combined')} value={fmtScore(rec.combined_score)} />
+        <Stat label={t('review.resumeMatch')} value={fmtScore(rec.match_score)} />
         <Stat
-          label="Interview"
-          value={rec.interview_score !== null ? rec.interview_score.toFixed(1) : '—'}
+          label={t('review.interview')}
+          value={rec.interview_score !== null ? formatDecimal(rec.interview_score, 1) : '—'}
           suffix={rec.interview_score !== null ? '/10' : undefined}
         />
       </div>
@@ -209,7 +239,7 @@ function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
               key={f}
               className="text-[11px] px-2 py-0.5 rounded border text-[#FFC857] border-[#FFC857]/30 bg-[#FFC857]/[0.05]"
             >
-              {FLAG_LABELS[f] ?? f.replace(/_/g, ' ')}
+              {flagLabel(f) ?? f.replace(/_/g, ' ')}
             </span>
           ))}
         </div>
@@ -219,16 +249,14 @@ function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
         <p className="mt-6 text-sm leading-relaxed text-[#E7ECF3]/90">{rec.reasoning}</p>
       )}
 
-      <PointList title="Strengths" items={rec.strengths} tone="good" />
-      <PointList title="Risks" items={rec.risks} tone="bad" />
+      <PointList title={t('review.strengths')} items={rec.strengths} tone="good" />
+      <PointList title={t('review.risks')} items={rec.risks} tone="bad" />
 
       <div className="mt-8 flex items-start gap-2 text-[11px] leading-relaxed text-[#8996AD]/80">
         <Info size={13} className="mt-0.5 shrink-0" />
         <span>
-          {rec.reasoning_source === 'template'
-            ? 'The verdict comes from fixed scoring rules; this explanation is a standard template. '
-            : 'The verdict comes from fixed scoring rules; the explanation was written by AI. '}
-          This is decision support — a person makes the final call.
+          {rec.reasoning_source === 'template' ? t('review.templateNote') : t('review.aiNote')}{' '}
+          {t('review.decisionSupport')}
         </span>
       </div>
     </div>
@@ -285,6 +313,7 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 }
 
 function QuestionCard({ index, q }: { index: number; q: RecruiterQuestion }) {
+  const t = useT()
   const diffColor = DIFFICULTY_COLOR[q.difficulty] ?? '#8996AD'
   return (
     <li className="p-4 rounded border border-white/[0.06]">
@@ -305,7 +334,7 @@ function QuestionCard({ index, q }: { index: number; q: RecruiterQuestion }) {
       <p className="text-sm leading-relaxed text-[#E7ECF3]">{q.question}</p>
       {q.rationale && (
         <p className="mt-2.5 text-xs leading-relaxed text-[#8996AD]">
-          <span className="text-[#7CFFC4]">Why ask: </span>
+          <span className="text-[#7CFFC4]">{t('review.whyAsk')} </span>
           {q.rationale}
         </p>
       )}
@@ -333,6 +362,7 @@ function Loading({ label }: { label: string }) {
 }
 
 function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useT()
   return (
     <div className="border border-[#FF7A7A]/30 bg-[#FF7A7A]/[0.04] rounded p-5 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2 text-sm text-[#FF7A7A]">
@@ -343,7 +373,7 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }
         onClick={onRetry}
         className="shrink-0 text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors"
       >
-        Try again
+        {t('common.tryAgain')}
       </button>
     </div>
   )
@@ -360,12 +390,15 @@ function fmtScore(score: number | null): string {
 function loadError(err: unknown, what: string): string {
   switch (errorStatus(err)) {
     case 404:
-      return 'This candidate or job description was not found.'
+      return translate('review.notFound')
     case 403:
-      return 'Only recruiter accounts can view this.'
+      return translate('review.forbidden')
     case 429:
-      return 'Too many requests. Wait a minute and try again.'
+      return translate('review.tooMany')
     default:
-      return errorMessage(err, `Couldn't load the ${what}. Please try again.`)
+      return errorMessage(
+        err,
+        translate(what === 'recommendation' ? 'review.loadRecommendationFailed' : 'review.loadQuestionsFailed'),
+      )
   }
 }

@@ -18,26 +18,25 @@
  */
 
 import type { DeliveryAnswer, DeliveryNumbers, DeliveryReport } from '../services/api'
+import { t } from '../i18n'
 
 // ── Fixed sentences ───────────────────────────────────────────────────────────
+// Functions, not constants: the sentence is read each time, in the language in use.
 
-export const NOT_SCORED = 'Not part of your score.'
+export const notScored = () => t('delivery.notScored')
 
 /** A rough guide, not a limit. Said once under the pace. */
-export const PACE_HINT =
-  'Interview answers are usually easiest to follow at roughly 120 to 160 words a minute.'
+export const paceHint = () => t('delivery.paceHint')
 
-export const PACE_TOO_SHORT = 'Too short to tell'
-export const PACE_TOO_SHORT_WHY = 'A pace needs at least 10 words and 5 seconds of speech.'
+export const paceTooShort = () => t('delivery.paceTooShort')
+export const paceTooShortWhy = () => t('delivery.paceTooShortWhy')
 
 /** Must stay in step with LONG_PAUSE_SECONDS in backend delivery_metrics.py. */
-export const PAUSE_RULE = 'A long pause is a gap of 1.5 seconds or more between two words.'
+export const pauseRule = () => t('delivery.pauseRule')
 
-export const FILLERS_LOWER_BOUND =
-  'Speech recognition often leaves out "um" and "uh", so there may be more.'
+export const fillersLowerBound = () => t('delivery.fillersLowerBound')
 
-export const METHOD_NOTE =
-  'Measured from speech recognition, so the times are approximate. Only English is measured.'
+export const methodNote = () => t('delivery.methodNote')
 
 // ── Checking the report ───────────────────────────────────────────────────────
 
@@ -132,8 +131,6 @@ export type Described = {
   detail: string | null
 }
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
-
 /** 3.2 -> "3.2", 2 -> "2", 14.6 -> "15": a number of seconds or a rate, short to read. */
 function shortNumber(value: number): string {
   if (value >= 10) return String(Math.round(value))
@@ -142,14 +139,14 @@ function shortNumber(value: number): string {
 
 export function formatSeconds(seconds: number): string {
   const text = shortNumber(seconds)
-  return `${text} ${text === '1' ? 'second' : 'seconds'}`
+  return t('delivery.seconds', { count: Number(text), text })
 }
 
 export function describePace(numbers: DeliveryNumbers): Described {
   if (numbers.pace_wpm === null) {
-    return { headline: PACE_TOO_SHORT, detail: PACE_TOO_SHORT_WHY }
+    return { headline: paceTooShort(), detail: paceTooShortWhy() }
   }
-  return { headline: `${numbers.pace_wpm} words a minute`, detail: PACE_HINT }
+  return { headline: t('delivery.wordsAMinute', { pace: numbers.pace_wpm }), detail: paceHint() }
 }
 
 /** The filler names with their counts, most often said first: "um ×4, you know ×2". */
@@ -160,59 +157,62 @@ export function fillerList(fillers: Record<string, number>, limit = 3): string |
   if (ordered.length === 0) return null
   const shown = ordered.slice(0, limit).map(([name, count]) => `${name} ×${count}`)
   const more = ordered.length - shown.length
-  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
+  return more > 0 ? t('delivery.fillerListMore', { list: shown.join(', '), count: more }) : shown.join(', ')
 }
 
 export function describeFillers(numbers: DeliveryNumbers): Described {
-  if (numbers.filler_count === 0) return { headline: 'None heard', detail: null }
-  const parts: string[] = []
-  if (numbers.filler_per_100 !== null) {
-    parts.push(`about ${shortNumber(numbers.filler_per_100)} for every 100 words`)
-  }
+  if (numbers.filler_count === 0) return { headline: t('delivery.noneHeard'), detail: null }
+  const rate =
+    numbers.filler_per_100 !== null
+      ? t('delivery.per100Words', { value: shortNumber(numbers.filler_per_100) })
+      : null
   const list = fillerList(numbers.fillers)
-  if (list !== null) parts.push(list)
-  return {
-    headline: `At least ${numbers.filler_count}`,
-    detail: parts.length > 0 ? parts.join('. ') : null,
-  }
+  let detail: string | null = null
+  if (rate !== null && list !== null) detail = t('delivery.fillerDetail', { rate, list })
+  else detail = rate ?? list
+  return { headline: t('delivery.atLeast', { count: numbers.filler_count }), detail }
 }
 
 export function describePauses(numbers: DeliveryNumbers): Described {
   const count = numbers.long_pauses
-  if (count === 0) return { headline: 'No long pauses', detail: null }
+  if (count === 0) return { headline: t('delivery.noLongPauses'), detail: null }
   const longest = numbers.longest_pause_seconds
   return {
-    headline: `${count} long ${plural(count, 'pause', 'pauses')}`,
+    headline: t('delivery.longPauses', { count }),
     detail:
       longest === null
         ? null
-        : `${count === 1 ? 'It' : 'The longest'} lasted ${formatSeconds(longest)}`,
+        : t(count === 1 ? 'delivery.longestOne' : 'delivery.longestMany', {
+            time: formatSeconds(longest),
+          }),
   }
 }
 
 /** Which answers the numbers are from. */
 export function describeScope(report: DeliveryReport): string {
   const { answers_spoken: spoken, answers_total: total } = report
-  if (total === 1) return 'From the answer you spoke.'
-  if (spoken === total) return `From all ${total} answers you spoke.`
-  return `From the ${spoken} of ${total} answers you spoke.`
+  if (total === 1) return t('delivery.scopeOne')
+  if (spoken === total) return t('delivery.scopeAll', { total })
+  return t('delivery.scopeSome', { spoken, total })
 }
 
 export function answerLabel(answer: DeliveryAnswer): string {
-  return `Answer ${answer.answer}`
+  return t('delivery.answerNumber', { number: answer.answer })
 }
 
 /** One answer in one line: "142 words a minute · at least 3 fillers · 1 long pause". */
 export function describeAnswer(numbers: DeliveryNumbers): string {
   const pace =
-    numbers.pace_wpm === null ? 'pace too short to tell' : `${numbers.pace_wpm} words a minute`
+    numbers.pace_wpm === null
+      ? t('delivery.paceTooShortShort')
+      : t('delivery.wordsAMinute', { pace: numbers.pace_wpm })
   const fillers =
     numbers.filler_count === 0
-      ? 'no fillers heard'
-      : `at least ${numbers.filler_count} ${plural(numbers.filler_count, 'filler', 'fillers')}`
+      ? t('delivery.noFillersHeard')
+      : t('delivery.fillersAtLeast', { count: numbers.filler_count })
   const pauses =
     numbers.long_pauses === 0
-      ? 'no long pauses'
-      : `${numbers.long_pauses} long ${plural(numbers.long_pauses, 'pause', 'pauses')}`
-  return `${pace} · ${fillers} · ${pauses}`
+      ? t('delivery.noLongPausesShort')
+      : t('delivery.longPauses', { count: numbers.long_pauses })
+  return t('delivery.answerLine', { pace, fillers, pauses })
 }

@@ -4,10 +4,13 @@ import { authAPI } from '../services/api'
 import toast from 'react-hot-toast'
 import { Loader2, UserPlus, Briefcase, GraduationCap } from 'lucide-react'
 import axios from 'axios'
+import { t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 type Role = 'candidate' | 'recruiter'
 
 export default function Register() {
+  const t = useT()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('candidate')
@@ -18,7 +21,7 @@ export default function Register() {
     e.preventDefault()
 
     if (password.length < 8) {
-      toast.error('Password must be at least 8 characters')
+      toast.error(translate('auth.passwordTooShort'))
       return
     }
 
@@ -27,15 +30,15 @@ export default function Register() {
       await authAPI.register({ email, password, role })
       // Remember the role so Login can route correctly later
       localStorage.setItem('user_role', role)
-      toast.success('Account created! Please sign in.')
+      toast.success(translate('auth.accountCreated'))
       navigate('/login')
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
       if (Array.isArray(detail)) {
         // Pydantic validation error array
-        toast.error(detail[0]?.msg || 'Invalid input')
+        toast.error(detail[0]?.msg || translate('auth.invalidInput'))
       } else {
-        toast.error(typeof detail === 'string' ? detail : 'Registration failed')
+        toast.error(typeof detail === 'string' ? detail : translate('auth.registerFailed'))
       }
     } finally {
       setLoading(false)
@@ -43,30 +46,33 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4 py-8">
+    <div className="relative min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4 py-8">
+      <div className="absolute top-4 right-4">
+        <LanguageSwitcher tone="light" />
+      </div>
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">Create Account</h1>
-          <p className="text-slate-500 mt-2">AI Recruitment and Multi-Agent Interview Preparation Platform</p>
+          <h1 className="text-3xl font-bold text-slate-900">{t('auth.createAccount')}</h1>
+          <p className="text-slate-500 mt-2">{t('auth.tagline')}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">I am a</label>
+              <label className="block text-sm font-medium text-slate-700 mb-2">{t('auth.iAmA')}</label>
               <div className="grid grid-cols-2 gap-3">
                 <RoleButton
                   active={role === 'candidate'}
                   icon={<GraduationCap className="w-5 h-5" />}
-                  label="Candidate"
-                  hint="Looking for jobs"
+                  label={t('auth.candidate')}
+                  hint={t('auth.candidateHint')}
                   onClick={() => setRole('candidate')}
                 />
                 <RoleButton
                   active={role === 'recruiter'}
                   icon={<Briefcase className="w-5 h-5" />}
-                  label="Recruiter"
-                  hint="Hiring talent"
+                  label={t('auth.recruiter')}
+                  hint={t('auth.recruiterHint')}
                   onClick={() => setRole('recruiter')}
                 />
               </div>
@@ -74,7 +80,7 @@ export default function Register() {
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Email
+                {t('auth.email')}
               </label>
               <input
                 id="email"
@@ -83,14 +89,14 @@ export default function Register() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder={t('auth.emailPlaceholder')}
                 className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Password
+                {t('auth.password')}
               </label>
               <input
                 id="password"
@@ -100,10 +106,10 @@ export default function Register() {
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min. 8 characters"
+                placeholder={t('auth.passwordPlaceholder')}
                 className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
-              <p className="text-xs text-slate-400 mt-1.5">At least 8 characters</p>
+              <p className="text-xs text-slate-400 mt-1.5">{t('auth.passwordHelp')}</p>
             </div>
 
             <button
@@ -114,21 +120,21 @@ export default function Register() {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating account…
+                  {t('auth.creatingAccount')}
                 </>
               ) : (
                 <>
                   <UserPlus className="w-4 h-4" />
-                  Create Account
+                  {t('auth.createAccount')}
                 </>
               )}
             </button>
           </form>
 
           <p className="text-center text-sm text-slate-500 mt-6">
-            Already have an account?{' '}
+            {t('auth.haveAccount')}{' '}
             <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
-              Sign in
+              {t('auth.signInLink')}
             </Link>
           </p>
         </div>

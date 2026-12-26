@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { t } from '../i18n'
 
 /** Pull a human-readable message out of an Axios/FastAPI error, else use `fallback`. */
 export function errorMessage(err: unknown, fallback: string): string {
@@ -56,7 +57,10 @@ export interface VoiceError {
   retryAfter?: number
 }
 
-export const VOICE_FALLBACK_MESSAGE = 'Voice is not available right now.'
+/** What is said when a voice call fails and the server gave no sentence of its own. */
+export function voiceFallbackMessage(): string {
+  return t('errors.voiceUnavailable')
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -111,21 +115,21 @@ function waitFrom(value: unknown): number | undefined {
  */
 export async function voiceError(
   err: unknown,
-  fallback: string = VOICE_FALLBACK_MESSAGE,
+  fallback: string = voiceFallbackMessage(),
 ): Promise<VoiceError> {
   if (!axios.isAxiosError(err)) {
     return { code: 'unknown', message: fallback }
   }
   if (err.code === 'ERR_CANCELED') {
-    return { code: 'aborted', message: 'The request was cancelled.' }
+    return { code: 'aborted', message: t('errors.cancelled') }
   }
 
   const response = err.response
   if (!response) {
     const slow = err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT'
     return slow
-      ? { code: 'timeout', message: 'The request took too long.' }
-      : { code: 'network', message: 'Could not reach the server.' }
+      ? { code: 'timeout', message: t('errors.tookTooLong') }
+      : { code: 'network', message: t('errors.unreachable') }
   }
 
   const status = response.status

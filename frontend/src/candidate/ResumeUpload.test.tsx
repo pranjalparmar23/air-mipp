@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+// The resume upload and the "paste a job description" boxes (Phase 9, task 12, step 2: the
+// text moved to the catalog, and this screen had no test of its own, so the English words
+// are pinned here).
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AxiosError, type AxiosResponse } from 'axios'
+import toast from 'react-hot-toast'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { candidateAPI } from '../services/api'
+import ResumeUpload from './ResumeUpload'
+
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}))
+
+const ok = <T,>(data: T) => ({ data }) as AxiosResponse<T>
+
+function refused(detail: unknown) {
+  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status: 400,
+    data: { detail },
+  } as AxiosResponse)
+}
+
+function pdf(bytes = 1536, name = 'cv.pdf', type = 'application/pdf') {
+  const file = new File(['x'], name, { type })
+  Object.defineProperty(file, 'size', { value: bytes })
+  return file
+}
+
+function open(mode: 'resume' | 'jd') {
+  const onClose = vi.fn()
+  const onSuccess = vi.fn()
+  const view = render(<ResumeUpload mode={mode} onClose={onClose} onSuccess={onSuccess} />)
+  return { onClose, onSuccess, view }
+}
+
+const choose = (view: ReturnType<typeof render>, file: File) => {
+  const input = view.container.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(input, { target: { files: [file] } })
+}
+
+beforeEach(() => {
+  vi.mocked(toast).mockClear()
+  vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.error).mockClear()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('the resume box', () => {
+  it('says what to do and what is allowed', () => {
+    const { view, onClose } = open('resume')
+
+    expect(screen.getByText('Add resume')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Upload a PDF' })).toBeTruthy()
+    expect(view.container.textContent).toContain('Drop a PDF here, or browse')
+    expect(screen.getByText('browse').tagName).toBe('SPAN')
+    expect(screen.getByText('Max 5 MB · text-based PDFs only')).toBeTruthy()
+    expect(
+      screen.getByText("Scanned images won't parse. Export your resume as text-based PDF."),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add to workspace' }).matches(':disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Clear' }).matches(':disabled')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a file that is not a PDF', () => {
+    const { view } = open('resume')
+    choose(view, pdf(100, 'cv.docx', 'application/msword'))
+    expect(toast.error).toHaveBeenCalledWith('Only PDF files are supported')
+    expect(screen.queryByText('cv.docx')).toBeNull()
+  })
+
+  it('refuses a file over 5 MB', () => {
+    const { view } = open('resume')
+    choose(view, pdf(5 * 1024 * 1024 + 1))
+    expect(toast.error).toHaveBeenCalledWith('File exceeds 5 MB limit')
+    expect(screen.queryByText('cv.pdf')).toBeNull()
+  })
+
+  it.each([
+    [500, '500 B'],
+    [1024, '1.0 KB'],
+    [1536, '1.5 KB'],
+    [1048575, '1024.0 KB'],
+    [1024 * 1024, '1.0 MB'],
+    [3.25 * 1024 * 1024, '3.3 MB'],
+  ])('shows a file of %i bytes as %s', (bytes, shown) => {
+    const { view } = open('resume')
+    choose(view, pdf(bytes))
+    expect(screen.getByText('cv.pdf')).toBeTruthy()
+    expect(screen.getByText(shown)).toBeTruthy()
+  })
+
+  it('takes the file out again with the remove button', () => {
+    const { view } = open('resume')
+    choose(view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove file' }))
+    expect(screen.queryByText('cv.pdf')).toBeNull()
+    expect(view.container.textContent).toContain('Drop a PDF here, or browse')
+  })
+
+  it('uploads, says so, and tells the page', async () => {
+    const upload = vi.spyOn(candidateAPI, 'uploadResume').mockResolvedValue(ok({ parse_error: null }) as never)
+    const { view, onSuccess } = open('resume')
+    choose(view, pdf())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledWith('Resume added to your workspace')
+  })
+
+  it('shows "Uploading" while it waits', async () => {
+    vi.spyOn(candidateAPI, 'uploadResume').mockReturnValue(new Promise(() => {}) as never)
+    const { view } = open('resume')
+    choose(view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    expect(await screen.findByRole('button', { name: 'Uploading' })).toBeTruthy()
+  })
+
+  it('warns when some fields could not be read', async () => {
+    vi.spyOn(candidateAPI, 'uploadResume').mockResolvedValue(ok({ parse_error: 'x' }) as never)
+    const { view, onSuccess } = open('resume')
+    choose(view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(toast).toHaveBeenCalledWith('Uploaded, but some fields need review.', { icon: '⚠️' })
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the server’s own words', refused('Scanned PDF'), 'Scanned PDF'],
+    ['its own words when the server gives none', refused(undefined), 'Upload failed'],
+    ['its own words for a list of errors', refused([{ msg: 'bad' }]), 'Upload failed'],
+  ])('shows %s when the upload fails', async (_name, error, shown) => {
+    vi.spyOn(candidateAPI, 'uploadResume').mockRejectedValue(error)
+    const { view, onSuccess } = open('resume')
+    choose(view, pdf())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(shown))
+    expect(onSuccess).not.toHaveBeenCalled()
+  })
+})
+
+describe('the job description box', () => {
+  const fields = (view: ReturnType<typeof render>) => ({
+    title: view.container.querySelector('input[type="text"]') as HTMLInputElement,
+    text: view.container.querySelector('textarea') as HTMLTextAreaElement,
+  })
+
+  it('says what to do', () => {
+    const { view } = open('jd')
+    const { title, text } = fields(view)
+
+    expect(screen.getByText('Add target role')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Paste a job description' })).toBeTruthy()
+    expect(screen.getByText('Title')).toBeTruthy()
+    expect(screen.getByText("Your reference — how you'll spot this role later.")).toBeTruthy()
+    expect(screen.getByText('Job description')).toBeTruthy()
+    expect(title.placeholder).toBe('Senior Backend @ Stripe')
+    expect(text.placeholder).toBe(
+      'Paste the full job description — responsibilities, requirements, nice-to-haves.',
+    )
+    expect(screen.getByText('0 / 20 chars minimum')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add to workspace' }).matches(':disabled')).toBe(true)
+  })
+
+  it('counts the characters, and is ready at 20 with a title', () => {
+    const { view } = open('jd')
+    const { title, text } = fields(view)
+
+    fireEvent.change(text, { target: { value: 'x'.repeat(19) } })
+    expect(screen.getByText('19 / 20 chars minimum')).toBeTruthy()
+    fireEvent.change(title, { target: { value: 'Nurse' } })
+    expect(screen.getByRole('button', { name: 'Add to workspace' }).matches(':disabled')).toBe(true)
+
+    fireEvent.change(text, { target: { value: 'x'.repeat(20) } })
+    expect(screen.getByText('20 chars')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add to workspace' }).matches(':disabled')).toBe(false)
+  })
+
+  it('clears both boxes', () => {
+    const { view } = open('jd')
+    const { title, text } = fields(view)
+    fireEvent.change(title, { target: { value: 'Nurse' } })
+    fireEvent.change(text, { target: { value: 'hello there' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(title.value).toBe('')
+    expect(text.value).toBe('')
+  })
+
+  async function submit(view: ReturnType<typeof render>) {
+    const { title, text } = fields(view)
+    fireEvent.change(title, { target: { value: '  Staff Nurse ' } })
+    fireEvent.change(text, { target: { value: ' Looking after patients on a ward. ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to workspace' }))
+  }
+
+  it('sends the trimmed text, says so, and tells the page', async () => {
+    const create = vi.spyOn(candidateAPI, 'createJD').mockResolvedValue(ok({ parse_error: null }) as never)
+    const { view, onSuccess } = open('jd')
+    await submit(view)
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
+    expect(create).toHaveBeenCalledWith({
+      title: 'Staff Nurse',
+      raw_text: 'Looking after patients on a ward.',
+    })
+    expect(toast.success).toHaveBeenCalledWith('Target role added')
+  })
+
+  it('shows "Analyzing" while it waits', async () => {
+    vi.spyOn(candidateAPI, 'createJD').mockReturnValue(new Promise(() => {}) as never)
+    const { view } = open('jd')
+    await submit(view)
+    expect(await screen.findByRole('button', { name: 'Analyzing' })).toBeTruthy()
+  })
+
+  it('warns when some fields could not be read', async () => {
+    vi.spyOn(candidateAPI, 'createJD').mockResolvedValue(ok({ parse_error: 'x' }) as never)
+    const { view, onSuccess } = open('jd')
+    await submit(view)
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(toast).toHaveBeenCalledWith('Added, but some fields need review.', { icon: '⚠️' })
+  })
+
+  it.each([
+    ['the server’s own words', refused('Too long'), 'Too long'],
+    ['its own words when the server gives none', refused(undefined), "Couldn't save this role"],
+  ])('shows %s when saving fails', async (_name, error, shown) => {
+    vi.spyOn(candidateAPI, 'createJD').mockRejectedValue(error)
+    const { view, onSuccess } = open('jd')
+    await submit(view)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(shown))
+    expect(onSuccess).not.toHaveBeenCalled()
+  })
+})

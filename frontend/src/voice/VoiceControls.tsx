@@ -21,17 +21,13 @@ import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
 import type { AudioLevel } from './useAudioLevel'
 import type { Speech, SpeechStatus } from './useSpeech'
 import type { VoiceAnswer } from './useVoiceAnswer'
-import { ENGLISH_ONLY, recordingAnnouncement, recordingHint, speechNotice } from './voiceMessages'
+import { englishOnly, recordingAnnouncement, recordingHint, speechNotice } from './voiceMessages'
+import { useT } from '../i18n'
 
 const MUTED = 'text-[#8996AD]'
 const ROUND_BUTTON =
   `h-11 w-11 rounded flex items-center justify-center shrink-0 transition-colors ${FOCUS_RING} ` +
   'disabled:opacity-40 disabled:cursor-not-allowed'
-
-/** Say "1 voice recording", "2 voice recordings". */
-function recordings(n: number): string {
-  return `${n} voice recording${n === 1 ? '' : 's'}`
-}
 
 /** From this many recordings left, the candidate is told that voice is running low. */
 const LOW_REMAINING = 3
@@ -44,12 +40,13 @@ const LOW_REMAINING = 3
  * their system for less motion.
  */
 function VolumeMeter({ level }: { level: AudioLevel }) {
+  const t = useT()
   const meter = Number.isFinite(level.meter) ? Math.min(1, Math.max(0, level.meter)) : 0
   const percent = Math.round(meter * 100)
   return (
     <div
       role="meter"
-      aria-label="Microphone volume"
+      aria-label={t('voice.microphoneVolume')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
@@ -73,20 +70,21 @@ export interface AnswerVoiceProps {
 }
 
 export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
+  const t = useT()
   const { status, error, remaining, level, autoStop } = voice
   const busy = status !== 'idle'
   const low = remaining !== null && remaining.requests <= LOW_REMAINING
 
   let hint: string | null = null
-  if (status === 'requesting') hint = 'Allow the microphone in your browser…'
+  if (status === 'requesting') hint = t('voice.allowMicrophone')
   else if (status === 'recording') hint = recordingHint(voice)
-  else if (status === 'transcribing') hint = 'Turning your answer into text…'
+  else if (status === 'transcribing') hint = t('voice.transcribingHint')
 
   const announcement =
     status === 'recording'
       ? recordingAnnouncement(autoStop)
       : status === 'transcribing'
-        ? 'Turning your answer into text.'
+        ? t('voice.transcribingAnnounce')
         : ''
 
   return (
@@ -96,8 +94,8 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
           <button
             type="button"
             onClick={voice.stop}
-            aria-label="Stop recording"
-            title="Stop recording"
+            aria-label={t('voice.stopRecording')}
+            title={t('voice.stopRecording')}
             className={`${ROUND_BUTTON} bg-[#FF6B6B] text-[#0B1220] hover:bg-[#FF8A8A] animate-pulse motion-reduce:animate-none`}
           >
             <Square size={16} fill="currentColor" />
@@ -109,12 +107,12 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
             disabled={disabled || busy}
             aria-label={
               status === 'idle'
-                ? 'Record your answer'
+                ? t('voice.recordAnswer')
                 : status === 'requesting'
-                  ? 'Waiting for the microphone'
-                  : 'Turning your answer into text'
+                  ? t('voice.waitingForMicrophone')
+                  : t('voice.transcribingLabel')
             }
-            title="Record your answer"
+            title={t('voice.recordAnswer')}
             className={`${ROUND_BUTTON} border border-white/[0.08] ${MUTED} hover:text-[#7CFFC4] hover:border-[#7CFFC4]`}
           >
             {busy ? <Loader2 size={16} className={SPIN} /> : <Mic size={16} />}
@@ -125,7 +123,7 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
 
         {hint && <span className={`text-xs ${MUTED}`}>{hint}</span>}
 
-        {status === 'idle' && <span className={`text-xs ${MUTED}`}>{ENGLISH_ONLY}</span>}
+        {status === 'idle' && <span className={`text-xs ${MUTED}`}>{englishOnly()}</span>}
 
         {busy && (
           <button
@@ -133,7 +131,7 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
             onClick={voice.cancel}
             className={`${TAP_TARGET} px-2 text-xs ${MUTED} hover:text-[#E7ECF3] underline underline-offset-2 ${FOCUS_RING}`}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
         )}
       </div>
@@ -144,7 +142,7 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
           <button
             type="button"
             onClick={voice.clearError}
-            aria-label="Dismiss message"
+            aria-label={t('voice.dismissMessage')}
             className={`h-11 w-11 -m-3.5 flex items-center justify-center shrink-0 rounded ${MUTED} hover:text-[#E7ECF3] ${FOCUS_RING}`}
           >
             <X size={14} />
@@ -153,7 +151,9 @@ export function AnswerVoice({ voice, disabled = false }: AnswerVoiceProps) {
       )}
 
       {low && !error && (
-        <p className={`text-xs ${MUTED}`}>Voice is running low: {recordings(remaining.requests)} left for now.</p>
+        <p className={`text-xs ${MUTED}`}>
+          {t('voice.runningLow', { recordings: t('voice.recordings', { count: remaining.requests }) })}
+        </p>
       )}
 
       <div role="status" aria-live="polite" className="sr-only">
@@ -174,6 +174,7 @@ export interface ConsentPromptProps {
 
 /** Stands where the microphone would be, for a candidate who has not agreed to be recorded. */
 export function ConsentPrompt({ onOpen, disabled = false }: ConsentPromptProps) {
+  const t = useT()
   return (
     <button
       type="button"
@@ -182,7 +183,7 @@ export function ConsentPrompt({ onOpen, disabled = false }: ConsentPromptProps) 
       className={`h-11 ${TAP_TARGET} rounded px-3 flex items-center gap-2 text-sm border border-white/[0.08] ${MUTED} hover:text-[#7CFFC4] hover:border-[#7CFFC4] transition-colors ${FOCUS_RING} disabled:opacity-40 disabled:cursor-not-allowed`}
     >
       <Mic size={16} aria-hidden="true" />
-      Answer by voice
+      {t('voice.answerByVoice')}
     </button>
   )
 }
@@ -196,9 +197,10 @@ export interface ConsentStatusProps {
 
 /** Tells the candidate that voice answers are on, and lets them switch them off. */
 export function ConsentStatus({ onWithdraw, busy = false }: ConsentStatusProps) {
+  const t = useT()
   return (
     <p className={`flex items-center gap-2 text-xs ${MUTED}`}>
-      <span>Voice answers: on</span>
+      <span>{t('voice.answersOn')}</span>
       <span aria-hidden="true">·</span>
       <button
         type="button"
@@ -206,10 +208,10 @@ export function ConsentStatus({ onWithdraw, busy = false }: ConsentStatusProps) 
           if (!busy) onWithdraw()
         }}
         aria-disabled={busy}
-        aria-label="Withdraw permission to record my voice"
+        aria-label={t('voice.withdrawLabel')}
         className={`${TAP_TARGET} px-2 underline underline-offset-2 hover:text-[#E7ECF3] ${FOCUS_RING}`}
       >
-        {busy ? 'Withdrawing…' : 'Withdraw'}
+        {busy ? t('voice.withdrawing') : t('voice.withdraw')}
       </button>
     </p>
   )
@@ -223,6 +225,7 @@ export interface ReadAloudSwitchProps {
 }
 
 export function ReadAloudSwitch({ on, onChange }: ReadAloudSwitchProps) {
+  const t = useT()
   return (
     <button
       type="button"
@@ -234,7 +237,7 @@ export function ReadAloudSwitch({ on, onChange }: ReadAloudSwitchProps) {
       }`}
     >
       {on ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
-      Read questions aloud
+      {t('voice.readAloud')}
     </button>
   )
 }
@@ -245,19 +248,20 @@ export interface HandsFreeSwitchProps {
 }
 
 export function HandsFreeSwitch({ on, onChange }: HandsFreeSwitchProps) {
+  const t = useT()
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       onClick={() => onChange(!on)}
-      title="The microphone opens after each question and stops when you pause"
+      title={t('voice.handsFreeTitle')}
       className={`${TAP_TARGET} rounded flex items-center gap-1.5 text-xs transition-colors ${FOCUS_RING} ${
         on ? 'text-[#7CFFC4]' : `${MUTED} hover:text-[#E7ECF3]`
       }`}
     >
       {on ? <Mic size={14} aria-hidden="true" /> : <MicOff size={14} aria-hidden="true" />}
-      Hands-free answers
+      {t('voice.handsFree')}
     </button>
   )
 }
@@ -270,12 +274,13 @@ export interface ListenButtonProps {
 }
 
 export function ListenButton({ status, onPlay, onStop }: ListenButtonProps) {
+  const t = useT()
   const idle = status === 'idle'
   const label = idle
-    ? 'Listen to this question'
+    ? t('voice.listen')
     : status === 'loading'
-      ? 'Loading the voice. Click to cancel'
-      : 'Stop reading'
+      ? t('voice.loadingVoice')
+      : t('voice.stopReading')
 
   return (
     <button
@@ -305,6 +310,7 @@ export interface SpeechNoticeProps {
 }
 
 export function SpeechNotice({ speech, onPlay }: SpeechNoticeProps) {
+  const t = useT()
   const text = speechNotice(speech)
   if (text === null) return null
 
@@ -318,7 +324,7 @@ export function SpeechNotice({ speech, onPlay }: SpeechNoticeProps) {
           className={`${TAP_TARGET} px-2 rounded flex items-center gap-1 text-[#7CFFC4] hover:underline ${FOCUS_RING}`}
         >
           <Play size={12} fill="currentColor" aria-hidden="true" />
-          Play
+          {t('voice.play')}
         </button>
       )}
     </p>

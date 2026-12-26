@@ -1,4 +1,5 @@
 import type { InterviewFeedback } from '../services/api'
+import { t } from '../i18n'
 
 /** One thing an interview was scored on, as the feedback screen shows it. */
 export interface FeedbackDimension {
@@ -15,13 +16,45 @@ export interface FeedbackDimension {
  * before rubrics, and an interview from before set-ups.
  */
 export const LEGACY_DIMENSIONS: readonly FeedbackDimension[] = [
-  { key: 'communication', label: 'Communication', short: 'Comm.' },
-  { key: 'technical_knowledge', label: 'Technical knowledge', short: 'Technical' },
-  { key: 'problem_solving', label: 'Problem solving', short: 'Problem solving' },
-  { key: 'confidence', label: 'Confidence', short: 'Confidence' },
+  {
+    key: 'communication',
+    get label() {
+      return t('feedback.dimensions.communication.label')
+    },
+    get short() {
+      return t('feedback.dimensions.communication.short')
+    },
+  },
+  {
+    key: 'technical_knowledge',
+    get label() {
+      return t('feedback.dimensions.technicalKnowledge.label')
+    },
+    get short() {
+      return t('feedback.dimensions.technicalKnowledge.short')
+    },
+  },
+  {
+    key: 'problem_solving',
+    get label() {
+      return t('feedback.dimensions.problemSolving.label')
+    },
+    get short() {
+      return t('feedback.dimensions.problemSolving.short')
+    },
+  },
+  {
+    key: 'confidence',
+    get label() {
+      return t('feedback.dimensions.confidence.label')
+    },
+    get short() {
+      return t('feedback.dimensions.confidence.short')
+    },
+  },
 ]
 
-/** The four fixed dimensions as new objects, so nothing that changes one can change them for the next page. */
+/** The four fixed dimensions as new objects (the getters are read here, in the language in use), so nothing that changes one can change them for the next page. */
 function legacy(): FeedbackDimension[] {
   return LEGACY_DIMENSIONS.map((d) => ({ ...d }))
 }

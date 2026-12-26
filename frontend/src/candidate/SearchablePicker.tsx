@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { useT } from '../i18n'
 import { filterItems, type PickerItem } from './pickerFilter'
 
 export type { PickerItem } from './pickerFilter'
@@ -56,6 +57,7 @@ export default function SearchablePicker({
   notes = {},
   layout = 'chips',
 }: SearchablePickerProps) {
+  const t = useT()
   const base = useId()
   const [query, setQuery] = useState('')
   const searching = searchable && query.trim() !== ''
@@ -91,8 +93,8 @@ export default function SearchablePicker({
                   setQuery('')
                 }
               }}
-              aria-label={searchLabel ?? `Search ${legend.toLowerCase()}`}
-              placeholder="Search"
+              aria-label={searchLabel ?? t('picker.searchLabel', { legend: legend.toLowerCase() })}
+              placeholder={t('picker.searchPlaceholder')}
               maxLength={60}
               autoComplete="off"
               className={`w-full bg-transparent border-b border-white/[0.12] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-8 py-2 placeholder:text-[#8996AD]/60 transition-colors ${TAP_TARGET}`}
@@ -101,7 +103,7 @@ export default function SearchablePicker({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Clear search"
+                aria-label={t('picker.clearSearch')}
                 className={`absolute right-0 top-1/2 -translate-y-1/2 rounded text-[#8996AD] hover:text-[#E7ECF3] p-1 ${FOCUS_RING}`}
               >
                 <X size={14} aria-hidden="true" />
@@ -112,8 +114,8 @@ export default function SearchablePicker({
             {!searching
               ? ''
               : matches === 0
-                ? `No match for “${query.trim()}”.`
-                : `${matches} of ${items.length} shown`}
+                ? t('picker.noMatch', { query: query.trim() })
+                : t('picker.shownOf', { matches, total: items.length })}
           </p>
         </div>
       )}
@@ -168,7 +170,7 @@ export default function SearchablePicker({
           onClick={() => setQuery('')}
           className={`${TAP_TARGET} mt-3 rounded px-2 text-xs text-[#7CFFC4] hover:underline ${FOCUS_RING}`}
         >
-          Show all {items.length}
+          {t('picker.showAll', { total: items.length })}
         </button>
       )}
     </fieldset>

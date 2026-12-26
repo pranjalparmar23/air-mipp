@@ -7,31 +7,63 @@
 // unknown value only arrives from an older server; it is shown as the plainest label.
 
 import type { LearningPlanResponse } from '../services/api'
+import { t } from '../i18n'
 
 /** The hours-per-week range the backend accepts (a number outside it is a 422). */
 export const MIN_HOURS_PER_WEEK = 2
 export const MAX_HOURS_PER_WEEK = 40
 
+// The labels are getters, so each is read in the language in use when it is asked for.
 export const WEEK_KIND_LABELS: Readonly<Record<string, string>> = {
-  skill: 'Skill',
-  tool: 'Tool',
-  soft_skill: 'Soft skill',
-  certification: 'Certification',
-  domain_knowledge: 'Domain knowledge',
+  get skill() {
+    return t('plan.kinds.skill')
+  },
+  get tool() {
+    return t('plan.kinds.tool')
+  },
+  get soft_skill() {
+    return t('plan.kinds.softSkill')
+  },
+  get certification() {
+    return t('plan.kinds.certification')
+  },
+  get domain_knowledge() {
+    return t('plan.kinds.domainKnowledge')
+  },
 }
 
 /** `resource` (the backend's catch-all) has no entry: it says nothing, so nothing is shown. */
 export const RESOURCE_TYPE_LABELS: Readonly<Record<string, string>> = {
-  roadmap: 'Roadmap',
-  tutorial: 'Tutorial',
-  book: 'Book',
-  documentation: 'Docs',
-  video: 'Video',
-  course: 'Course',
-  article: 'Article',
-  practice: 'Practice',
-  'exam-guide': 'Exam guide',
-  community: 'Community',
+  get roadmap() {
+    return t('plan.resourceTypes.roadmap')
+  },
+  get tutorial() {
+    return t('plan.resourceTypes.tutorial')
+  },
+  get book() {
+    return t('plan.resourceTypes.book')
+  },
+  get documentation() {
+    return t('plan.resourceTypes.documentation')
+  },
+  get video() {
+    return t('plan.resourceTypes.video')
+  },
+  get course() {
+    return t('plan.resourceTypes.course')
+  },
+  get article() {
+    return t('plan.resourceTypes.article')
+  },
+  get practice() {
+    return t('plan.resourceTypes.practice')
+  },
+  get 'exam-guide'() {
+    return t('plan.resourceTypes.examGuide')
+  },
+  get community() {
+    return t('plan.resourceTypes.community')
+  },
 }
 
 const has = (table: Readonly<Record<string, string>>, key: string) =>
@@ -98,8 +130,9 @@ export function planTotalHours(plan: LearningPlanResponse): number {
 export function planSettingsLine(plan: LearningPlanResponse): string {
   const parts: string[] = []
   const { hours } = appliedChoice(plan)
-  if (hours !== null) parts.push(`Up to ${hours} hours a week`)
-  if (plan.free_only === true) parts.push('Free resources only')
-  if (plan.free_only === false) parts.push('Paid options allowed')
-  return parts.join(' · ')
+  if (hours !== null) parts.push(t('plan.upToHours', { hours }))
+  if (plan.free_only === true) parts.push(t('plan.freeOnly'))
+  if (plan.free_only === false) parts.push(t('plan.paidAllowed'))
+  const [first = '', second = ''] = parts
+  return parts.length === 2 ? t('plan.settingsJoin', { first, second }) : first
 }

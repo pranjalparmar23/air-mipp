@@ -21,6 +21,7 @@ import { Notice, PageLink, SourceList } from '../shared/Sources'
 import { safeHref } from '../shared/sourceHelpers'
 import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
+import { t as translate, useT } from '../i18n'
 import {
   appliedChoice,
   kindLabel,
@@ -33,6 +34,7 @@ import {
 type Section = 'ats' | 'gap' | 'plan'
 
 export default function AnalysisView() {
+  const t = useT()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const resumeId = params.get('resume')
@@ -110,39 +112,39 @@ export default function AnalysisView() {
           className="text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 text-sm transition-colors"
         >
           <ArrowLeft size={14} />
-          Workspace
+          {t('common.workspace')}
         </button>
       </nav>
 
       {/* ── Header ──────────────────────────────────────────── */}
       <section className="px-8 pt-12 pb-6 border-b border-white/[0.06]">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-          Analysis
+          {t('analysis.eyebrow')}
         </p>
         <h1
           className="text-4xl md:text-5xl leading-tight tracking-tight"
           style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
         >
-          How this resume fits this role.
+          {t('analysis.title')}
         </h1>
       </section>
 
       {/* ── Section tabs ────────────────────────────────────── */}
       <div className="px-8 border-b border-white/[0.06] flex gap-6">
         <Tab
-          label="ATS score"
+          label={t('analysis.tabAts')}
           icon={<Target size={14} />}
           active={active === 'ats'}
           onClick={() => handleTabClick('ats')}
         />
         <Tab
-          label="Skill gap"
+          label={t('analysis.tabGap')}
           icon={<Layers size={14} />}
           active={active === 'gap'}
           onClick={() => handleTabClick('gap')}
         />
         <Tab
-          label="Learning plan"
+          label={t('analysis.tabPlan')}
           icon={<Map size={14} />}
           active={active === 'plan'}
           onClick={() => handleTabClick('plan')}
@@ -206,8 +208,9 @@ function ATSPanel({
   data: ATSScoreResponse | null
   loading: boolean
 }) {
+  const t = useT()
   if (loading) return <PanelSkeleton lines={5} />
-  if (!data) return <EmptyPanel message="Loading analysis..." />
+  if (!data) return <EmptyPanel message={t('analysis.loadingAnalysis')} />
 
   const scoreColor = scoreToneColor(data.ats_score)
   // Set when the score rests on a typed profile and not on a resume
@@ -228,7 +231,7 @@ function ATSPanel({
             {data.ats_score}
           </div>
           <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
-            out of 100
+            {t('analysis.outOf100')}
           </div>
         </div>
         <div className="max-w-xl">
@@ -244,12 +247,12 @@ function ATSPanel({
       {/* Keyword breakdown */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10">
         <KeywordList
-          eyebrow="Matched"
+          eyebrow={t('analysis.matched')}
           items={data.matching_keywords}
           tone="positive"
         />
         <KeywordList
-          eyebrow="Missing"
+          eyebrow={t('analysis.missing')}
           items={data.missing_keywords}
           tone="warning"
         />
@@ -259,7 +262,7 @@ function ATSPanel({
       {data.recommendations.length > 0 && (
         <div>
           <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-            Recommendations
+            {t('analysis.recommendations')}
           </p>
           <ul className="space-y-3">
             {data.recommendations.map((r, i) => (
@@ -276,7 +279,7 @@ function ATSPanel({
       {data.formatting_issues.length > 0 && (
         <div className="mt-10 pt-6 border-t border-white/[0.06]">
           <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-            Formatting notes
+            {t('analysis.formattingNotes')}
           </p>
           <ul className="space-y-2">
             {data.formatting_issues.map((f, i) => (
@@ -301,6 +304,7 @@ function KeywordList({
   items: string[]
   tone: 'positive' | 'warning'
 }) {
+  const t = useT()
   const colors =
     tone === 'positive'
       ? { border: 'border-[#7CFFC4]/20', text: 'text-[#7CFFC4]' }
@@ -309,10 +313,10 @@ function KeywordList({
   return (
     <div>
       <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
-        {eyebrow} · {items.length}
+        {t('analysis.labelCount', { label: eyebrow, n: items.length })}
       </p>
       {items.length === 0 ? (
-        <p className="text-sm text-[#8996AD]">None</p>
+        <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {items.map((k, i) => (
@@ -340,8 +344,9 @@ function GapPanel({
   data: SkillGapResponse | null
   loading: boolean
 }) {
+  const t = useT()
   if (loading) return <PanelSkeleton lines={4} />
-  if (!data) return <EmptyPanel message="Loading skill comparison..." />
+  if (!data) return <EmptyPanel message={t('analysis.loadingSkills')} />
 
   const total = data.matching_skills.length + data.missing_skills.length
   const matchPct =
@@ -360,16 +365,15 @@ function GapPanel({
             <span className="text-[#8996AD] text-4xl">%</span>
           </div>
           <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-2">
-            skills matched
+            {t('analysis.skillsMatched')}
           </div>
         </div>
         <div className="max-w-xl">
           <p className="text-lg text-[#E7ECF3] leading-relaxed">
-            You have {data.matching_skills.length} of the {total} skills this role
-            asks for.
+            {t('analysis.skillsHave', { matched: data.matching_skills.length, total })}
           </p>
           <p className="text-sm text-[#8996AD] mt-2">
-            {data.gap_percentage}% gap — meaningful but bridgeable in 4–8 weeks.
+            {t('analysis.gapLine', { pct: data.gap_percentage })}
           </p>
         </div>
       </div>
@@ -387,20 +391,20 @@ function GapPanel({
           />
         </div>
         <div className="flex justify-between mt-2 text-[10px] tracking-[0.15em] uppercase text-[#8996AD]">
-          <span>{data.matching_skills.length} matched</span>
-          <span>{data.missing_skills.length} to learn</span>
+          <span>{t('analysis.matchedCount', { n: data.matching_skills.length })}</span>
+          <span>{t('analysis.toLearnCount', { n: data.missing_skills.length })}</span>
         </div>
       </div>
 
       {/* Skill lists */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <SkillList
-          eyebrow="You have"
+          eyebrow={t('analysis.youHave')}
           items={data.matching_skills}
           tone="positive"
         />
         <SkillList
-          eyebrow="You need"
+          eyebrow={t('analysis.youNeed')}
           items={data.missing_skills}
           tone="warning"
         />
@@ -418,13 +422,14 @@ function SkillList({
   items: string[]
   tone: 'positive' | 'warning'
 }) {
+  const t = useT()
   return (
     <div>
       <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-        {eyebrow} · {items.length}
+        {t('analysis.labelCount', { label: eyebrow, n: items.length })}
       </p>
       {items.length === 0 ? (
-        <p className="text-sm text-[#8996AD]">None</p>
+        <p className="text-sm text-[#8996AD]">{t('analysis.none')}</p>
       ) : (
         <ul className="space-y-2">
           {items.map((s, i) => (
@@ -456,11 +461,12 @@ function PlanPanel({
   loading: boolean
   onUpdate: (choice: PlanChoice) => void
 }) {
+  const t = useT()
   if (!data) {
     return loading ? (
       <PanelSkeleton lines={6} />
     ) : (
-      <EmptyPanel message="Building your learning plan..." />
+      <EmptyPanel message={t('analysis.buildingPlan')} />
     )
   }
 
@@ -484,7 +490,7 @@ function PlanPanel({
       <div className="max-w-4xl">
         {settings}
         <p className="max-w-2xl text-lg text-[#E7ECF3]">
-          {data.summary || 'No plan available — try again in a moment.'}
+          {data.summary || t('analysis.noPlan')}
         </p>
       </div>
     )
@@ -499,16 +505,16 @@ function PlanPanel({
       {/* Plan hero */}
       <div className="mb-12">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-3">
-          {data.target_role || 'Learning plan'}
+          {data.target_role || t('analysis.tabPlan')}
         </p>
         <h2
           className="text-3xl leading-tight tracking-tight"
           style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
         >
           <span>{data.weeks.length}</span>
-          <span className="text-[#8996AD] mx-2">weeks</span>
+          <span className="text-[#8996AD] mx-2">{t('analysis.weeksWord')}</span>
           <span>{planTotalHours(data)}</span>
-          <span className="text-[#8996AD] mx-2 text-2xl">hours total</span>
+          <span className="text-[#8996AD] mx-2 text-2xl">{t('analysis.hoursTotalWord')}</span>
         </h2>
         {settingsLine && (
           <p className="mt-3 text-xs text-[#8996AD]">{settingsLine}</p>
@@ -534,6 +540,7 @@ function PlanPanel({
 }
 
 function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
+  const t = useT()
   return (
     <div className="grid grid-cols-[auto_1fr] gap-6 pb-6 border-b border-white/[0.06] last:border-b-0">
       {/* Week number gutter */}
@@ -545,7 +552,7 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
           {String(week.week).padStart(2, '0')}
         </div>
         <div className="text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mt-1">
-          Week
+          {t('analysis.week')}
         </div>
       </div>
 
@@ -558,7 +565,7 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
           <h3 className="text-lg font-medium text-[#E7ECF3]">{week.topic}</h3>
           {week.estimated_hours && (
             <span className="text-xs text-[#8996AD] shrink-0">
-              {week.estimated_hours}h
+              {t('analysis.hoursShort', { n: week.estimated_hours })}
             </span>
           )}
         </div>
@@ -623,11 +630,12 @@ function WeekCard({ week }: { week: LearningPlanResponse['weeks'][number] }) {
 // ═════════════════════════════════════════════════════════════
 
 function PanelSkeleton({ lines }: { lines: number }) {
+  const t = useT()
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex items-center gap-3 text-[#8996AD]">
         <Loader2 size={16} className="animate-spin" />
-        <span className="text-sm">Analyzing…</span>
+        <span className="text-sm">{t('analysis.analyzing')}</span>
       </div>
       <div className="space-y-3">
         {Array.from({ length: lines }).map((_, i) => (
@@ -657,7 +665,7 @@ function EmptyPanel({ message }: { message: string }) {
 
 function showAnalysisError(err: unknown) {
   const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-  toast.error(typeof detail === 'string' ? detail : 'Analysis failed')
+  toast.error(typeof detail === 'string' ? detail : translate('analysis.failed'))
 }
 
 function scoreToneColor(score: number): string {

@@ -8,6 +8,7 @@
 // the text again, so this file only has to be as strict as the server, never stricter.
 
 import type { ProfileCreateRequest } from '../services/api'
+import { t } from '../i18n'
 
 export const MAX_SKILLS = 40
 export const MAX_SKILL_CHARS = 60
@@ -89,7 +90,7 @@ const clip = (text: string, size = 24) =>
 
 function tooLong(items: string[], limit: number): string | null {
   const item = items.find((entry) => entry.length > limit)
-  return item === undefined ? null : `"${clip(item)}" is longer than ${limit} characters.`
+  return item === undefined ? null : t('profile.errors.tooLong', { text: clip(item), max: limit })
 }
 
 function cleanRow(row: EducationRow): EducationRow {
@@ -122,9 +123,9 @@ export function checkProfile(form: ProfileForm): ProfileCheck {
 
   const skills = splitList(form.skills)
   if (skills.length === 0) {
-    errors.skills = 'Add at least one skill.'
+    errors.skills = t('profile.errors.skillsRequired')
   } else if (skills.length > MAX_SKILLS) {
-    errors.skills = `Up to ${MAX_SKILLS} skills.`
+    errors.skills = t('profile.errors.skillsMax', { max: MAX_SKILLS })
   } else {
     const long = tooLong(skills, MAX_SKILL_CHARS)
     if (long) errors.skills = long
@@ -132,17 +133,17 @@ export function checkProfile(form: ProfileForm): ProfileCheck {
 
   const name = form.name.trim()
   if (name.length > MAX_TEXT_CHARS) {
-    errors.name = `Up to ${MAX_TEXT_CHARS} characters.`
+    errors.name = t('profile.errors.nameMax', { max: MAX_TEXT_CHARS })
   }
 
   const years = parseYears(form.years)
   if (!years.ok) {
-    errors.years = `A number from 0 to ${MAX_EXPERIENCE_YEARS}, such as 2 or 1.5.`
+    errors.years = t('profile.errors.years', { max: MAX_EXPERIENCE_YEARS })
   }
 
   const education = usedEducation(form.education)
   if (education.length > MAX_EDUCATION) {
-    errors.education = `Up to ${MAX_EDUCATION} lines of education.`
+    errors.education = t('profile.errors.educationMax', { max: MAX_EDUCATION })
   } else {
     const long = tooLong(
       education.flatMap((row) => [row.institution, row.degree, row.field]),
@@ -153,7 +154,7 @@ export function checkProfile(form: ProfileForm): ProfileCheck {
 
   const certifications = splitList(form.certifications)
   if (certifications.length > MAX_CERTIFICATIONS) {
-    errors.certifications = `Up to ${MAX_CERTIFICATIONS} certificates.`
+    errors.certifications = t('profile.errors.certificationsMax', { max: MAX_CERTIFICATIONS })
   } else {
     const long = tooLong(certifications, MAX_CERTIFICATION_CHARS)
     if (long) errors.certifications = long
@@ -189,7 +190,7 @@ const FIELD_OF_LOC: Readonly<Record<string, ProfileField>> = {
   certifications: 'certifications',
 }
 
-const FALLBACK_MESSAGE = "Couldn't save this profile"
+const fallbackMessage = () => t('profile.errors.saveFailed')
 
 /**
  * Reads the `detail` of a refused request. FastAPI answers a bad body with a list of
@@ -201,7 +202,7 @@ export function serverErrors(detail: unknown): ServerErrors {
     return { fields: {}, general: detail }
   }
   const result: ServerErrors = { fields: {}, general: null }
-  if (!Array.isArray(detail)) return { ...result, general: FALLBACK_MESSAGE }
+  if (!Array.isArray(detail)) return { ...result, general: fallbackMessage() }
 
   for (const item of detail) {
     const entry = item as { loc?: unknown; msg?: unknown } | null
@@ -222,7 +223,7 @@ export function serverErrors(detail: unknown): ServerErrors {
     }
   }
   const named = Object.keys(result.fields).length > 0
-  if (!named && result.general === null) result.general = FALLBACK_MESSAGE
+  if (!named && result.general === null) result.general = fallbackMessage()
   return result
 }
 
@@ -236,7 +237,9 @@ export function resumeCardCaption(
   item: { source?: string | null },
   when: string,
 ): string {
-  return isDeclared(item) ? `Typed ${when}` : `Uploaded ${when}`
+  return isDeclared(item)
+    ? t('profile.typedCaption', { when })
+    : t('profile.uploadedCaption', { when })
 }
 
 /**
@@ -245,7 +248,5 @@ export function resumeCardCaption(
  * candidate.
  */
 export function atsBasisNote(ats: { basis?: string | null } | null | undefined): string | null {
-  return ats?.basis === 'declared'
-    ? 'Scored on the skills you typed, not on a resume. Formatting and job titles are not part of this score.'
-    : null
+  return ats?.basis === 'declared' ? t('profile.atsDeclaredNote') : null
 }

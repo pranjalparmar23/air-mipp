@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { VoiceError } from '../shared/errors'
 import type { RecorderErrorCode } from './recorderSupport'
 import {
-  CHECK_SPOKEN,
-  ENGLISH_ONLY,
-  TYPE_INSTEAD,
+  checkSpoken,
+  englishOnly,
+  typeInstead,
   recorderMessage,
   recordingAnnouncement,
   recordingHint,
@@ -123,7 +123,7 @@ describe('transcribeMessage: trouble on our side of the wire', () => {
 
   it('uses the general sentence for an error that is not an HTTP error', () => {
     expect(transcribeMessage(fail('unknown'))).toBe(
-      `Voice is not available right now. ${TYPE_INSTEAD}`,
+      `Voice is not available right now. ${typeInstead()}`,
     )
   })
 
@@ -134,7 +134,7 @@ describe('transcribeMessage: trouble on our side of the wire', () => {
         fail(`http_${status}`, { status, message: 'Traceback: secret detail' }),
       )
 
-      expect(text).toBe(`Voice is not available right now. ${TYPE_INSTEAD}`)
+      expect(text).toBe(`Voice is not available right now. ${typeInstead()}`)
     },
   )
 
@@ -357,15 +357,15 @@ describe('recordingAnnouncement', () => {
 })
 describe('the two fixed lines of task 13', () => {
   it('say that voice is English only', () => {
-    expect(ENGLISH_ONLY).toBe('Voice understands English only.')
+    expect(englishOnly()).toBe('Voice understands English only.')
   })
 
   it('ask for the spoken words to be read and fixed before sending', () => {
-    expect(CHECK_SPOKEN).toBe('Voice can mishear. Read your answer and fix any words before you send it.')
+    expect(checkSpoken()).toBe('Voice can mishear. Read your answer and fix any words before you send it.')
   })
 
   it('are one short sentence or two, with no markup and no line break', () => {
-    for (const line of [ENGLISH_ONLY, CHECK_SPOKEN]) {
+    for (const line of [englishOnly(), checkSpoken()]) {
       expect(line).not.toMatch(/[<>\n]/)
       expect(line.length).toBeLessThan(100)
       expect(line.endsWith('.')).toBe(true)

@@ -1,0 +1,277 @@
+// @vitest-environment jsdom
+// The sign-in and register screens (Phase 9, task 12, step 3). The first half pins the English
+// text these screens have always shown; the second half checks they follow the language.
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import toast from 'react-hot-toast'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerLanguage, setLanguage } from '../i18n'
+import { authAPI } from '../services/api'
+import Login from './Login'
+import Register from './Register'
+
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}))
+
+const ROUTER_FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true }
+
+registerLanguage(
+  { code: 'xx', name: 'Test language', dir: 'ltr' },
+  {
+    auth: {
+      tagline: 'XX-tagline',
+      signInTitle: 'XX-sign-in-title',
+      email: 'XX-email',
+      signIn: 'XX-sign-in',
+      signingIn: 'XX-signing-in',
+      fillBoth: 'XX-fill-both',
+      welcomeBack: 'XX-welcome',
+      loginFailed: 'XX-login-failed',
+      createAccount: 'XX-create-account',
+      candidateHint: 'XX-looking',
+      passwordPlaceholder: 'XX-min-8',
+      passwordTooShort: 'XX-too-short',
+      accountCreated: 'XX-created',
+      invalidInput: 'XX-invalid',
+      registerFailed: 'XX-register-failed',
+    },
+  },
+)
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]} future={ROUTER_FUTURE}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/candidate" element={<p>candidate home</p>} />
+        <Route path="/recruiter" element={<p>recruiter home</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+function httpError(status: number, data: unknown): AxiosError {
+  const config = { headers: new AxiosHeaders() }
+  const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse
+  return new AxiosError('failed', 'ERR_BAD_REQUEST', config, undefined, response)
+}
+
+const submit = (label: string) => fireEvent.submit(screen.getByRole('button', { name: label }).closest('form')!)
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+afterEach(async () => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  await setLanguage('en')
+})
+
+describe('Login in English', () => {
+  it('shows its words', () => {
+    renderAt('/login')
+    expect(
+      screen.getByText('AI Recruitment and Multi-Agent Interview Preparation Platform'),
+    ).toBeTruthy()
+    expect(screen.getByText('Sign in to your account')).toBeTruthy()
+    expect(screen.getByLabelText('Email')).toBeTruthy()
+    expect(screen.getByLabelText('Password')).toBeTruthy()
+    expect(screen.getByPlaceholderText('you@example.com')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign In' })).toBeTruthy()
+    expect(screen.getByText(/Don't have an account\?/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Create one' })).toBeTruthy()
+  })
+
+  it('asks for both fields', () => {
+    renderAt('/login')
+    submit('Sign In')
+    expect(toast.error).toHaveBeenCalledWith('Please fill in both fields')
+  })
+
+  it('welcomes the user back and goes to their home', async () => {
+    vi.spyOn(authAPI, 'login').mockResolvedValue({
+      data: { access_token: 'a', refresh_token: 'r', role: 'recruiter' },
+    } as AxiosResponse)
+    renderAt('/login')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    submit('Sign In')
+    await waitFor(() => expect(screen.getByText('recruiter home')).toBeTruthy())
+    expect(toast.success).toHaveBeenCalledWith('Welcome back!')
+  })
+
+  it('shows the busy label while signing in', async () => {
+    vi.spyOn(authAPI, 'login').mockReturnValue(new Promise(() => {}))
+    renderAt('/login')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    submit('Sign In')
+    await waitFor(() => expect(screen.getByText('Signing in…')).toBeTruthy())
+  })
+
+  it("shows the server's sentence, else its own, when sign-in fails", async () => {
+    const login = vi.spyOn(authAPI, 'login')
+    login.mockRejectedValueOnce(httpError(401, { detail: 'Bad credentials' }))
+    renderAt('/login')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    submit('Sign In')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bad credentials'))
+
+    login.mockRejectedValueOnce(new Error('network'))
+    submit('Sign In')
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Login failed. Check your email and password.'),
+    )
+  })
+})
+
+describe('Register in English', () => {
+  it('shows its words', () => {
+    renderAt('/register')
+    expect(screen.getByRole('heading', { name: 'Create Account' })).toBeTruthy()
+    expect(
+      screen.getByText('AI Recruitment and Multi-Agent Interview Preparation Platform'),
+    ).toBeTruthy()
+    expect(screen.getByText('I am a')).toBeTruthy()
+    expect(screen.getByText('Candidate')).toBeTruthy()
+    expect(screen.getByText('Looking for jobs')).toBeTruthy()
+    expect(screen.getByText('Recruiter')).toBeTruthy()
+    expect(screen.getByText('Hiring talent')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Min. 8 characters')).toBeTruthy()
+    expect(screen.getByText('At least 8 characters')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Create Account' })).toBeTruthy()
+    expect(screen.getByText(/Already have an account\?/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy()
+  })
+
+  it('refuses a short password', () => {
+    renderAt('/register')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } })
+    submit('Create Account')
+    expect(toast.error).toHaveBeenCalledWith('Password must be at least 8 characters')
+  })
+
+  it('creates the account and sends the user to sign in', async () => {
+    vi.spyOn(authAPI, 'register').mockResolvedValue({ data: {} } as AxiosResponse)
+    renderAt('/register')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough' } })
+    submit('Create Account')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Account created! Please sign in.'))
+    await waitFor(() => expect(screen.getByText('Sign in to your account')).toBeTruthy())
+  })
+
+  it('shows the first problem the server found, or its own sentence', async () => {
+    const register = vi.spyOn(authAPI, 'register')
+    renderAt('/register')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough' } })
+
+    register.mockRejectedValueOnce(httpError(422, { detail: [{ msg: 'value is not a valid email' }] }))
+    submit('Create Account')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('value is not a valid email'))
+
+    register.mockRejectedValueOnce(httpError(422, { detail: [{}] }))
+    submit('Create Account')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Invalid input'))
+
+    register.mockRejectedValueOnce(new Error('network'))
+    submit('Create Account')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Registration failed'))
+  })
+
+  it('shows the busy label while creating the account', async () => {
+    vi.spyOn(authAPI, 'register').mockReturnValue(new Promise(() => {}))
+    renderAt('/register')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough' } })
+    submit('Create Account')
+    await waitFor(() => expect(screen.getByText('Creating account…')).toBeTruthy())
+  })
+})
+
+describe('the sign-in screens follow the language', () => {
+  it('draws Login again in the new language, and English for what is missing', async () => {
+    renderAt('/login')
+    await act(async () => {
+      await setLanguage('xx')
+    })
+    expect(screen.getByText('XX-tagline')).toBeTruthy()
+    expect(screen.getByText('XX-sign-in-title')).toBeTruthy()
+    expect(screen.getByLabelText('XX-email')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'XX-sign-in' })).toBeTruthy()
+    // a key xx does not have
+    expect(screen.getByLabelText('Password')).toBeTruthy()
+    expect(screen.queryByText('Sign in to your account')).toBeNull()
+
+    await act(async () => {
+      await setLanguage('en')
+    })
+    expect(screen.getByText('Sign in to your account')).toBeTruthy()
+  })
+
+  it('words the Login toasts in the language active when they are made', async () => {
+    renderAt('/login')
+    await act(async () => {
+      await setLanguage('xx')
+    })
+    submit('XX-sign-in')
+    expect(toast.error).toHaveBeenCalledWith('XX-fill-both')
+
+    vi.spyOn(authAPI, 'login').mockResolvedValue({
+      data: { access_token: 'a', refresh_token: 'r', role: 'candidate' },
+    } as AxiosResponse)
+    fireEvent.change(screen.getByLabelText('XX-email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    submit('XX-sign-in')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('XX-welcome'))
+  })
+
+  it('words the Login failure in the language active when it happens', async () => {
+    vi.spyOn(authAPI, 'login').mockRejectedValue(new Error('network'))
+    renderAt('/login')
+    await act(async () => {
+      await setLanguage('xx')
+    })
+    fireEvent.change(screen.getByLabelText('XX-email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    submit('XX-sign-in')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('XX-login-failed'))
+  })
+
+  it('draws Register again in the new language and words its toasts', async () => {
+    renderAt('/register')
+    await act(async () => {
+      await setLanguage('xx')
+    })
+    expect(screen.getByRole('heading', { name: 'XX-create-account' })).toBeTruthy()
+    expect(screen.getByText('XX-looking')).toBeTruthy()
+    expect(screen.getByPlaceholderText('XX-min-8')).toBeTruthy()
+    expect(screen.getByText('Hiring talent')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('XX-email'), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } })
+    submit('XX-create-account')
+    expect(toast.error).toHaveBeenCalledWith('XX-too-short')
+
+    const register = vi.spyOn(authAPI, 'register')
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long-enough' } })
+    register.mockRejectedValueOnce(httpError(422, { detail: [{}] }))
+    submit('XX-create-account')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('XX-invalid'))
+    register.mockRejectedValueOnce(new Error('network'))
+    submit('XX-create-account')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('XX-register-failed'))
+    register.mockResolvedValueOnce({ data: {} } as AxiosResponse)
+    submit('XX-create-account')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('XX-created'))
+  })
+})

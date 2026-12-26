@@ -8,11 +8,13 @@ import { errorMessage } from '../shared/errors'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import DeliveryCard from './DeliveryCard'
 import { dimensionsOf } from './feedbackDimensions'
-import { roleAndCompany, setupLine } from './interviewSetupLine'
+import { roleAtCompany, setupLine } from './interviewSetupLine'
+import { formatDecimal, t as translate, useT } from '../i18n'
 
 const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }
 
 export default function InterviewFeedback() {
+  const t = useT()
   const { sessionId } = useParams<{ sessionId: string }>()
   const navigate = useNavigate()
   const [feedback, setFeedback] = useState<Feedback | null>(null)
@@ -34,7 +36,7 @@ export default function InterviewFeedback() {
         setFeedback(data)
       }
     } catch (err: unknown) {
-      toast.error(errorMessage(err, "Couldn't generate your feedback"))
+      toast.error(errorMessage(err, translate('feedback.generateFailed')))
       setFailed(true)
     } finally {
       setLoading(false)
@@ -56,7 +58,7 @@ export default function InterviewFeedback() {
       .getInterviewSession(sessionId)
       .then(({ data }) => {
         if (!current) return
-        const place = roleAndCompany(data.role, data.company, ' at ')
+        const place = roleAtCompany(data.role, data.company)
         setAbout([place, setupLine(data.config)].filter((part) => part !== '').join(' · '))
       })
       .catch(() => {})
@@ -71,10 +73,10 @@ export default function InterviewFeedback() {
 
   useDocumentTitle(
     loading
-      ? 'Reviewing your interview…'
+      ? t('feedback.reviewing')
       : failed || !feedback
-        ? "Couldn't score this interview"
-        : 'Your interview feedback',
+        ? t('feedback.scoreFailedTitle')
+        : t('feedback.yourFeedback'),
   )
 
   if (loading) {
@@ -84,8 +86,8 @@ export default function InterviewFeedback() {
         className="min-h-screen bg-[#0B1220] text-[#8996AD] flex flex-col items-center justify-center gap-4"
       >
         <Loader2 size={24} className={`${SPIN} text-[#7CFFC4]`} />
-        <p className="text-sm">Reviewing your interview…</p>
-        <p className="text-xs text-[#8996AD]">This usually takes 5–10 seconds</p>
+        <p className="text-sm">{t('feedback.reviewing')}</p>
+        <p className="text-xs text-[#8996AD]">{t('feedback.reviewingWait')}</p>
       </div>
     )
   }
@@ -99,10 +101,10 @@ export default function InterviewFeedback() {
           className="text-3xl outline-none"
           style={SERIF}
         >
-          We couldn't score this one.
+          {t('feedback.failedHeading')}
         </h1>
         <p className="text-sm text-[#8996AD] max-w-md">
-          The review didn't come back in a usable form. Your answers are saved — try again.
+          {t('feedback.failedBody')}
         </p>
         <div className="flex gap-3">
           <button
@@ -110,13 +112,13 @@ export default function InterviewFeedback() {
             className={`${TAP_TARGET} bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors ${FOCUS_RING}`}
           >
             <RotateCcw size={14} />
-            Try again
+            {t('common.tryAgain')}
           </button>
           <button
             onClick={() => navigate(`/candidate/interview/${sessionId}`)}
             className={`${TAP_TARGET} rounded text-sm text-[#8996AD] hover:text-[#E7ECF3] px-3 transition-colors ${FOCUS_RING}`}
           >
-            Back to interview
+            {t('feedback.backToInterview')}
           </button>
         </div>
       </div>
@@ -137,20 +139,20 @@ export default function InterviewFeedback() {
           className={`${TAP_TARGET} rounded px-2 text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
         >
           <ArrowLeft size={14} />
-          Workspace
+          {t('common.workspace')}
         </button>
         <button
           onClick={() => navigate('/candidate/interview')}
           className={`${TAP_TARGET} rounded px-2 text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
         >
           <RotateCcw size={14} />
-          Practise again
+          {t('feedback.practiseAgain')}
         </button>
       </nav>
 
       <main>
         <h1 ref={headingRef} tabIndex={-1} className="sr-only">
-          Your interview feedback
+          {t('feedback.yourFeedback')}
         </h1>
 
         {about !== '' && (
@@ -161,17 +163,17 @@ export default function InterviewFeedback() {
         <section className="px-8 py-16 border-b border-white/[0.06] grid grid-cols-1 md:grid-cols-[auto_1fr] gap-10 items-center">
           <div>
             <h2 className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD] mb-4">
-              Overall score
+              {t('feedback.overallScore')}
             </h2>
             <div className="flex items-baseline gap-2">
               <span
                 className="text-8xl leading-none"
                 style={{ ...SERIF, color: scoreColor(feedback.overall_score) }}
               >
-                {feedback.overall_score.toFixed(1)}
+                {formatDecimal(feedback.overall_score, 1)}
               </span>
               <span className="text-2xl text-[#8996AD]" style={SERIF}>
-                / 10
+                {t('feedback.outOfTen')}
               </span>
             </div>
             <p className="mt-3 text-xs" style={{ color: scoreColor(feedback.overall_score) }}>
@@ -195,7 +197,9 @@ export default function InterviewFeedback() {
             />
           </div>
           <div className="p-8 space-y-5">
-            <h2 className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD]">Breakdown</h2>
+            <h2 className="text-[10px] font-normal tracking-[0.2em] uppercase text-[#8996AD]">
+              {t('feedback.breakdown')}
+            </h2>
             {dimensions.map((d, i) => (
               <ScoreRow key={d.key} label={d.label} value={values[i]} />
             ))}
@@ -208,16 +212,16 @@ export default function InterviewFeedback() {
         {/* ── Strengths / improvements ──────────────────────── */}
         <section className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.06]">
           <ListColumn
-            eyebrow="What worked"
+            eyebrow={t('feedback.whatWorked')}
             icon={<Check size={14} className="text-[#7CFFC4]" />}
             items={feedback.strengths}
-            empty="No standout strengths were identified."
+            empty={t('feedback.noStrengths')}
           />
           <ListColumn
-            eyebrow="Work on next"
+            eyebrow={t('feedback.workOnNext')}
             icon={<TrendingUp size={14} className="text-[#FFC857]" />}
             items={feedback.improvements}
-            empty="No specific improvements were identified."
+            empty={t('feedback.noImprovements')}
           />
         </section>
       </main>
@@ -235,7 +239,7 @@ function ScoreRow({ label, value }: { label: string; value: number }) {
       <div className="flex items-baseline justify-between mb-2">
         <span className="text-sm text-[#E7ECF3]">{label}</span>
         <span className="text-lg leading-none" style={{ ...SERIF, color: scoreColor(value) }}>
-          {value.toFixed(1)}
+          {formatDecimal(value, 1)}
         </span>
       </div>
       <div className="h-1 bg-white/[0.06] rounded overflow-hidden">
@@ -292,6 +296,7 @@ function Radar({
 }) {
   // Wide enough for the longest axis name of a five-axis rubric ("Strengths & gaps") beside
   // a corner at the side, which a 400-wide chart cut off.
+  const t = useT()
   const width = 480
   const height = 320
   const cx = width / 2
@@ -313,7 +318,11 @@ function Radar({
       viewBox={`0 0 ${width} ${height}`}
       className="w-full max-w-[480px]"
       role="img"
-      aria-label={`Radar chart of your scores out of 10: ${names.map((n, i) => `${n} ${values[i]}`).join(', ')}`}
+      aria-label={t('feedback.radarLabel', {
+        scores: names
+          .map((name, i) => t('feedback.scoreOfName', { name, value: values[i] }))
+          .join(', '),
+      })}
     >
       {[2.5, 5, 7.5, 10].map((ring) => (
         <polygon
@@ -371,8 +380,8 @@ function scoreColor(score: number): string {
 }
 
 function verdict(score: number): string {
-  if (score >= 8.5) return 'Offer-ready performance'
-  if (score >= 7) return 'Strong — a few things to sharpen'
-  if (score >= 5) return 'Promising, with clear room to grow'
-  return 'Needs focused practice'
+  if (score >= 8.5) return translate('feedback.verdictTop')
+  if (score >= 7) return translate('feedback.verdictStrong')
+  if (score >= 5) return translate('feedback.verdictPromising')
+  return translate('feedback.verdictLow')
 }

@@ -1,4 +1,5 @@
 import type { InterviewConfig } from '../services/api'
+import { t } from '../i18n'
 
 /**
  * How an interview that is under way or finished says what it was set up as (Phase 9,
@@ -38,4 +39,15 @@ export function roleAndCompany(
   const place = (company ?? '').trim()
   if (name === '') return place
   return place === '' ? name : `${name}${joiner}${place}`
+}
+
+/** "Staff Nurse at Acme": the role and the company in the order the language uses. */
+export function roleAtCompany(
+  role: string | null | undefined,
+  company: string | null | undefined,
+): string {
+  const name = (role ?? '').trim()
+  const place = (company ?? '').trim()
+  if (name === '' || place === '') return roleAndCompany(name, place, '')
+  return t('setup.roleAtCompany', { role: name, company: place })
 }

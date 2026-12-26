@@ -5,6 +5,7 @@
 // source). These helpers keep the screens simple and keep unsafe links out.
 
 import type { SourceItem } from '../services/api'
+import { t } from '../i18n'
 
 /** What the opening interview question was based on, as saved with the session. */
 export interface OpeningMaterial {
@@ -46,7 +47,7 @@ export function creditLine(source: Pick<SourceItem, 'attribution' | 'licence'>):
   const attribution = (source.attribution || '').trim()
   if (attribution) return attribution
   const licence = (source.licence || '').trim()
-  return licence ? `Licence: ${licence}` : ''
+  return licence ? t('sources.licence', { licence }) : ''
 }
 
 /** Each page once, in the order given. Pages are told apart by link, else by title. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOCUS_RING } from './a11y'
+import { FOCUS_RING, FOCUS_RING_LIGHT } from './a11y'
 import ts from 'typescript'
 import {
   LIGHT_SURFACES,
@@ -459,6 +459,14 @@ describe('the focus ring of the light pages', () => {
       }
     }
   })
+  it('shows the keyboard ring (FOCUS_RING_LIGHT) against the card, the page and the notice', () => {
+    const ring = /focus-visible:outline-((?:slate|blue)-\d{2,3})(?![\w-])/.exec(FOCUS_RING_LIGHT)?.[1]
+
+    expect(ring, 'the ring of the light pages is a Tailwind colour').toBeDefined()
+    for (const [name, rgb] of Object.entries(LIGHT_SURFACES)) {
+      expect(contrastRatio(tailwind(ring!), rgb), `${ring} on ${name}`).toBeGreaterThanOrEqual(UI_MIN)
+    }
+  })
 })
 
 describe('the colours that are not text', () => {
@@ -468,6 +476,25 @@ describe('the colours that are not text', () => {
     for (const [name, rgb] of Object.entries(SURFACES)) {
       expect(contrastRatio(parseHex(ring), rgb), name).toBeGreaterThanOrEqual(UI_MIN)
     }
+  })
+
+  it('show the switch of the plan settings, off and on, and its knob in both places', () => {
+    const plan = FILES.find((f) => f.name === 'candidate/PlanSettings.tsx')!.text
+    const hex = (re: RegExp, what: string) => {
+      const found = re.exec(plan)?.[1]
+      expect(found, what).toBeDefined()
+      return parseHex(found!)
+    }
+    const page = SURFACES.page!
+    const offEdge = hex(/'(?:[^']*\s)?border-\[(#[0-9a-f]{6})\] bg-transparent'/i, 'the edge of the switch when it is off')
+    const onTrack = hex(/'border-\[#[0-9a-f]{6}\] bg-\[(#[0-9a-f]{6})\]'/i, 'the colour of the switch when it is on')
+    const knobOff = hex(/left-px bg-\[(#[0-9a-f]{6})\]/i, 'the knob when it is off')
+    const knobOn = hex(/left-\[[^\]]+\] bg-\[(#[0-9a-f]{6})\]/i, 'the knob when it is on')
+
+    expect(contrastRatio(offEdge, page), 'off: edge on the page').toBeGreaterThanOrEqual(UI_MIN)
+    expect(contrastRatio(knobOff, page), 'off: knob on the page').toBeGreaterThanOrEqual(UI_MIN)
+    expect(contrastRatio(onTrack, page), 'on: track on the page').toBeGreaterThanOrEqual(UI_MIN)
+    expect(contrastRatio(knobOn, onTrack), 'on: knob on the track').toBeGreaterThanOrEqual(UI_MIN)
   })
 
   it('show the edge of the answer box against the strip it sits in', () => {

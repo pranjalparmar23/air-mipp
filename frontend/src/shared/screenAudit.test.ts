@@ -107,4 +107,22 @@ describe('auditScreen', () => {
       '<button role="tab"> "T" has aria-controls="gone", which is not on the page',
     ])
   })
+
+  it('flags a field marked as wrong that does not say what is wrong', () => {
+    const bare = '<label for="a">Email</label><input id="a" aria-invalid="true" />'
+    expect(auditScreen(html(bare))).toEqual(['<input> is marked as wrong, but nothing says what is wrong'])
+    const empty = '<label for="b">Email</label><input id="b" aria-invalid="true" aria-describedby="m" /><p id="m"></p>'
+    expect(auditScreen(html(empty))).toEqual(['<input> is marked as wrong, but nothing says what is wrong'])
+  })
+
+  it('passes a field marked as wrong that says what is wrong, even through a second note', () => {
+    const said =
+      '<label for="a">Email</label><input id="a" aria-invalid="true" aria-describedby="n m" />' +
+      '<p id="n"></p><p id="m">Enter an email</p>'
+    expect(auditScreen(html(said))).toEqual([])
+  })
+
+  it('does not ask a field that is not wrong to say anything', () => {
+    expect(auditScreen(html('<label for="a">Email</label><input id="a" aria-invalid="false" />'))).toEqual([])
+  })
 })

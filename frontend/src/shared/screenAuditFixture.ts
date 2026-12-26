@@ -80,6 +80,15 @@ export function auditScreen(root: HTMLElement, { page = false }: AuditOptions = 
     if (svg.getAttribute('aria-hidden') !== 'true' && !named) problems.push('an icon is not hidden from screen readers')
   }
 
+  // A field marked as wrong says what is wrong, or a screen reader only hears "invalid entry".
+  for (const field of root.querySelectorAll('[aria-invalid="true"]')) {
+    const said = (field.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .map((id) => textOf(scope.getElementById(id)))
+      .join('')
+    if (said === '') problems.push(`${describe(field)} is marked as wrong, but nothing says what is wrong`)
+  }
+
   const seen = new Set<string>()
   for (const el of root.querySelectorAll('[id]')) {
     if (seen.has(el.id)) problems.push(`the id "${el.id}" is used twice`)

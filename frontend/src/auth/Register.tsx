@@ -6,7 +6,7 @@ import { Loader2, UserPlus, Briefcase, GraduationCap } from 'lucide-react'
 import axios from 'axios'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
-import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING_LIGHT, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
@@ -152,7 +152,7 @@ export default function Register() {
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <Loader2 className={`w-4 h-4 ${SPIN}`} aria-hidden="true" />
                   {t('auth.creatingAccount')}
                 </>
               ) : (

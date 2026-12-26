@@ -22,7 +22,7 @@ import { safeHref } from '../shared/sourceHelpers'
 import PlanSettings from './PlanSettings'
 import { atsBasisNote } from './profileModel'
 import { t as translate, useT } from '../i18n'
-import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING, PULSE, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 import {
@@ -695,14 +695,14 @@ function PanelSkeleton({ lines }: { lines: number }) {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex items-center gap-3 text-[#8996AD]">
-        <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+        <Loader2 size={16} className={SPIN} aria-hidden="true" />
         <span className="text-sm">{t('analysis.analyzing')}</span>
       </div>
       <div className="space-y-3">
         {Array.from({ length: lines }).map((_, i) => (
           <div
             key={i}
-            className="h-4 bg-white/[0.04] rounded animate-pulse"
+            className={`h-4 bg-white/[0.04] rounded ${PULSE}`}
             style={{ width: `${60 + Math.random() * 30}%` }}
           />
         ))}
@@ -714,7 +714,7 @@ function PanelSkeleton({ lines }: { lines: number }) {
 function EmptyPanel({ message }: { message: string }) {
   return (
     <div className="text-sm text-[#8996AD] flex items-center gap-2">
-      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+      <Loader2 size={14} className={SPIN} aria-hidden="true" />
       {message}
     </div>
   )

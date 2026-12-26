@@ -4,7 +4,7 @@ import { X, Upload, FileText, Loader2, AlertCircle } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import axios from 'axios'
 import { Trans, formatDecimal, t, useT } from '../i18n'
-import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useModalFocus } from '../shared/useModalFocus'
 
@@ -149,7 +149,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`block border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-all has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#7CFFC4] ${
+          className={`block border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-all motion-reduce:transition-none has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#7CFFC4] ${
             dragging
               ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
               : 'border-white/[0.1] hover:border-white/[0.2]'
@@ -202,7 +202,7 @@ function ResumeUploader({ onSuccess }: { onSuccess: () => void }) {
         >
           {uploading ? (
             <>
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <Loader2 size={14} className={SPIN} aria-hidden="true" />
               {t('resume.uploading')}
             </>
           ) : (
@@ -331,7 +331,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
         >
           {submitting ? (
             <>
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <Loader2 size={14} className={SPIN} aria-hidden="true" />
               {t('resume.analyzing')}
             </>
           ) : (

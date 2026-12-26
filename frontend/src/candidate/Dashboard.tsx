@@ -12,7 +12,7 @@ import ProfileFormModal from '../candidate/ProfileFormModal'
 import { resumeCardCaption } from '../candidate/profileModel'
 import { formatShortDate, t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
-import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING, PULSE, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
@@ -308,7 +308,7 @@ function ResumeCard({
     <button
       aria-pressed={selected}
       onClick={onSelect}
-      className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
+      className={`w-full text-left p-4 rounded border transition-all motion-reduce:transition-none scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
           : 'border-white/[0.06] hover:border-white/[0.12]'
         }`}
@@ -354,7 +354,7 @@ function JDCard({
     <button
       aria-pressed={selected}
       onClick={onSelect}
-      className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
+      className={`w-full text-left p-4 rounded border transition-all motion-reduce:transition-none scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
           : 'border-white/[0.06] hover:border-white/[0.12]'
         }`}
@@ -414,7 +414,7 @@ function SkeletonHero() {
   const t = useT()
   return (
     <div className="flex items-center gap-3">
-      <Loader2 size={24} className="animate-spin text-[#8996AD]" aria-hidden="true" />
+      <Loader2 size={24} className={`${SPIN} text-[#8996AD]`} aria-hidden="true" />
       <span className="text-[#8996AD]">{t('workspace.loading')}</span>
     </div>
   )
@@ -424,7 +424,7 @@ function ColumnSkeleton() {
   return (
     <div className="space-y-3">
       {[1, 2].map((i) => (
-        <div key={i} className="p-4 rounded border border-white/[0.06] animate-pulse">
+        <div key={i} className={`p-4 rounded border border-white/[0.06] ${PULSE}`}>
           <div className="h-3 w-20 bg-white/[0.06] rounded mb-2" />
           <div className="h-4 w-32 bg-white/[0.06] rounded" />
         </div>

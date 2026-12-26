@@ -25,6 +25,9 @@ export const TAP_TARGET = 'min-h-[44px] min-w-[44px]'
 /** A spinner that stands still for people who asked their system for less motion. */
 export const SPIN = 'animate-spin motion-reduce:animate-none'
 
+/** A placeholder that pulses while something loads, and stands still for the same people. */
+export const PULSE = 'animate-pulse motion-reduce:animate-none'
+
 /** True when the person asked their system for less motion. False when the browser cannot say. */
 export function prefersReducedMotion(): boolean {
   try {

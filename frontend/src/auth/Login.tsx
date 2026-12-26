@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { Loader2, LogIn } from 'lucide-react'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
-import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING_LIGHT, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
@@ -135,7 +135,7 @@ export default function Login() {
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <Loader2 className={`w-4 h-4 ${SPIN}`} aria-hidden="true" />
                   {t('auth.signingIn')}
                 </>
               ) : (

@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { Loader2, Plus, X } from 'lucide-react'
 import { candidateAPI } from '../services/api'
 import { useT } from '../i18n'
-import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
+import { FOCUS_RING, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useModalFocus } from '../shared/useModalFocus'
 import {
@@ -292,7 +292,7 @@ export default function ProfileFormModal({ onClose, onSuccess }: Props) {
             >
               {saving ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <Loader2 size={14} className={SPIN} aria-hidden="true" />
                   {t('profileForm.saving')}
                 </>
               ) : (

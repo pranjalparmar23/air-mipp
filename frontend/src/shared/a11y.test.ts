@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_RING, FOCUS_RING_LIGHT, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
+import { FOCUS_RING, FOCUS_RING_LIGHT, PULSE, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
 
 const original = window.matchMedia
 
@@ -48,6 +48,12 @@ describe('TAP_TARGET', () => {
 describe('SPIN', () => {
   it('spins, and stands still when less motion was asked for', () => {
     expect(SPIN.split(/\s+/).sort()).toEqual(['animate-spin', 'motion-reduce:animate-none'])
+  })
+})
+
+describe('PULSE', () => {
+  it('pulses, and stands still when less motion was asked for', () => {
+    expect(PULSE.split(/\s+/).sort()).toEqual(['animate-pulse', 'motion-reduce:animate-none'])
   })
 })
 

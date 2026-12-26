@@ -92,7 +92,7 @@ export default function PlanSettings({
             }`}
           >
             <span
-              className={`absolute top-px h-4 w-4 rounded-full transition-all ${
+              className={`absolute top-px h-4 w-4 rounded-full transition-all motion-reduce:transition-none ${
                 freeOnly ? 'left-[1.0625rem] bg-[#0B1220]' : 'left-px bg-[#8996AD]'
               }`}
             />

@@ -7,7 +7,7 @@ import {
 } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  VOICE_FALLBACK_MESSAGE,
+  voiceFallbackMessage,
   errorMessage,
   errorStatus,
   fieldErrors,
@@ -183,7 +183,7 @@ describe('voiceError: the server does not explain', () => {
 
     expect(await voiceError(err)).toStrictEqual({
       code: 'http_502',
-      message: VOICE_FALLBACK_MESSAGE,
+      message: voiceFallbackMessage(),
       status: 502,
     })
   })
@@ -210,7 +210,7 @@ describe('voiceError: the server does not explain', () => {
     const result = await voiceError(err)
 
     expect(result.code).toBe('http_422')
-    expect(result.message).toBe(VOICE_FALLBACK_MESSAGE)
+    expect(result.message).toBe(voiceFallbackMessage())
   })
 
   it.each([undefined, null, '', 42, 'text that is not json'])(
@@ -219,7 +219,7 @@ describe('voiceError: the server does not explain', () => {
       const result = await voiceError(failure(500, data))
 
       expect(result.code).toBe('http_500')
-      expect(result.message).toBe(VOICE_FALLBACK_MESSAGE)
+      expect(result.message).toBe(voiceFallbackMessage())
     },
   )
 
@@ -250,7 +250,7 @@ describe('voiceError: the server does not explain', () => {
       const result = await voiceError(failure(429, body({ code: 'busy', message })))
 
       expect(result.code).toBe('busy')
-      expect(result.message).toBe(VOICE_FALLBACK_MESSAGE)
+      expect(result.message).toBe(voiceFallbackMessage())
     },
   )
 
@@ -323,7 +323,7 @@ describe('voiceError: not an HTTP error', () => {
     async (thrown) => {
       expect(await voiceError(thrown)).toStrictEqual({
         code: 'unknown',
-        message: VOICE_FALLBACK_MESSAGE,
+        message: voiceFallbackMessage(),
       })
     },
   )

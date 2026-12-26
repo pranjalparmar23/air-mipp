@@ -3,6 +3,7 @@
 
 import { Info } from 'lucide-react'
 import type { SourceItem } from '../services/api'
+import { useT } from '../i18n'
 import { creditLine, hostOf, safeHref, uniqueSources } from './sourceHelpers'
 
 const LINK_CLASS =
@@ -47,18 +48,20 @@ export function Notice({ text, className = '' }: { text: string | null | undefin
 /** The reviewed pages an answer drew on, each with its link and credit line. */
 export function SourceList({
   sources,
-  heading = 'Sources',
+  heading,
   className = '',
 }: {
   sources: readonly SourceItem[] | null | undefined
   heading?: string
   className?: string
 }) {
+  const t = useT()
+  const title = heading ?? t('sources.heading')
   const items = uniqueSources(sources)
   if (items.length === 0) return null
   return (
-    <section className={className} aria-label={heading}>
-      <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-[#8996AD]">{heading}</p>
+    <section className={className} aria-label={title}>
+      <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-[#8996AD]">{title}</p>
       <ul className="space-y-2.5">
         {items.map((source) => {
           const host = hostOf(source.url)

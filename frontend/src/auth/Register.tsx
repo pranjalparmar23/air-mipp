@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { Loader2, UserPlus, Briefcase, GraduationCap } from 'lucide-react'
 import axios from 'axios'
 import { t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -45,7 +46,10 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4 py-8">
+    <div className="relative min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4 py-8">
+      <div className="absolute top-4 right-4">
+        <LanguageSwitcher tone="light" />
+      </div>
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">{t('auth.createAccount')}</h1>

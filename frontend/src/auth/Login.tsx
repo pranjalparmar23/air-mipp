@@ -5,6 +5,7 @@ import { authAPI } from '../services/api'
 import toast from 'react-hot-toast'
 import { Loader2, LogIn } from 'lucide-react'
 import { t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -54,7 +55,10 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4">
+    <div className="relative min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4">
+      <div className="absolute top-4 right-4">
+        <LanguageSwitcher tone="light" />
+      </div>
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <h4 className="text-2xl font-bold text-slate-900">{t('auth.tagline')}</h4>

@@ -551,6 +551,9 @@ export const en = {
     basedOn: 'Based on',
     licence: 'Licence: {{licence}}',
   },
+  language: {
+    label: 'Language',
+  },
 }
 
 export type Catalog = typeof en

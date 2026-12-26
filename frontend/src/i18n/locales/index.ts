@@ -2,6 +2,7 @@
 // compiler lists what is missing), add an entry here, and the parity tests pick it up.
 
 import { en, type Catalog } from './en'
+import { hi } from './hi'
 
 export interface LocaleEntry {
   /** Two-letter code, lowercase (the base of a BCP 47 tag): "en", "hi". */
@@ -20,6 +21,7 @@ export interface LocaleEntry {
 
 export const LOCALES: readonly LocaleEntry[] = [
   { code: 'en', name: 'English', dir: 'ltr', catalog: en },
+  { code: 'hi', name: 'हिन्दी', dir: 'ltr', locale: 'hi-IN', catalog: hi },
 ]
 
 export type { Catalog }

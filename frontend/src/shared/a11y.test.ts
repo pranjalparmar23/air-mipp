@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_RING, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
+import { FOCUS_RING, FOCUS_RING_LIGHT, SPIN, TAP_TARGET, prefersReducedMotion } from './a11y'
 
 const original = window.matchMedia
 
@@ -23,6 +23,18 @@ describe('FOCUS_RING', () => {
     expect(classes).toContain('focus-visible:outline-2')
     expect(classes).toContain('focus-visible:outline-offset-2')
     expect(classes).toContain('focus-visible:outline-[#7CFFC4]')
+    expect(classes.every((c) => c.startsWith('focus-visible:'))).toBe(true)
+  })
+})
+
+describe('FOCUS_RING_LIGHT', () => {
+  it('is the same ring in a blue that shows on white, and only for keyboard focus', () => {
+    const classes = FOCUS_RING_LIGHT.split(/\s+/)
+
+    expect(classes).toContain('focus-visible:outline')
+    expect(classes).toContain('focus-visible:outline-2')
+    expect(classes).toContain('focus-visible:outline-offset-2')
+    expect(classes).toContain('focus-visible:outline-blue-600')
     expect(classes.every((c) => c.startsWith('focus-visible:'))).toBe(true)
   })
 })

@@ -22,6 +22,7 @@
 import { Trans, useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { i18n } from './instance'
+import { saveLanguage } from './storage'
 import {
   DEFAULT_LANGUAGE,
   addLanguageDef,
@@ -75,12 +76,14 @@ export function getLanguage(): string {
 }
 
 /**
- * Switches the language. A code that is not supported changes nothing and gives `false`.
- * `<html lang dir>` follows by itself (instance.ts).
+ * Switches the language and remembers the choice in this browser. A code that is not
+ * supported changes nothing and gives `false`. `<html lang dir>` follows by itself
+ * (instance.ts).
  */
 export async function setLanguage(code: string): Promise<boolean> {
   if (!isSupportedLanguage(code)) return false
   await i18n.changeLanguage(code)
+  saveLanguage(code)
   return true
 }
 

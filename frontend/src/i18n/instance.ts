@@ -4,8 +4,9 @@
 
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { getLanguageDef, DEFAULT_LANGUAGE } from './languages'
+import { getLanguageDef, isSupportedLanguage, DEFAULT_LANGUAGE } from './languages'
 import { LOCALES } from './locales'
+import { readSavedLanguage } from './storage'
 
 const resources = Object.fromEntries(
   LOCALES.map((entry) => [entry.code, { translation: entry.catalog }]),
@@ -20,8 +21,18 @@ export function applyDocumentLanguage(code: string | undefined): void {
   document.documentElement.dir = def.dir
 }
 
+/**
+ * The language to start in: the one the person chose last time, if it is still supported,
+ * otherwise English. The browser's own language is not used on purpose: a person who has
+ * not chosen gets the English the app has always shown.
+ */
+export function startLanguage(): string {
+  const saved = readSavedLanguage()
+  return isSupportedLanguage(saved) ? saved : DEFAULT_LANGUAGE
+}
+
 i18next.use(initReactI18next).init({
-  lng: DEFAULT_LANGUAGE,
+  lng: startLanguage(),
   fallbackLng: DEFAULT_LANGUAGE,
   resources,
   defaultNS: 'translation',

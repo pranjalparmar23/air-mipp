@@ -4,6 +4,7 @@ import axios from 'axios'
 import { authAPI } from '../services/api'
 import toast from 'react-hot-toast'
 import { Loader2, LogIn } from 'lucide-react'
+import { t as translate, useT } from '../i18n'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -16,6 +17,7 @@ function resolveRole(fromServer?: string | null): Role {
 }
 
 export default function Login() {
+  const t = useT()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -24,7 +26,7 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email || !password) {
-      toast.error('Please fill in both fields')
+      toast.error(translate('auth.fillBoth'))
       return
     }
 
@@ -41,11 +43,11 @@ export default function Login() {
       const role = resolveRole(serverRole)
       localStorage.setItem('user_role', role)
 
-      toast.success('Welcome back!')
+      toast.success(translate('auth.welcomeBack'))
       navigate(role === 'recruiter' ? '/recruiter' : '/candidate')
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
-      toast.error(typeof detail === 'string' ? detail : 'Login failed. Check your email and password.')
+      toast.error(typeof detail === 'string' ? detail : translate('auth.loginFailed'))
     } finally {
       setLoading(false)
     }
@@ -55,15 +57,15 @@ export default function Login() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center px-4">
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
-          <h4 className="text-2xl font-bold text-slate-900">AI Recruitment and Multi-Agent Interview Preparation Platform</h4>
-          <p className="text-slate-500 mt-2">Sign in to your account</p>
+          <h4 className="text-2xl font-bold text-slate-900">{t('auth.tagline')}</h4>
+          <p className="text-slate-500 mt-2">{t('auth.signInTitle')}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Email
+                {t('auth.email')}
               </label>
               <input
                 id="email"
@@ -72,14 +74,14 @@ export default function Login() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder={t('auth.emailPlaceholder')}
                 className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Password
+                {t('auth.password')}
               </label>
               <input
                 id="password"
@@ -101,21 +103,21 @@ export default function Login() {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Signing in…
+                  {t('auth.signingIn')}
                 </>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
-                  Sign In
+                  {t('auth.signIn')}
                 </>
               )}
             </button>
           </form>
 
           <p className="text-center text-sm text-slate-500 mt-6">
-            Don't have an account?{' '}
+            {t('auth.noAccount')}{' '}
             <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">
-              Create one
+              {t('auth.createOne')}
             </Link>
           </p>
         </div>

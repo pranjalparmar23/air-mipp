@@ -4,6 +4,7 @@ import type { AxiosResponse } from 'axios'
 import toast from 'react-hot-toast'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLanguage } from '../i18n'
 import { candidateAPI, type JDSummary, type ResumeSummary } from '../services/api'
 import Dashboard from './Dashboard'
 
@@ -300,5 +301,25 @@ describe('when the workspace cannot be loaded', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't load your workspace"))
     expect(screen.getByRole('button', { name: 'No resume yet?' })).toBeTruthy()
+  })
+})
+
+describe('the language menu', () => {
+  afterEach(async () => {
+    localStorage.clear()
+    await setLanguage('en')
+  })
+
+  it('is in the nav, and Hindi from it words the page', async () => {
+    open([])
+    await loaded()
+    const menu = screen.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement
+    expect(menu.value).toBe('en')
+
+    fireEvent.change(menu, { target: { value: 'hi' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'साइन आउट' })).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'मॉक इंटरव्यू' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'भाषा' })).toBeTruthy()
+    expect(document.documentElement.lang).toBe('hi')
   })
 })

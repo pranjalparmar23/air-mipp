@@ -11,6 +11,7 @@ import ResumeUpload from '../candidate/ResumeUpload'
 import ProfileFormModal from '../candidate/ProfileFormModal'
 import { resumeCardCaption } from '../candidate/profileModel'
 import { formatShortDate, t as translate, useT } from '../i18n'
+import LanguageSwitcher from '../i18n/LanguageSwitcher'
 
 type SelectionState = {
   resumeId: string | null
@@ -73,6 +74,7 @@ export default function CandidateDashboard() {
           <span className="font-medium tracking-tight">{t('common.appName')}</span>
         </div>
         <div className="flex items-center gap-6">
+          <LanguageSwitcher />
           <button
             onClick={() => navigate('/candidate/interview')}
             className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"

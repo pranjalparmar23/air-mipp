@@ -12,6 +12,7 @@ import ProfileFormModal from '../candidate/ProfileFormModal'
 import { resumeCardCaption } from '../candidate/profileModel'
 import { formatShortDate, t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
+import { FOCUS_RING, TAP_TARGET } from '../shared/a11y'
 
 type SelectionState = {
   resumeId: string | null
@@ -66,7 +67,9 @@ export default function CandidateDashboard() {
   const canAnalyze = selection.resumeId && selection.jdId
 
   return (
-    <div className="min-h-screen bg-[#0B1220] text-[#E7ECF3] font-sans">
+    // The bar with the Analyze button is fixed to the bottom: room under the content keeps it
+    // from covering the last cards (and what has the focus).
+    <div className={`min-h-screen bg-[#0B1220] text-[#E7ECF3] font-sans ${canAnalyze ? 'pb-24' : ''}`}>
       {/* ── Nav ─────────────────────────────────────────────── */}
       <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm">
@@ -77,14 +80,14 @@ export default function CandidateDashboard() {
           <LanguageSwitcher />
           <button
             onClick={() => navigate('/candidate/interview')}
-            className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+            className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             <Mic size={14} />
             {t('common.mockInterview')}
           </button>
           <button
             onClick={handleLogout}
-            className="text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors"
+            className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             <LogOut size={14} />
             {t('common.signOut')}
@@ -192,7 +195,7 @@ export default function CandidateDashboard() {
           </div>
           <button
             onClick={handleAnalyze}
-            className="bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors"
+            className={`bg-[#7CFFC4] text-[#0B1220] px-5 py-2 rounded font-medium text-sm flex items-center gap-2 hover:bg-[#5DE9A8] transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             {t('workspace.analyze')}
             <ArrowRight size={16} />
@@ -264,14 +267,14 @@ function Column({
           {extra && (
             <button
               onClick={extra.onClick}
-              className="text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
+              className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
             >
               {extra.label}
             </button>
           )}
           <button
             onClick={onAdd}
-            className="text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 transition-colors"
+            className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] flex items-center gap-1.5 rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             <Plus size={14} />
             {addLabel}
@@ -296,7 +299,7 @@ function ResumeCard({
   return (
     <button
       onClick={onSelect}
-      className={`w-full text-left p-4 rounded border transition-all ${selected
+      className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
           : 'border-white/[0.06] hover:border-white/[0.12]'
         }`}
@@ -341,7 +344,7 @@ function JDCard({
   return (
     <button
       onClick={onSelect}
-      className={`w-full text-left p-4 rounded border transition-all ${selected
+      className={`w-full text-left p-4 rounded border transition-all scroll-mb-24 ${TAP_TARGET} ${FOCUS_RING} ${selected
           ? 'border-[#7CFFC4] bg-[#7CFFC4]/[0.04]'
           : 'border-white/[0.06] hover:border-white/[0.12]'
         }`}
@@ -379,7 +382,7 @@ function EmptyState({
       <div className="text-xs text-[#8996AD] mb-4">{hint}</div>
       <button
         onClick={onClick}
-        className="text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors"
+        className={`text-xs bg-white/[0.04] hover:bg-white/[0.08] text-[#E7ECF3] px-3 py-1.5 rounded border border-white/[0.08] transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
       >
         {cta}
       </button>
@@ -387,7 +390,7 @@ function EmptyState({
         <div className="mt-3">
           <button
             onClick={secondary.onClick}
-            className="text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
+            className={`text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline rounded transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
           >
             {secondary.label}
           </button>

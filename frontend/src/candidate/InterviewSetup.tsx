@@ -22,7 +22,8 @@ const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, ser
 const EYEBROW = 'block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4'
 const TEXT_FIELD =
   'w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none ' +
-  'text-2xl pb-2 placeholder:text-[#8996AD] transition-colors disabled:opacity-50'
+  'text-2xl pb-2 placeholder:text-[#8996AD] transition-colors disabled:opacity-50 ' +
+  FOCUS_RING
 
 /** The fields of the start request that this screen shows a message for. */
 const FIELDS = [
@@ -181,7 +182,7 @@ export default function InterviewSetup() {
       <nav className="border-b border-white/[0.06] px-8 py-4 flex items-center justify-between">
         <button
           onClick={() => navigate('/candidate')}
-          className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors rounded ${FOCUS_RING}`}
+          className={`text-xs text-[#8996AD] hover:text-[#E7ECF3] flex items-center gap-1.5 transition-colors rounded ${TAP_TARGET} ${FOCUS_RING}`}
         >
           <ArrowLeft size={14} />
           {t('common.workspace')}

@@ -6,6 +6,7 @@ import { Loader2, UserPlus, Briefcase, GraduationCap } from 'lucide-react'
 import axios from 'axios'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
+import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -115,7 +116,7 @@ export default function Register() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className={`w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT}`}
             >
               {loading ? (
                 <>
@@ -133,7 +134,10 @@ export default function Register() {
 
           <p className="text-center text-sm text-slate-600 mt-6">
             {t('auth.haveAccount')}{' '}
-            <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
+            <Link
+              to="/login"
+              className={`text-blue-600 hover:text-blue-700 font-medium rounded ${FOCUS_RING_LIGHT}`}
+            >
               {t('auth.signInLink')}
             </Link>
           </p>
@@ -157,7 +161,7 @@ function RoleButton({ active, icon, label, hint, onClick }: RoleButtonProps) {
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-col items-start gap-1.5 p-3.5 rounded-lg border-2 text-left transition-colors ${
+      className={`flex flex-col items-start gap-1.5 p-3.5 rounded-lg border-2 text-left transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT} ${
         active
           ? 'border-blue-600 bg-blue-50 text-blue-900'
           : 'border-slate-200 hover:border-slate-300 text-slate-600'

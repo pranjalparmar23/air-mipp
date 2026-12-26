@@ -97,14 +97,14 @@ export default function SearchablePicker({
               placeholder={t('picker.searchPlaceholder')}
               maxLength={60}
               autoComplete="off"
-              className={`w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-8 py-2 placeholder:text-[#8996AD] transition-colors ${TAP_TARGET}`}
+              className={`w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-11 py-2 placeholder:text-[#8996AD] transition-colors ${TAP_TARGET} ${FOCUS_RING}`}
             />
             {query !== '' && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={t('picker.clearSearch')}
-                className={`absolute right-0 top-1/2 -translate-y-1/2 rounded text-[#8996AD] hover:text-[#E7ECF3] p-1 ${FOCUS_RING}`}
+                className={`absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center rounded text-[#8996AD] hover:text-[#E7ECF3] ${TAP_TARGET} ${FOCUS_RING}`}
               >
                 <X size={14} aria-hidden="true" />
               </button>

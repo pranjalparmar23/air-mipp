@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { Loader2, LogIn } from 'lucide-react'
 import { t as translate, useT } from '../i18n'
 import LanguageSwitcher from '../i18n/LanguageSwitcher'
+import { FOCUS_RING_LIGHT, TAP_TARGET } from '../shared/a11y'
 
 type Role = 'candidate' | 'recruiter'
 
@@ -102,7 +103,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className={`w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${TAP_TARGET} ${FOCUS_RING_LIGHT}`}
             >
               {loading ? (
                 <>
@@ -120,7 +121,10 @@ export default function Login() {
 
           <p className="text-center text-sm text-slate-600 mt-6">
             {t('auth.noAccount')}{' '}
-            <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">
+            <Link
+              to="/register"
+              className={`text-blue-600 hover:text-blue-700 font-medium rounded ${FOCUS_RING_LIGHT}`}
+            >
               {t('auth.createOne')}
             </Link>
           </p>

@@ -6,10 +6,10 @@ import { listLanguages, setLanguage, useLanguage, useT } from './index'
 
 const TONES = {
   // for the dark navigation bars
-  dark: 'bg-transparent text-xs text-[#8996AD] hover:text-[#E7ECF3] border border-white/10 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-[#7CFFC4]/60 transition-colors',
+  dark: 'bg-transparent text-xs text-[#8996AD] hover:text-[#E7ECF3] border border-[#66728A] rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-[#7CFFC4]/60 transition-colors',
   // for the light sign-in and register pages
   light:
-    'bg-white text-xs text-slate-600 hover:text-slate-900 border border-slate-300 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors',
+    'bg-white text-xs text-slate-600 hover:text-slate-900 border border-slate-500 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors',
 } as const
 
 export interface LanguageSwitcherProps {

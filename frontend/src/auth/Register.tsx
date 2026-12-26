@@ -53,7 +53,7 @@ export default function Register() {
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">{t('auth.createAccount')}</h1>
-          <p className="text-slate-500 mt-2">{t('auth.tagline')}</p>
+          <p className="text-slate-600 mt-2">{t('auth.tagline')}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
@@ -90,7 +90,7 @@ export default function Register() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t('auth.emailPlaceholder')}
-                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
             </div>
 
@@ -107,9 +107,9 @@ export default function Register() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('auth.passwordPlaceholder')}
-                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                className="w-full bg-white border border-slate-500 rounded-lg px-3.5 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
               />
-              <p className="text-xs text-slate-400 mt-1.5">{t('auth.passwordHelp')}</p>
+              <p className="text-xs text-slate-600 mt-1.5">{t('auth.passwordHelp')}</p>
             </div>
 
             <button
@@ -131,7 +131,7 @@ export default function Register() {
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-500 mt-6">
+          <p className="text-center text-sm text-slate-600 mt-6">
             {t('auth.haveAccount')}{' '}
             <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
               {t('auth.signInLink')}
@@ -163,10 +163,10 @@ function RoleButton({ active, icon, label, hint, onClick }: RoleButtonProps) {
           : 'border-slate-200 hover:border-slate-300 text-slate-600'
       }`}
     >
-      <div className={active ? 'text-blue-600' : 'text-slate-400'}>{icon}</div>
+      <div className={active ? 'text-blue-600' : 'text-slate-600'}>{icon}</div>
       <div>
         <div className="text-sm font-semibold">{label}</div>
-        <div className="text-xs text-slate-500">{hint}</div>
+        <div className="text-xs text-slate-600">{hint}</div>
       </div>
     </button>
   )

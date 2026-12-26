@@ -264,7 +264,7 @@ function Column({
           {extra && (
             <button
               onClick={extra.onClick}
-              className="text-xs text-[#8996AD]/80 hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
+              className="text-xs text-[#8996AD] hover:text-[#7CFFC4] underline-offset-2 hover:underline transition-colors"
             >
               {extra.label}
             </button>

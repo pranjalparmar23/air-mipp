@@ -60,7 +60,7 @@ export default function PlanSettings({
           aria-invalid={!parsed.ok}
           aria-describedby="plan-hours-hint"
           onChange={(e) => setHoursText(e.target.value)}
-          className="w-28 rounded border border-white/10 bg-transparent px-3 py-2 text-sm text-[#E7ECF3] placeholder:text-[#8996AD]/60 focus:border-[#7CFFC4]/60 focus:outline-none disabled:opacity-50"
+          className="w-28 rounded border border-[#66728A] bg-transparent px-3 py-2 text-sm text-[#E7ECF3] placeholder:text-[#8996AD] focus:border-[#7CFFC4]/60 focus:outline-none disabled:opacity-50"
         />
         <p
           id="plan-hours-hint"

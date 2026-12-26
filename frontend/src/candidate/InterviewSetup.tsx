@@ -21,8 +21,8 @@ import {
 const SERIF = { fontFamily: '"Instrument Serif", "Iowan Old Style", Georgia, serif' }
 const EYEBROW = 'block text-[10px] tracking-[0.2em] uppercase text-[#8996AD] mb-4'
 const TEXT_FIELD =
-  'w-full bg-transparent border-b border-white/[0.12] focus:border-[#7CFFC4] outline-none ' +
-  'text-2xl pb-2 placeholder:text-[#8996AD]/50 transition-colors disabled:opacity-50'
+  'w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none ' +
+  'text-2xl pb-2 placeholder:text-[#8996AD] transition-colors disabled:opacity-50'
 
 /** The fields of the start request that this screen shows a message for. */
 const FIELDS = [

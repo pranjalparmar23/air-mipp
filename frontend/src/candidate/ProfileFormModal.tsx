@@ -29,7 +29,7 @@ interface Props {
 }
 
 const INPUT =
-  'w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
+  'w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors'
 
 export default function ProfileFormModal({ onClose, onSuccess }: Props) {
   const t = useT()
@@ -327,14 +327,14 @@ function Field({
             {label}
           </label>
         )}
-        {hint && <span className="text-[10px] text-[#8996AD]/70">{hint}</span>}
+        {hint && <span className="text-[10px] text-[#8996AD]">{hint}</span>}
       </div>
       {children}
       <p id={noteId} role={error ? 'alert' : undefined} className="mt-1.5 text-xs">
         {error ? (
           <span className="text-[#FF6B6B]">{error}</span>
         ) : help ? (
-          <span className="text-[#8996AD]/70">{help}</span>
+          <span className="text-[#8996AD]">{help}</span>
         ) : null}
       </p>
     </div>

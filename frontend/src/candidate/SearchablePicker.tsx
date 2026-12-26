@@ -97,7 +97,7 @@ export default function SearchablePicker({
               placeholder={t('picker.searchPlaceholder')}
               maxLength={60}
               autoComplete="off"
-              className={`w-full bg-transparent border-b border-white/[0.12] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-8 py-2 placeholder:text-[#8996AD]/60 transition-colors ${TAP_TARGET}`}
+              className={`w-full bg-transparent border-b border-[#66728A] focus:border-[#7CFFC4] outline-none text-sm pl-6 pr-8 py-2 placeholder:text-[#8996AD] transition-colors ${TAP_TARGET}`}
             />
             {query !== '' && (
               <button

@@ -260,7 +260,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('resume.titlePlaceholder')}
-            className="w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors"
+            className="w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors"
           />
         </Field>
 
@@ -277,7 +277,7 @@ function JDComposer({ onSuccess }: { onSuccess: () => void }) {
             onChange={(e) => setText(e.target.value)}
             placeholder={t('resume.jdPlaceholder')}
             rows={9}
-            className="w-full bg-[#0B1220] border border-white/[0.08] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD]/50 focus:outline-none focus:border-[#7CFFC4]/50 transition-colors resize-none"
+            className="w-full bg-[#0B1220] border border-[#66728A] rounded px-3 py-2 text-sm text-[#E7ECF3] placeholder-[#8996AD] focus:outline-none focus:border-[#7CFFC4]/50 transition-colors resize-none"
           />
         </Field>
       </div>
@@ -328,7 +328,7 @@ function Field({
           {label}
         </label>
         {hint && (
-          <span className="text-[10px] text-[#8996AD]/70">{hint}</span>
+          <span className="text-[10px] text-[#8996AD]">{hint}</span>
         )}
       </div>
       {children}
@@ -338,7 +338,7 @@ function Field({
 
 function InlineTip({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-1.5 text-[#8996AD]/70">
+    <div className="flex items-center gap-1.5 text-[#8996AD]">
       <AlertCircle size={12} />
       <span>{text}</span>
     </div>

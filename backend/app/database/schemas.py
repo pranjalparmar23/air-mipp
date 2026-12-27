@@ -729,6 +729,52 @@ class HiringRecommendationResponse(BaseModel):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
+# KNOWLEDGE COVERAGE (admin)
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+class CoverageSummary(BaseModel):
+    minimum: int
+    total_cells: int
+    recommended_cells: int
+    ok: int
+    thin: int
+    gap: int
+    not_needed: int
+    counted_docs: int
+    expired_docs: int
+    ignored_rows: int
+
+
+class CoverageCell(BaseModel):
+    family: str
+    type: str
+    content_types: List[str] = Field(default_factory=list)
+    recommended: bool
+    docs: int
+    fallback_docs: int
+    status: Literal["ok", "thin", "gap", "not_needed"]
+    shares_with: List[str] = Field(default_factory=list)
+
+
+class CoverageGap(BaseModel):
+    family: str
+    types: List[str] = Field(default_factory=list)
+    content_types: List[str] = Field(default_factory=list)
+    docs: int
+    fallback_docs: int
+    status: Literal["thin", "gap"]
+
+
+class KnowledgeCoverageResponse(BaseModel):
+    summary: CoverageSummary
+    families: List[str] = Field(default_factory=list)
+    types: List[str] = Field(default_factory=list)
+    cells: List[CoverageCell] = Field(default_factory=list)
+    gaps: List[CoverageGap] = Field(default_factory=list)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
 # GENERIC
 # ═════════════════════════════════════════════════════════════════════════════
 

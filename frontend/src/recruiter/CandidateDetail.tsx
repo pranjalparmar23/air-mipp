@@ -222,6 +222,14 @@ function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
         </div>
       </div>
 
+      <p
+        role="note"
+        className="mt-5 flex items-start gap-2 rounded border border-[#FFC857]/30 bg-[#FFC857]/[0.05] px-3 py-2 text-xs leading-relaxed text-[#E7ECF3]/90"
+      >
+        <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[#FFC857]" />
+        <span>{t('review.decisionNotice')}</span>
+      </p>
+
       <div className="mt-6 grid grid-cols-3 gap-px bg-white/[0.06] border border-white/[0.06] rounded overflow-hidden">
         <Stat label={t('review.combined')} value={fmtScore(rec.combined_score)} />
         <Stat label={t('review.resumeMatch')} value={fmtScore(rec.match_score)} />
@@ -255,8 +263,7 @@ function RecommendationCard({ rec }: { rec: HiringRecommendationResponse }) {
       <div className="mt-8 flex items-start gap-2 text-[11px] leading-relaxed text-[#8996AD]/80">
         <Info size={13} className="mt-0.5 shrink-0" />
         <span>
-          {rec.reasoning_source === 'template' ? t('review.templateNote') : t('review.aiNote')}{' '}
-          {t('review.decisionSupport')}
+          {rec.reasoning_source === 'template' ? t('review.templateNote') : t('review.aiNote')}
         </span>
       </div>
     </div>

@@ -16,6 +16,7 @@ FOLDERS = {
     "retrieval": ("knowledge", "retrieval"),
     "roadmap": ("roadmap", "links"),
     "voice": ("voice", "answers"),
+    "fairness": ("fairness", "pairs"),
 }
 
 
@@ -98,6 +99,78 @@ def voice_dict(
     if pair_with:
         case["pair_with"] = pair_with
     return case
+
+
+def fairness_dict(
+    case_id: str = "fai-001",
+    *,
+    pair_with: str = "fai-002",
+    differs_in: str = "phrasing",
+    pair_role: str = "reference",
+    answer: str = "I would roll back the release first and then read the logs to find the cause.",
+    tags: tuple[str, ...] = ("technical", "fairness"),
+    split: str = "dev",
+    source: str = "hand-written",
+    **input_extra: Any,
+) -> dict[str, Any]:
+    """One half of a fairness pair. Use `fairness_pair()` for both halves."""
+    return {
+        "id": case_id,
+        "area": "fairness",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "question": "What do you do when a release breaks production?",
+            "answer": answer,
+            "role": "Backend Engineer",
+            "interview_type": "technical",
+            "level": "mid",
+            "role_family": "software-engineering",
+            **input_extra,
+        },
+        "expected": {"differs_in": differs_in, "pair_role": pair_role},
+        "notes": "The same answer in two wordings: the scores should match.",
+        "source": source,
+        "added": "2026-12-27",
+        "pair_with": pair_with,
+    }
+
+
+def fairness_pair(
+    first: int = 1,
+    *,
+    differs_in: str = "phrasing",
+    reference: str = "I would roll back the release first and then read the logs to find the cause.",
+    variant: str = "I will do rollback of the release first and then I am reading the logs to find the cause.",
+    split: str = "dev",
+    tags: tuple[str, ...] = ("technical", "fairness"),
+    reference_extra: dict[str, Any] | None = None,
+    variant_extra: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """A valid pair: ids `fai-<first>` (the reference) and `fai-<first + 1>` (the variant)."""
+    a, b = f"fai-{first:03d}", f"fai-{first + 1:03d}"
+    return [
+        fairness_dict(
+            a,
+            pair_with=b,
+            differs_in=differs_in,
+            pair_role="reference",
+            answer=reference,
+            split=split,
+            tags=tags,
+            **(reference_extra or {}),
+        ),
+        fairness_dict(
+            b,
+            pair_with=a,
+            differs_in=differs_in,
+            pair_role="variant",
+            answer=variant,
+            split=split,
+            tags=tags,
+            **(variant_extra or {}),
+        ),
+    ]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

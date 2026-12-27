@@ -18,6 +18,8 @@ Design notes:
     topic id only: the question is never logged. The rest of the set is kept, so a
     recruiter may get fewer questions than asked for; if every question is dropped the
     result is the same fallback as an unreadable answer. The `rationale` is not checked.
+  - The resume text the model sees has no clause that states a protected detail (a date
+    of birth, a marital status, ...): `app.safety.scrub.redact` cuts it (Phase 9, task 14).
 """
 
 import json
@@ -30,6 +32,7 @@ from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
 from app.llm.prompts.question_prompts import HINT_BEFORE, QUESTION_GEN_PROMPT
 from app.safety.protected_topics import question_topics
+from app.safety.scrub import redact
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -156,7 +159,8 @@ class QuestionGenerationAgent(FamilyChainMixin):
 
     @staticmethod
     def _resume_view(resume: dict) -> dict:
-        """Compact, anonymised view: no name, email, phone, links or location."""
+        """Compact, anonymised view: no name, email, phone, links or location, and no
+        clause that states a protected detail (an age, a marital status, ...)."""
         roles = []
         for job in (resume.get("experience") or [])[:4]:
             if isinstance(job, dict):
@@ -164,7 +168,9 @@ class QuestionGenerationAgent(FamilyChainMixin):
                     {
                         "role": job.get("role"),
                         "company": job.get("company"),
-                        "highlights": (job.get("highlights") or [])[:3],
+                        "highlights": [
+                            redact(h) for h in (job.get("highlights") or [])[:3]
+                        ],
                     }
                 )
         projects = []
@@ -173,12 +179,12 @@ class QuestionGenerationAgent(FamilyChainMixin):
                 projects.append(
                     {
                         "name": project.get("name"),
-                        "description": project.get("description"),
+                        "description": redact(project.get("description")),
                         "tech_stack": project.get("tech_stack") or [],
                     }
                 )
         return {
-            "summary": resume.get("summary"),
+            "summary": redact(resume.get("summary")),
             "skills": resume.get("skills") or [],
             "experience_years": resume.get("experience_years"),
             "roles": roles,

@@ -19,6 +19,10 @@ A signal that cannot be computed (JD lists no skills, no experience bar,
 embeddings unavailable) is dropped and the remaining weights are renormalised,
 so a missing signal never drags a candidate down or props them up.
 
+The text that is embedded has no clause that states a protected detail (a date of birth,
+a marital status, ...): `app.safety.scrub.redact` cuts it first (Phase 9, task 14). The
+skills and experience scores never read those words.
+
 Use compute_matches() for many candidates: the JD is embedded once and all
 resumes go through the model in a single batch.
 """
@@ -31,6 +35,7 @@ from typing import Any
 
 from app.rag.embeddings import EmbeddingService
 from app.registry.roles import DEFAULT_MATCHING_WEIGHTS, matching_weights
+from app.safety.scrub import redact
 
 logger = logging.getLogger(__name__)
 
@@ -323,15 +328,19 @@ class MatchingAgent:
 
     @classmethod
     def _resume_text(cls, resume: dict) -> str:
-        parts = [str(resume.get("summary") or "")]
+        # The text goes to the embedding model, so it is cleaned first (Phase 9, task 14):
+        # a clause that states an age, a marital status or the like must not move a score.
+        parts = [redact(str(resume.get("summary") or ""))]
         parts.append(", ".join(cls._string_list(resume.get("skills"))))
         for job in (resume.get("experience") or [])[:4]:
             if isinstance(job, dict):
                 parts.append(str(job.get("role") or ""))
-                parts.extend(cls._string_list(job.get("highlights"))[:3])
+                parts.extend(
+                    redact(h) for h in cls._string_list(job.get("highlights"))[:3]
+                )
         for project in (resume.get("projects") or [])[:3]:
             if isinstance(project, dict):
-                parts.append(str(project.get("description") or ""))
+                parts.append(redact(str(project.get("description") or "")))
         return cls._compact(parts)
 
     @classmethod

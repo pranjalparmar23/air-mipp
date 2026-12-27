@@ -16,6 +16,9 @@ import RecruiterDashboard from './recruiter/Dashboard'
 import CandidateRankings from './recruiter/CandidateRankings'
 import CandidateDetail from './recruiter/CandidateDetail'
 
+// Admin pages
+import KnowledgeStatus from './admin/KnowledgeStatus'
+
 // Shared
 import PrivateRoute from './shared/PrivateRoute'
 
@@ -78,6 +81,15 @@ export default function App() {
 
       {/* Unknown recruiter URL → recruiter home (the guard handles the role) */}
       <Route path="/recruiter/*" element={<Navigate to="/recruiter" replace />} />
+
+      {/* Admin (protected, admin role only) */}
+      <Route path="/admin" element={
+        <PrivateRoute role="admin">
+          <KnowledgeStatus />
+        </PrivateRoute>
+      } />
+
+      <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
 
       {/* Default */}
       <Route path="*" element={<Navigate to="/login" replace />} />

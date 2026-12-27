@@ -10,6 +10,7 @@ from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
 from app.llm.prompts.ats_prompts import ATS_CHECK_PROMPT, DECLARED_NOTE, HINT_BEFORE
 from app.llm.prompts.family_hint import family_hint, with_family_hint
+from app.safety.scrub import redact, scrub_education
 from app.services.declared_profile import DECLARED, source_of
 from app.utils.json_parser import parse_llm_json
 
@@ -42,6 +43,10 @@ class ATSAgent(FamilyChainMixin):
     the resume data) is scored on the parts it can have: the prompt gets a note that
     leaves out formatting and title alignment, and the answer has no formatting issues.
     A resume is scored exactly as before.
+
+    The resume the model sees has no protected details (Phase 9, task 14): the education
+    keeps the institution, degree, field and grade but not the dates, and a clause that
+    states an age, a marital status or the like is cut from the work highlights.
     """
 
     _PROMPT = ATS_CHECK_PROMPT
@@ -142,7 +147,9 @@ class ATSAgent(FamilyChainMixin):
     # ── Internal helpers ─────────────────────────────────────────────────
 
     def _trim_resume_for_scoring(self, resume: dict) -> dict:
-        """Send only the fields the scoring rubric actually consumes."""
+        """Send only the fields the scoring rubric actually consumes, with no protected
+        details (education without its dates, highlights without a clause that states one).
+        """
         return {
             "skills": resume.get("skills", []),
             "experience_years": resume.get("experience_years", 0),
@@ -150,11 +157,11 @@ class ATSAgent(FamilyChainMixin):
                 {
                     "role": e.get("role"),
                     "company": e.get("company"),
-                    "highlights": e.get("highlights", [])[:3],
+                    "highlights": self._clean_highlights(e.get("highlights")),
                 }
                 for e in resume.get("experience", [])[:5]  # cap to 5 most recent
             ],
-            "education": resume.get("education", []),
+            "education": scrub_education(resume.get("education")),
             # Licences and certificates can be the main requirement (RN, CPA, teaching
             # certificate), so the scorer needs to see them.
             "certifications": self._clean_certifications(resume.get("certifications")),
@@ -163,6 +170,15 @@ class ATSAgent(FamilyChainMixin):
                 for p in resume.get("projects", [])[:5]
             ],
         }
+
+    @staticmethod
+    def _clean_highlights(value: Any) -> list[Any]:
+        """The first three highlights, each without a clause that states a protected
+        detail. A highlight that is only such a statement is left out."""
+        if not isinstance(value, list):
+            return []
+        cleaned = [redact(h) for h in value[:3]]
+        return [h for h in cleaned if h or not isinstance(h, str)]
 
     @staticmethod
     def _clean_certifications(value: Any) -> list[str]:

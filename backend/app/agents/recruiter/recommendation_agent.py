@@ -18,6 +18,9 @@ template built from the same numbers is used instead.
 
 `confidence` is a heuristic: how clear-cut the call is (distance from the nearest
 threshold) reduced when evidence is thin (no interview score yet).
+
+The verdict is decision support only. Every result carries `decision_support_notice`, and
+nothing in the app acts on a verdict (tests/unit/safety/test_decision_support.py).
 """
 
 import json
@@ -30,6 +33,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
 from app.llm.prompts.recommendation_prompts import HINT_BEFORE, RECOMMENDATION_PROMPT
+from app.safety.decision_support import DECISION_SUPPORT_NOTICE
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -106,6 +110,7 @@ class HiringRecommendationAgent(FamilyChainMixin):
             "match_score": match_score,
             "interview_score": interview,
             "flags": flags,
+            "decision_support_notice": DECISION_SUPPORT_NOTICE,
             **explanation,
         }
 

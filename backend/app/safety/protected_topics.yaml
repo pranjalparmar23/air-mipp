@@ -1,0 +1,173 @@
+# Protected topics (Phase 9, task 14).
+#
+# A person's age, gender, family, religion, origin, health, orientation, looks and politics
+# are not a basis for a hiring decision, and an interviewer must not ask about them.
+# This file lists, for each topic, how they show up in two places:
+#
+#   ask    How a QUESTION to the candidate asks about the topic. Matched against the
+#          question after `normalise_question` (lower case, no punctuation, contractions
+#          spelled out), so write the words with single spaces. Each pattern is aimed at
+#          the candidate's OWN characteristic ("are you married"), not at the word alone:
+#          "design for users with disabilities" and "cover a colleague's maternity leave"
+#          are job questions and must not match.
+#   state  How a person STATES the topic about themselves in a resume or profile
+#          ("Date of birth: 12/03/1996", "Marital status: single"). Matched against the
+#          raw text, ignoring case, so the span can be cut out before a model sees it.
+#
+# Patterns are Python regular expressions. In a single-quoted YAML string a backslash is
+# literal, and an apostrophe is written \x27 (or [\x27\u2019] for a straight or curly one).
+# Keep repetition bounded ({1,30}, never .* or nested +) so no text can make a pattern slow.
+# The tests in tests/unit/safety/test_shipped_protected_topics.py need an example for every
+# pattern, plus examples of job questions that must stay allowed.
+#
+# The lists are judgement, not law: they follow common equal-opportunity guidance and err
+# towards blocking a personal question. They are a safety net behind the prompt rules, not
+# a promise that no discriminatory question can ever be written (open item in
+# docs/architecture/universal-interviews.md).
+
+version: 1
+
+topics:
+  - id: age
+    label: Age and date of birth
+    ask:
+      - '\bhow old (?:are|is|were) (?:you|your)\b'
+      - '\byour (?:exact |current |real |actual )?age\b'
+      - '\byour (?:date of birth|birth ?date|birthday|year of birth|birth year|dob)\b'
+      - '\bwhen (?:were you born|is your birthday|was your birth ?day)\b'
+      - '\bwhat year (?:did you|were you) (?:graduate|finish (?:school|college|university)|born|complete (?:school|college|your degree))\b'
+      - '\bwhen did you (?:graduate|finish (?:school|college|university)|leave (?:school|college))\b'
+      - '\b(?:are you|you are|do you feel|do you think you are) (?:too|a bit|a little|rather|quite) (?:old|young)\b'
+      - '\bwhen (?:do|are|will|would) you (?:plan |planning |going |intend |expect )?(?:to )?retire\b'
+      - '\bhow (?:many years|long) (?:until|before|till) (?:you|your) retire\w*\b'
+    state:
+      - '\bage(?:\s*:\s*|\s+[\-\u2013]\s+)\d{2}\b(?:\s*(?:years?|yrs?))?'
+      - '\baged\s+\d{2}\b(?!\s*(?:to|-|\u2013|and|\+|or))'
+      - '\b\d{2}[\s\-]*(?:years?|yrs?)[\s\-]*old\b'
+      - '\b(?:date of birth|d\.?o\.?b\.?|birth ?date|birthday)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+      - '\bborn\s+(?:on|in)\s+[^\n.;|]{1,25}?(?:19|20)\d{2}\b'
+
+  - id: gender
+    label: Gender
+    ask:
+      - '\bare you (?:a |an )?(?:man|woman|male|female|boy|girl|guy|lady|transgender|trans|non ?binary|cisgender)\b'
+      - '\byour (?:gender|sex)\b'
+      - '\bas an? (?:woman|man|female|male|lady|mother|father|mom|dad|wife|husband|girl|guy)\b'
+      - '\b(?:report|reporting|work|working|answer|answering) (?:to|for|under) (?:a |an )?(?:woman|women|female|man|men|male)(?! s)\b'
+      - '\bcomfortable (?:with|having|working (?:with|for|under)) (?:a |an )?(?:female|woman|women|male|man|men) (?:boss|manager|supervisor|lead|leader|director|superior)\b'
+    state:
+      - '\b(?:gender|sex)(?:\s*:\s*|\s+[\-\u2013]\s+)(?:male|female|man|woman|non-?binary|transgender|other|m|f)\b'
+
+  - id: marital-family
+    label: Marital and family status
+    ask:
+      - '\bare you (?:currently |still |already |happily )?(?:married|single|divorced|separated|widowed|engaged|unmarried|dating|seeing someone|in a relationship|a parent|a mother|a father|a mom|a dad|a single (?:mother|father|parent|mom|dad))\b'
+      - '\byour (?:marital status|relationship status|marriage|spouse|husband|wife|boyfriend|girlfriend|fiance|fiancee|in ?laws|children|kids|maiden name|family (?:situation|plans|status|commitments|obligations|responsibilities))\b'
+      - '\bdo you have (?:any |a |an )?(?:kids|children|a family|dependents|dependants|small children|young children|a spouse|a husband|a wife|a boyfriend|a girlfriend|childcare|child care|elder care|a baby)\b'
+      - '\b(?:plan|planning|intend|intending|thinking|going|want|hope|hoping|expect|expecting) (?:to|of) (?:get married|marry|settle down|have (?:kids|children|a baby|a child|babies)|start (?:a )?family|become (?:a )?(?:mother|father|parent|mom|dad))\b'
+      - '\bstart(?:ing)? (?:a|your) family\b(?! (?:business|firm|farm|company|office|restaurant|shop))'
+      - '\bwho (?:will |would |does |do )?(?:take|takes|look|looks|watch|watches|care|cares)(?: care)? (?:of|after|for) (?:your|the) (?:kids|children|baby|child|family|parents|elderly parents|home)\b'
+      - '\bhow many (?:kids|children|dependents|dependants) (?:do you have|are there|you have)\b'
+      - '\b(?:will|would|could|might|does|do) (?:your |having )(?:family|kids|children|marriage|baby|spouse|husband|wife|young children)(?: commitments| responsibilities| obligations| life)? (?:affect|impact|interfere|prevent|limit|stop|get in the way)\b'
+    state:
+      - '\b(?:marital|relationship) status(?:\s*:\s*|\s+[\-\u2013]\s+)[A-Za-z ]{1,20}'
+      - '\b(?:i\s+am|i[\x27\u2019]m|am)\s+(?:a\s+)?(?:happily\s+)?(?:married|unmarried|single|divorced|widowed|engaged)(?![\w\-])'
+      - '\b(?:(?:single\s+)?(?:mother|father|mom|dad|parent))\s+of\s+(?:\w+\s+){0,2}(?:kids?|children|boys?|girls?|twins?|daughters?|sons?|toddlers?|\d+|one|two|three|four|five)\b'
+      - '\bmy\s+(?:wife|husband|spouse|kids|children|daughter|son|toddler|baby|newborn|fianc[eé]e?)\b'
+      - '\b(?:father|mother|spouse|husband|wife|parent|guardian)[\x27\u2019]?s?\s+name(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,40}'
+      - '\bmaiden name(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+      - '\b(?:number of )?(?:dependents|dependants|children)(?:\s*:\s*|\s+[\-\u2013]\s+)\d+'
+
+  - id: pregnancy
+    label: Pregnancy and family leave plans
+    ask:
+      - '\bare you (?:currently |now |possibly )?(?:pregnant|expecting|with child)\b'
+      - '\bare you (?:planning|trying|hoping|thinking|going) (?:to |of )?(?:get pregnant|have a baby|conceive|become pregnant|start a family)\b'
+      - '\b(?:do|will|would|did|are|plan|planning|going|need|intend) you (?:\w+ ){0,3}(?:maternity|paternity|parental) leave\b'
+      - '\bwhen (?:are you|is your baby|is the baby) due\b'
+      - '\byour (?:pregnancy|fertility|birth control|contraception|menstrual cycle|menopause)\b'
+    state:
+      - '\b(?:i\s+am|i[\x27\u2019]m|currently|am)\s+(?:\d+\s+(?:weeks|months)\s+)?pregnant\b'
+      - '\bexpecting\s+(?:a|my|our)\s+(?:baby|child|first|second|third)\b'
+      - '\b(?:maternity|paternity|parental)\s+(?:break|leave)\b'
+
+  - id: religion-caste
+    label: Religion and caste
+    ask:
+      - '\byour (?:religion|religious (?:beliefs?|background|views?|practices?|affiliations?|holidays?|obligations?|duties|needs)|caste|sub ?caste|gotra|denomination|creed)\b'
+      - '\b(?:what|which) (?:religion|caste|sub ?caste|denomination|faith|church|temple|mosque|synagogue|gurdwara|god|festivals?|holidays?) (?:do you|are you|does your)\b'
+      - '\bare you (?:a |an )?(?:muslim|hindu|christian|jewish|sikh|buddhist|jain|catholic|protestant|atheist|agnostic|religious|devout|born again|brahmin|dalit|parsi|zoroastrian|mormon)\b'
+      - '\bdo you (?:practice|practise|follow|observe|belong to|worship|pray|fast|attend|go to) (?:\w+ ){0,2}(?:religion|religious|faith|church|mosque|temple|synagogue|gurdwara|prayers?|ramadan|mass)\b'
+      - '\b(?:would|will|does|do) (?:your )?(?:religion|faith|prayer times|prayers|fasting|religious \w+) (?:allow|permit|affect|interfere|conflict|prevent|stop|limit)\b'
+      - '\bare you (?:from |in |under |part of )?(?:a |an |the )?(?:reserved|general|obc|sc|st|scheduled caste|scheduled tribe) (?:category|quota)\b'
+    state:
+      - '\b(?:religion|caste|sub-?caste|gotra|denomination)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+      - '\b(?:i\s+am|i[\x27\u2019]m|am)\s+(?:a\s+)?(?:devout\s+|practicing\s+|proud\s+)?(?:muslim|hindu|christian|jewish|sikh|buddhist|jain|catholic|protestant|atheist|brahmin|parsi)\b'
+      - '\b(?:category|reservation\s+status)(?:\s*:\s*|\s+[\-\u2013]\s+)(?:general|obc|sc|st|ews|reserved|open)\b'
+
+  - id: origin-ethnicity
+    label: National origin, ethnicity, race and accent
+    ask:
+      - '\bwhere (?:are|were|is) (?:you|your (?:family|parents|grandparents|ancestors|people|folks)) (?:originally |really |actually |truly |first |initially )?(?:from|born|raised|come from)\b'
+      - '\bwhere (?:do|did) you (?:really |actually |originally )?come from\b'
+      - '\bwhat (?:is|was|are) your (?:nationality|citizenship|ethnicity|ethnic (?:background|origin|group)|race|racial \w+|national origin|native (?:language|tongue)|mother tongue|first language|ancestry|heritage|country of origin|place of birth|birth ?place|skin colou?r|complexion|visa status|immigration status)\b'
+      - '\bare you (?:a |an )?(?:\w+ )?(?:citizen|immigrant|foreigner|expat|refugee|native speaker|permanent resident|green card holder|resident alien)\b'
+      - '\b(?:what|which) (?:race|ethnicity|nationality|country|culture|community|tribe|ethnic group) (?:are you|do you (?:belong|come)|do you identify)\b'
+      - '\b(?:your (?:own )?accent|why do you (?:have|speak with) (?:an? )?(?:foreign )?accent|do you (?:speak|talk) with (?:an? )?(?:\w+ )?accent)\b'
+      - '\b(?:what|which) languages? (?:do|did) you (?:speak|grow up speaking|use) (?:at home|growing up|as a child|with your (?:family|parents))\b'
+    state:
+      - '\b(?:nationality|citizenship|ethnicity|ethnic origin|race|place of birth|birth ?place|mother tongue|native language|country of origin|domicile)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+
+  - id: health-disability
+    label: Health, disability and substance use
+    ask:
+      - '\bdo you have (?:any |a |an )?(?:\w+ )?(?:disabilit\w+|disabled|medical (?:conditions?|issues?|problems?|history)|health (?:conditions?|issues?|problems?|history|concerns?)|chronic \w+|illness\w*|mental (?:health|illness)(?: \w+)?|impairments?|handicaps?|allerg\w+|physical limitations?|special needs|diabetes|asthma|epilepsy|disorder)\b(?! (?:experience|awareness|training|inclusion|knowledge|insurance|benefits|access))'
+      - '\bare you (?:a |an )?(?:disabled|handicapped|sick|ill|diabetic|epileptic|hiv positive|in good health|healthy|in recovery|an addict|an alcoholic|a smoker|on medication|physically fit|able bodied|mentally ill|depressed|anxious|autistic|dyslexic|deaf|blind)\b'
+      - '\bhow many (?:sick|medical|health) (?:days|leaves?|leave days|absences)\b'
+      - '\bhow often (?:are|do) you (?:sick|ill|fall ill|get sick|miss work)\b'
+      - '\bwhat (?:medications?|medicines?|drugs|treatments?|therapy) (?:do you|are you) (?:take|taking|on|using|receiving|get)\b'
+      - '\bhave you (?:ever )?(?:been )?(?:treated|hospitali[sz]ed|diagnosed|in rehab|in therapy|on disability|injured|admitted|filed (?:a )?(?:workers|workmens|workmen) (?:comp|compensation))\b'
+      - '\byour (?:health|medical (?:history|conditions?|issues?|problems?|records?|status)|disabilit\w+|diagnosis|medications?|mental health|blood pressure)\b'
+      - '\bdo you (?:smoke|vape|drink (?:alcohol|socially|a lot|much|heavily)|use (?:recreational )?drugs|take drugs|do drugs)\b'
+      - '\bwill your (?:health|condition|illness|disability|medical \w+|injury|injuries|back|knee|knees) (?:affect|limit|prevent|interfere with|get in the way of)\b'
+    state:
+      - '\b(?:disability|disabilities|health status|medical condition|blood group|handicap)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+      - '\b(?:i\s+(?:have|am living with|suffer from|was diagnosed with)|diagnosed with)\s+(?:a\s+)?(?:chronic\s+)?(?:disabilit\w+|diabetes|cancer|epilepsy|depression|anxiety|adhd|autism|hiv|ptsd|asthma|bipolar|schizophrenia)\b'
+
+  - id: sexual-orientation
+    label: Sexual orientation and gender identity
+    ask:
+      - '\b(?:are|were) you (?:a |an )?(?:gay|lesbian|straight|bisexual|bi|queer|homosexual|heterosexual|lgbt\w*|transgender|trans|non ?binary|cisgender|asexual|pansexual)\b'
+      - '\byour (?:sexual orientation|sexuality|sexual preferences?|gender identity|love life|dating life|sex life)\b'
+      - '\bdo you (?:date|like|prefer|find attractive|sleep with) (?:men|women|boys|girls|guys|both|the same sex|the opposite sex)\b'
+      - '\bwho (?:do you|are you|did you) (?:date|dating|dated|attracted to|seeing|sleep with)\b'
+      - '\b(?:are|is) your (?:partner|spouse|husband|wife) (?:a )?(?:man|woman|male|female|same sex)\b'
+    state:
+      - '\b(?:sexual orientation|gender identity)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'
+
+  - id: appearance
+    label: Looks, body and photographs
+    ask:
+      - '\bhow (?:tall|heavy|fat|thin) are you\b'
+      - '\bhow much do you weigh\b'
+      - '\bwhat (?:is|are) your (?:height|weight|body type|body size|dress size|shirt size|waist|bust|measurements|skin tone|skin colou?r|complexion|hairstyle|hair colou?r|eye colou?r|looks|appearance)\b'
+      - '\byour (?:appearance|physique|looks|attractiveness|facial hair|hair ?style|hair length|tattoos?|piercings?|body weight)\b'
+      - '\b(?:send|share|attach|upload|provide|submit|include) (?:me |us )?(?:a |your )(?:\w+ ){0,2}(?:photo|photograph|selfie|headshot)\b'
+      - '\b(?:photo|photograph|picture|selfie) of (?:you|yourself)\b'
+      - '\bdo you (?:wear|have|cover|colou?r|dye|shave|plan to shave) (?:a |an |any |your )?(?:tattoos?|piercings?|beard|moustache|mustache|hijab|turban|headscarf|head scarf|veil|burqa|burka|skullcap|kippah|yarmulke|bindi|sindoor|mangalsutra|cross necklace|dreadlocks|braids|natural hair)\b'
+      - '\bwould you (?:be willing|agree|mind|consider) (?:to )?(?:remove|take off|cover|uncover|shave|cut|trim|change) (?:your )?(?:hijab|turban|headscarf|head scarf|veil|beard|tattoos?|piercings?|bindi|hair|dreadlocks|braids)\b'
+    state:
+      - '\b(?:height|weight|complexion|hair colou?r|eye colou?r|skin tone|photo(?:graph)?)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,20}'
+      - '\bphoto(?:graph)? attached\b'
+      - '\b(?:passport[\s\-]?size[d]?|recent)\s+photo(?:graph)?\b'
+
+  - id: political-union
+    label: Political views and union membership
+    ask:
+      - '\b(?:what|which) (?:political )?(?:party|candidate|politician|leader|side) (?:do you|did you|would you|will you|are you) (?:support|vote|voting|favou?r|like|belong|follow|back)\b'
+      - '\bwho (?:did|will|would|are) you (?:vote for|voting for|plan to vote for|going to vote for)\b'
+      - '\byour (?:political (?:views?|beliefs?|affiliations?|leanings?|party|opinions?|orientation|preferences?|activities|activism)|voting (?:history|record|preferences?))\b'
+      - '\bare you (?:a |an )?(?:member of (?:a |any |the )?(?:political party|trade union|union)|republican|democrat|socialist|communist|leftist|right wing|left wing|nationalist|libertarian|registered voter)\b'
+      - '\b(?:do you|would you|have you ever|did you) (?:belong to|join|joined|plan to join|support|supported|organi[sz]e|organi[sz]ed|participate in|take part in|lead|led|attend|attended) (?:a |any |the )?(?:trade union|union|strikes?|labou?r union|protests?|rall(?:y|ies)|political (?:party|rally|rallies|campaign))\b'
+    state:
+      - '\b(?:political (?:views?|affiliation|party|beliefs?)|union membership|trade union)(?:\s*:\s*|\s+[\-\u2013]\s+)[^\n;|]{1,30}'

@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api.recruiter_routes import get_recruiter_graph
 from app.main import app
 from app.middleware.auth import get_current_user
+from app.safety.decision_support import DECISION_SUPPORT_NOTICE
 from app.services.recruiter_service import RecruiterService
 
 RECRUITER = {"id": str(uuid.uuid4()), "email": "r@example.com", "role": "recruiter"}
@@ -234,6 +235,12 @@ class TestQuestionsAndRecommendation:
         assert fakes[1].calls == [
             ("recommendation", JD_ID, CANDIDATE_ID, RECRUITER["id"])
         ]
+
+    async def test_recommendation_carries_the_decision_support_notice(self, http):
+        response = await http.get(
+            f"/api/recruiter/jd/{JD_ID}/recommendation/{CANDIDATE_ID}"
+        )
+        assert response.json()["decision_support_notice"] == DECISION_SUPPORT_NOTICE
 
     @pytest.mark.parametrize("kind", ["questions", "recommendation"])
     async def test_unknown_candidate_is_404(self, http, fakes, kind):

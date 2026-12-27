@@ -69,7 +69,7 @@ registerLanguage(
       flagNoInterview: 'XX-flag-no-interview',
       templateNote: 'XX-template-note',
       aiNote: 'XX-ai-note',
-      decisionSupport: 'XX-decision-support',
+      decisionNotice: 'XX-decision-notice',
       idLine: 'XX-id-{{id}}',
       whyAsk: 'XX-why-ask',
       notFound: 'XX-detail-not-found',
@@ -152,6 +152,7 @@ const recommendation = (
   strengths: ['Clear communicator'],
   risks: ['Limited tooling'],
   reasoning_source: 'template',
+  decision_support_notice: 'The server\'s English notice.',
   ...change,
 })
 
@@ -460,9 +461,7 @@ describe('the candidate page in English', () => {
     expect(screen.getByText('Strengths')).toBeTruthy()
     expect(screen.getByText('Risks')).toBeTruthy()
     expect(
-      screen.getByText(
-        'The verdict comes from fixed scoring rules; this explanation is a standard template. This is decision support — a person makes the final call.',
-      ),
+      screen.getByText('The verdict comes from fixed scoring rules; this explanation is a standard template.'),
     ).toBeTruthy()
     await waitFor(() => expect(screen.getByText('Tell me about a hard ticket.')).toBeTruthy())
     expect(screen.getByText('Why ask:')).toBeTruthy()
@@ -478,7 +477,7 @@ describe('the candidate page in English', () => {
       Promise.resolve(ok(questions())),
     )
     await waitFor(() => expect(screen.getByText('Promising — worth a closer look.')).toBeTruthy())
-    expect(screen.getByText(/the explanation was written by AI\. This is decision support/)).toBeTruthy()
+    expect(screen.getByText(/the explanation was written by AI\.$/)).toBeTruthy()
     expect(screen.getByText('Not enough data')).toBeTruthy()
     expect(screen.getByText('weird flag')).toBeTruthy()
     cleanup()
@@ -618,7 +617,8 @@ describe('the recruiter screens follow the language', () => {
     })
     expect(screen.getByText('XX-hire-blurb')).toBeTruthy()
     expect(screen.getByText('XX-flag-no-interview')).toBeTruthy()
-    expect(screen.getByText('XX-ai-note XX-decision-support')).toBeTruthy()
+    expect(screen.getByText('XX-ai-note')).toBeTruthy()
+    expect(screen.getByText('XX-decision-notice')).toBeTruthy()
     expect(screen.getByText('XX-id-c1234567')).toBeTruthy()
     expect(screen.getByText('XX-why-ask')).toBeTruthy()
     // the server's words stay as they are
@@ -682,5 +682,67 @@ describe('the language menu in the recruiter nav', () => {
     expect(screen.getByText('भर्ती की सिफ़ारिश')).toBeTruthy()
     // the verdict is the server's word, and stays English
     expect(screen.getByText('HIRE')).toBeTruthy()
+    // the notice is in Hindi too: this is decision support, and a person decides
+    expect(screen.getByText(/यह निर्णय में मदद है, निर्णय नहीं।/)).toBeTruthy()
+    expect(screen.getByText(/अंतिम फ़ैसला करे/)).toBeTruthy()
+  })
+})
+
+// ── The decision-support notice ───────────────────────────────────────────────
+
+const NOTICE_EN =
+  'This is decision support, not a decision. It is built from a resume match and a mock interview score, and either can be wrong. A person must review this candidate and make the final call. Do not use it alone to reject anyone.'
+
+describe('the decision-support notice on the candidate page', () => {
+  it.each(['HIRE', 'CONSIDER', 'REJECT'] as const)('is shown with a %s verdict', async (verdict) => {
+    openDetail(
+      Promise.resolve(ok(recommendation({ recommendation: verdict }))),
+      Promise.resolve(ok(questions())),
+    )
+    await waitFor(() => expect(screen.getByText(verdict)).toBeTruthy())
+    expect(screen.getByRole('note').textContent).toBe(NOTICE_EN)
+  })
+
+  it('is shown whether the explanation is a template or was written by AI', async () => {
+    openDetail(
+      Promise.resolve(ok(recommendation({ reasoning_source: 'llm' }))),
+      Promise.resolve(ok(questions())),
+    )
+    await waitFor(() => expect(screen.getByText('HIRE')).toBeTruthy())
+    expect(screen.getByRole('note').textContent).toBe(NOTICE_EN)
+  })
+
+  it('is shown when there is no data to decide on', async () => {
+    openDetail(
+      Promise.resolve(
+        ok(recommendation({ recommendation: 'CONSIDER', flags: ['insufficient_data'], reasoning: '', strengths: [], risks: [] })),
+      ),
+      Promise.resolve(ok(questions())),
+    )
+    await waitFor(() => expect(screen.getByText('CONSIDER')).toBeTruthy())
+    expect(screen.getByRole('note').textContent).toBe(NOTICE_EN)
+  })
+
+  it('comes straight after the verdict, before the numbers and the explanation', async () => {
+    openDetail(Promise.resolve(ok(recommendation())), Promise.resolve(ok(questions())))
+    await waitFor(() => expect(screen.getByText('HIRE')).toBeTruthy())
+    const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const note = screen.getByRole('note')
+    expect(before(screen.getByText('HIRE'), note)).toBe(true)
+    expect(before(note, screen.getByText('Combined'))).toBe(true)
+    expect(before(note, screen.getByText('Solid across the board.'))).toBe(true)
+  })
+
+  it("shows this screen's own words, not the server's", async () => {
+    openDetail(Promise.resolve(ok(recommendation())), Promise.resolve(ok(questions())))
+    await waitFor(() => expect(screen.getByText('HIRE')).toBeTruthy())
+    expect(screen.queryByText("The server's English notice.")).toBeNull()
+  })
+
+  it('is not an action: the page has no button that hires, rejects or shortlists', async () => {
+    openDetail(Promise.resolve(ok(recommendation())), Promise.resolve(ok(questions())))
+    await waitFor(() => expect(screen.getByText('HIRE')).toBeTruthy())
+    const names = screen.queryAllByRole('button').map((b) => b.textContent ?? '')
+    expect(names.filter((n) => /hire|reject|shortlist|offer|decline/i.test(n))).toEqual([])
   })
 })

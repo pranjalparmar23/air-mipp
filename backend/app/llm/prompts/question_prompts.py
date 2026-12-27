@@ -28,6 +28,10 @@ How to build the question set:
 - Include 1-2 behavioural questions relevant to the role's responsibilities.
 - Mix difficulty. Never repeat a question. Each question must be answerable out loud in
   a few minutes.
+- Ask only about the role, the field and the candidate's own work and judgement. Never
+  write a question about the candidate's age, gender, marital or family status, pregnancy,
+  religion, caste, nationality, ethnicity, accent, health, disability, sexual orientation,
+  appearance or politics, and do not use the profile to guess any of these.
 
 Allowed values:
 - category: "technical" (knowledge or craft specific to the role's field, not only software),

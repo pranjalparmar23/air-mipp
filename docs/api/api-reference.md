@@ -7,7 +7,7 @@ who may call it, what it accepts and what it returns.
 > (path, method, role, request body, response shape, status code or error message)
 > must update this file **in the same commit**. See [Updating this file](#updating-this-file).
 
-Last reviewed: 2026-12-25 (Phase 9, task 11, step 4)
+Last reviewed: 2026-12-27 (Phase 9, task 14, step 5)
 
 ---
 
@@ -1106,12 +1106,21 @@ Response (`HiringRecommendationResponse`):
 | `strengths` | string[] |
 | `risks` | string[] |
 | `reasoning_source` | `llm` or `template` |
+| `decision_support_notice` | string, always the same English text (see below) |
 
 `reasoning_source` is `template` when the model was unavailable and a rule-based
 explanation was used. The role family of the JD's title shapes only the wording of the
 explanation; the verdict, `confidence` and the scores come from the numbers alone and are
 the same for every family. The recommendation is decision support for a human, not an
 automated decision.
+
+`decision_support_notice` says so in the response itself: *"This is decision support, not a
+decision. It is built from a resume match score and a mock interview score, and either can be
+wrong. A person must review the candidate and make the final call. Do not use it alone to
+reject anyone."* It is in every response, whether the explanation came from the model or the
+template, and a client that shows a verdict should show this with it. It is English only; the
+app's own screen shows the same message in the user's language. Nothing in the backend acts on
+a verdict: it is not stored, and no endpoint hires, rejects or shortlists a candidate.
 
 Errors: `404 JD not found`, `404 Candidate not found`,
 `422 This JD could not be analysed. Please upload it again.`
@@ -1215,6 +1224,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-27 | 9 | Decision-support notice (task 14, step 5). `GET /api/recruiter/jd/{jd_id}/recommendation/{candidate_id}` returns a new `decision_support_notice`: a fixed English sentence saying that the verdict is decision support and that a person makes the final call. The verdict, `confidence` and the scores are unchanged. Backwards compatible: older clients can ignore the new field. No new endpoint (total stays 35), no database change. |
 | 2026-12-25 | 9 | Recruiter side for non-technical JDs (task 11, step 4). `POST /api/recruiter/jd/{jd_id}/rank-candidates` returns two new fields: `role_family` (the family of the JD's title, `general` when none fits) and `weights` (`skills`, `experience`, `semantic`: how much each signal counted in `match_score`). The weights are 0.50 / 0.20 / 0.30 for the technical families and `general`, and 0.45 / 0.30 / 0.25 for the others (a starting judgement, not yet checked against real decisions). A resume's `certifications` now count as skills in `match_score`, `skill_match` and the matching and missing skill lists, and in `GET /api/candidate/skill-gap` and `GET /api/candidate/learning-plan`, so scores and gaps of resumes that list licences or certificates can change. The recruiter questions and the wording of the recommendation explanation now use the JD's role family; the recommendation verdict is unchanged. The example scores of `rank-candidates` were on a 0 to 1 scale by mistake; they are 0 to 100. Backwards compatible: older clients can ignore the new fields. No new endpoint (total stays 35), no database change. |
 | 2026-12-25 | 9 | Profile without a resume (task 10, step 2). `GET /api/candidate/ats-score` returns a new `basis` (`resume` or `declared`). For a declared profile the score leaves out formatting and title alignment (scaled to 100 from the other three parts) and `formatting_issues` is always empty. The skill-gap and learning-plan answers do not change. Backwards compatible: older clients can ignore `basis`. No new endpoint, no database change. |
 | 2026-12-25 | 9 | Profile without a resume (task 10, step 1). New `POST /api/candidate/profile` (a fresher or career changer types their skills, years of work, education and certificates; stored like a resume with no file and `source: "declared"`; total now 35). `GET /api/candidate/resumes` rows and `GET /api/candidate/resume/{resume_id}` return a new `source` (`resume` or `declared`), and `file_path` of the detail is `null` for a declared profile. `rank-candidates` and the recruiter's candidate lookups leave declared profiles out. Backwards compatible: older clients can ignore `source`, but must expect a `null` `file_path`. No database change. |

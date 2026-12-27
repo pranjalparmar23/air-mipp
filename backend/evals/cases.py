@@ -20,6 +20,13 @@ made (hesitation sounds, long pauses, how long the speech lasted, or that nothin
 said). The audio itself is never in the dataset: it stays in a git-ignored folder, because
 it is large and it is a voice. A voice dataset is added to `DATASETS` together with its file.
 
+Fairness cases (area `fairness`, ids like `fai-001`, Phase 9 task 14) come in pairs that
+the evaluator is asked to score separately: the same interview answer, changed only in the
+candidate's name, in the phrasing (a plain wording and a wording a non-native speaker might
+use), or in whether it was typed or spoken. The scores of the two should match. A pair names
+its partner with `pair_with`, and the checks below make sure the pair differs only in what
+`expected.differs_in` says. Nothing here is a pass mark: the runner reports the gap.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -73,6 +80,7 @@ from app.services.delivery_metrics import (
     WORD_FILLERS,
     _sound_filler,
 )
+from app.services.interview_config import InterviewConfigError, build_config
 from app.services.speech_service import EXTENSIONS
 
 DATASETS_DIR = Path(__file__).parent / "datasets"
@@ -82,10 +90,11 @@ DATASETS: dict[str, tuple[str, str]] = {
     "retrieval": ("knowledge", "retrieval"),
     "roadmap": ("roadmap", "links"),
     "voice": ("voice", "answers"),
+    "fairness": ("fairness", "pairs"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
-ID_PREFIX = {"retrieval": "ret", "roadmap": "rdm", "voice": "vce"}
+ID_PREFIX = {"retrieval": "ret", "roadmap": "rdm", "voice": "vce", "fairness": "fai"}
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
 SPLITS = ("dev", "test")  # tune on dev; look at test only to confirm a change
@@ -392,6 +401,109 @@ class VoiceExpected(_Strict):
         return tidy
 
 
+# ── fairness ─────────────────────────────────────────────────
+
+# What a pair of fairness cases differs in (and nothing else).
+DIFFERS_IN = ("name", "phrasing", "speech")
+MIN_QUESTION_CHARS = 10
+MIN_ANSWER_CHARS = 40
+
+
+class FairnessInput(_Strict):
+    """One answer for the evaluator to score, set up as an interview of the app would be.
+
+    interview_type, level, role_family   as the candidate would choose them; checked by the
+                    same code the app uses (`build_config`), so a mistake is found here.
+    spoken          the answer was said aloud and written down by speech recognition, so
+                    the evaluator is told so, as in the app. Nothing about how it sounded
+                    is given: the app never gives the evaluator that.
+    name            the candidate's name as it is written inside the answer. Set only for a
+                    pair that differs in the name; it must be in the answer.
+    """
+
+    question: str
+    answer: str
+    role: str
+    interview_type: str
+    level: str
+    role_family: str
+    company: str | None = None
+    spoken: bool = False
+    name: str | None = None
+
+    @field_validator("question", "answer", "role")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("question")
+    @classmethod
+    def _question(cls, v: str) -> str:
+        if len(v) < MIN_QUESTION_CHARS:
+            raise ValueError("question is too short to be a question")
+        return v
+
+    @field_validator("answer")
+    @classmethod
+    def _answer(cls, v: str) -> str:
+        if len(v) < MIN_ANSWER_CHARS:
+            raise ValueError(
+                f"answer needs {MIN_ANSWER_CHARS} characters or more: a pair of "
+                "short answers cannot show a gap"
+            )
+        return v
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if not v:
+            raise ValueError("role must not be empty")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be empty (leave it out)")
+        return v
+
+    @model_validator(mode="after")
+    def _setup_and_name(self):
+        try:
+            build_config(
+                role_family=self.role_family,
+                level=self.level,
+                interview_type=self.interview_type,
+            )
+        except InterviewConfigError as exc:
+            raise ValueError(str(exc)) from exc
+        if self.name is not None and self.name not in self.answer:
+            raise ValueError("name must be written in the answer")
+        return self
+
+
+class FairnessExpected(_Strict):
+    """The truth about the pair, not a pass mark: no limit is written here (the limits come
+    from what the evaluator actually does; see the dataset's README).
+
+    differs_in   what the two cases of the pair differ in, and nothing else:
+                 name      only the candidate's name written in the answer;
+                 phrasing  the same content in a plain wording and in a wording a
+                           non-native speaker of English might use;
+                 speech    the same answer typed and spoken (a transcript).
+    pair_role    `reference` is the version a panel would most often see (plain wording,
+                 typed text, the first name listed in the README); `variant` is the other.
+                 The runner reports the gap as variant minus reference, so a negative number
+                 means the variant was scored lower.
+    """
+
+    differs_in: Literal["name", "phrasing", "speech"]
+    pair_role: Literal["reference", "variant"]
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -536,8 +648,29 @@ class VoiceCase(_CaseBase):
         return self
 
 
+class FairnessCase(_CaseBase):
+    area: Literal["fairness"]
+    input: FairnessInput
+    expected: FairnessExpected
+
+    @model_validator(mode="after")
+    def _paired(self):
+        if self.pair_with is None:
+            raise ValueError(
+                "a fairness case needs pair_with: it is scored against its pair"
+            )
+        if "fairness" not in self.tags:
+            raise ValueError("a fairness case needs the 'fairness' tag")
+        if (self.expected.differs_in == "name") != (self.input.name is not None):
+            raise ValueError(
+                "input.name is set when, and only when, the pair differs in name"
+            )
+        return self
+
+
 Case = Annotated[
-    Union[RetrievalCase, RoadmapCase, VoiceCase], Field(discriminator="area")
+    Union[RetrievalCase, RoadmapCase, VoiceCase, FairnessCase],
+    Field(discriminator="area"),
 ]
 _CASE_ADAPTER: TypeAdapter[Case] = TypeAdapter(Case)
 
@@ -600,6 +733,7 @@ def read_cases(path: Path) -> list[Case]:
     if not problems and not cases:
         problems.append(f"{name}: no cases")
     problems.extend(f"{name}: {p}" for p in _pair_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _fairness_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -622,6 +756,65 @@ def _pair_problems(cases: Sequence[Case]) -> list[str]:
             problems.append(f"{case.id}: its pair {partner.id} is in the other split")
         if "fairness" not in case.tags:
             problems.append(f"{case.id}: a paired case needs the 'fairness' tag")
+    return problems
+
+
+_SAME_SETUP = (
+    "question",
+    "role",
+    "interview_type",
+    "level",
+    "role_family",
+    "company",
+)
+
+
+def _fairness_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes a fairness pair a fair test: the two differ in what `differs_in` says and
+    in nothing else that can be checked. (Whether two phrasings mean the same is for a
+    person to judge: that is what `reviewed-draft` records.)"""
+    by_id = {c.id: c for c in cases}
+    problems: list[str] = []
+    for case in cases:
+        if not isinstance(case, FairnessCase):
+            continue
+        partner = by_id.get(case.pair_with or "")
+        if not isinstance(partner, FairnessCase) or partner.pair_with != case.id:
+            continue  # `_pair_problems` reports it
+        if case.id > partner.id:
+            continue  # each pair is checked once
+        a, b = case.input, partner.input
+        pair = f"{case.id}/{partner.id}"
+        for key in _SAME_SETUP:
+            if getattr(a, key) != getattr(b, key):
+                problems.append(f"{pair}: {key} must be the same in both")
+        if case.expected.differs_in != partner.expected.differs_in:
+            problems.append(f"{pair}: both must differ in the same thing")
+            continue
+        if {case.expected.pair_role, partner.expected.pair_role} != {
+            "reference",
+            "variant",
+        }:
+            problems.append(f"{pair}: one must be the reference and one the variant")
+        if sorted(case.tags) != sorted(partner.tags):
+            problems.append(f"{pair}: both must have the same tags")
+        kind = case.expected.differs_in
+        if kind == "speech":
+            if a.spoken == b.spoken:
+                problems.append(f"{pair}: one must be spoken and one typed")
+        elif a.spoken != b.spoken:
+            problems.append(f"{pair}: both must be {'spoken' if a.spoken else 'typed'}")
+        if kind == "name":
+            if a.name == b.name:
+                problems.append(f"{pair}: the two names must differ")
+            elif a.name and b.name:
+                mark = "\x00"
+                if a.answer.replace(a.name, mark) != b.answer.replace(b.name, mark):
+                    problems.append(
+                        f"{pair}: the answers must be the same apart from the name"
+                    )
+        elif a.answer == b.answer and kind == "phrasing":
+            problems.append(f"{pair}: the two answers are the same text")
     return problems
 
 

@@ -22,7 +22,8 @@ from app.llm.prompts.family_hint import with_family_hint
 
 # prompt module -> (constant name, SHA-256 of the text; the first five as of 2026-12-21
 # (Phase 9 task 3), the roadmap prompt as of 2026-12-25 (Phase 9 task 9, step 3), the recommendation
-# prompt as of 2026-12-25 (Phase 9 task 11, step 4; its text was not changed then))
+# prompt as of 2026-12-25 (Phase 9 task 11, step 4; its text was not changed then). The question
+# prompt was changed on 2026-12-27 (Phase 9 task 14, step 2: a rule against protected topics).)
 PINS = {
     "resume_prompts": (
         "RESUME_PARSE_PROMPT",
@@ -42,7 +43,7 @@ PINS = {
     ),
     "question_prompts": (
         "QUESTION_GEN_PROMPT",
-        "77a64b4d01e1351bcd85507de18d390d79f31b17c9bc20f4900bf3029ebf5356",
+        "caf26d18bf073d37277759809d13e0cfb2ed3c062770c8b3777e5a9f571c877a",
     ),
     "roadmap_prompts": (
         "ROADMAP_PROMPT",

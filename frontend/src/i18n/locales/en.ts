@@ -480,7 +480,8 @@ export const en = {
     risks: 'Risks',
     templateNote: 'The verdict comes from fixed scoring rules; this explanation is a standard template.',
     aiNote: 'The verdict comes from fixed scoring rules; the explanation was written by AI.',
-    decisionSupport: 'This is decision support — a person makes the final call.',
+    decisionNotice:
+      'This is decision support, not a decision. It is built from a resume match and a mock interview score, and either can be wrong. A person must review this candidate and make the final call. Do not use it alone to reject anyone.',
     whyAsk: 'Why ask:',
     notFound: 'This candidate or job description was not found.',
     forbidden: 'Only recruiter accounts can view this.',

@@ -6,6 +6,8 @@ import uuid
 
 from pydantic import BaseModel, EmailStr, Field, StrictBool, StrictInt, field_validator
 
+from app.safety.decision_support import DECISION_SUPPORT_NOTICE
+
 # ═════════════════════════════════════════════════════════════════════════════
 # AUTH
 # ═════════════════════════════════════════════════════════════════════════════
@@ -723,6 +725,7 @@ class HiringRecommendationResponse(BaseModel):
     strengths: List[str] = Field(default_factory=list)
     risks: List[str] = Field(default_factory=list)
     reasoning_source: Literal["llm", "template"] = "template"
+    decision_support_notice: str = DECISION_SUPPORT_NOTICE
 
 
 # ═════════════════════════════════════════════════════════════════════════════

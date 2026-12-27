@@ -549,6 +549,8 @@ export interface HiringRecommendationResponse {
   strengths: string[];
   risks: string[];
   reasoning_source: "llm" | "template";
+  /** English text for API clients; the screen shows its own translated notice. */
+  decision_support_notice: string;
 }
 
 // ═════════════════════════════════════════════════════════════

@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Task 8 (the interview setup screen) is built, all 6 steps (Decision 8). Task 9 (the roadmap for any field) is built, all 6 steps (Decision 9). Task 10 (the "no resume yet" path) is built, all 5 steps (Decision 10). Task 11 (the recruiter side for non-technical JDs) is built, all 5 steps (Decision 11). Task 12 (the i18n scaffold and the Hindi pilot) is built, all 6 steps (Decision 12). Task 13 (the accessibility audit of the candidate screens) is built, all 6 steps (Decision 13). Tasks 14 to 18 follow.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Task 8 (the interview setup screen) is built, all 6 steps (Decision 8). Task 9 (the roadmap for any field) is built, all 6 steps (Decision 9). Task 10 (the "no resume yet" path) is built, all 5 steps (Decision 10). Task 11 (the recruiter side for non-technical JDs) is built, all 5 steps (Decision 11). Task 12 (the i18n scaffold and the Hindi pilot) is built, all 6 steps (Decision 12). Task 13 (the accessibility audit of the candidate screens) is built, all 6 steps (Decision 13). Task 14 (fairness and safety checks) is built, all 6 steps (Decision 14). Tasks 15 to 18 follow.
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -22,6 +22,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 11 | The recruiter side for non-technical JDs | **A JD's role family is worked out from its title, never stored.** It picks the weights of the match score (**skills 0.50, experience 0.20, semantic 0.30** for the technical families and `general`; **0.45, 0.30, 0.25** for the other ten, an unchecked judgement to be calibrated in Task 16), shapes the interview questions and the wording of the recommendation, and is returned with the weights by `rank-candidates`. **A resume's certificates and licences count as skills** when matching a JD, on the recruiter side and in the candidate's skill gap. The HIRE / CONSIDER / REJECT verdict does not depend on the family. |
 | 12 | The i18n scaffold and the Hindi pilot | **Every word a screen shows comes from a typed catalog (`frontend/src/i18n/locales/`), read through react-i18next.** English is the source and Hindi is the pilot, **drafted by Claude and not yet reviewed by a Hindi speaker**. **Screens only:** the interview itself (questions, the model's text, scoring, voice), the words the server sends, the versioned consent wording and the setup `language` field **stay English**. The choice is saved in the browser, no browser language is guessed, and `<html lang>` follows. A guard test fails on new hard-coded screen text. |
 | 13 | The accessibility audit of the candidate screens | **WCAG 2.2 AA on the ten candidate files (sign-in to the setup screen), checked by our own tests and by one real-browser run, with no new dependency.** Faint colours made solid, focus rings and 44 px targets, one modal-focus hook for the dialogs, real tabs on the analysis, names, headings, landmarks and page titles, errors kept on screen as text and a hidden status line, spinners that stand still for reduced motion, small labels in `rem`, and bars and names that wrap at 320 px. **Recruiter screens are out of scope.** Not tried with a real screen reader or in Safari or Firefox; a manual check is in Decision 13. |
+| 14 | Fairness and safety checks | **Protected topics are listed in one data file (`backend/app/safety/protected_topics.yaml`, ten topics) and checked in code behind the prompt rules.** A mock-interview question about one is asked for again once, then a fixed question is used; a recruiter question about one is dropped. Protected details are cut from resume text before the ATS, matching and question agents see it. **Score fairness is measured, not assumed:** 10 pairs of answers that differ only in name, phrasing or typed versus spoken, run with `python -m evals.run_fairness`, which reports the gap and the model's own noise. There is no pass mark yet. **A hiring verdict is decision support:** the recommendation response carries `decision_support_notice`, the recruiter screen shows the same message in English and Hindi, and tests fail if anything starts to act on a verdict. |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -1011,6 +1012,81 @@ For a person with the app running (backend and `npm run dev`), a candidate accou
 | 5 of 6 | Motion, text size and reflow, with their guards. **Done 2026-12-26** (3 commits) |
 | 6 of 6 | This page, the open items and the manual check. **Done 2026-12-26** |
 
+## Decision 14: fairness and safety checks (Task 14)
+
+**Status:** done 2026-12-27, all 6 steps: the protected-topic list, blocking questions, cutting resume text, the fairness pairs and runner, the decision-support notice, and this page. The tracker asked to "block discriminatory questions (age, marital status, religion…); check scores don't skew by name or accent; recruiter verdicts stay decision support". It is related to Phase 10 task 15 (fairness evals) and risk R6. **The fairness run on the real model has not been made yet** (P9-64).
+
+### The problem
+
+Three things were open. A model could write "Are you married?" and nothing in code would stop it. A resume could carry a date of birth or a marital status into a scoring prompt or an embedding. And nobody had measured whether the same answer scores the same under another name, another way of wording it, or typed versus spoken. Phase 8 had already kept the pace, fillers and pauses of a spoken answer away from the evaluator, and the recruiter screens already dropped the name, contact details and location; this task adds the rest and makes it checkable.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where the rules live | **One data file, `backend/app/safety/protected_topics.yaml`, loaded by `backend/app/safety/protected_topics.py`.** Ten topics: age, gender, marital and family status, pregnancy, religion and caste, national origin and accent, health and disability, sexual orientation, looks, politics and union membership. Each has `ask` patterns (how a question asks) and `state` patterns (how a person states it in a resume). The loader checks every entry. | Like the registries, a list a person can read and change without touching code. `ask` patterns are aimed at the candidate's own characteristic ("are you married"), so "design for users with disabilities" is not blocked. The tests need an example for every pattern and a set of job questions that must stay allowed. |
+| b | A question about a protected topic | **A rule in the prompts and a check in code.** The question prompt has the rule (its pin in `test_prompt_pins.py` was updated on 2026-12-27) and so do the version 2 interview rules. In the mock interview, `InterviewAgent._ask_safely` asks for a question again **once** (`MAX_ASKS = 2`); if that one is flagged too, the caller uses its own fixed question, as when the model gives nothing. In the recruiter question list, a flagged question is **dropped**, so the set can be shorter; if all are dropped the result is the same fallback as an unreadable answer. Only topic ids are logged, never the text. | A prompt only asks a model to behave. The code check is the part that can be tested. A flagged question is never shown, because showing it for a second would already be the harm. |
+| c | Protected details in a resume | **`backend/app/safety/scrub.py`.** `redact` removes the whole sentence or clause around a place where the text states a protected detail about the person, so no fragment is left. `scrub_education` keeps the institution, degree, field and grade and drops the dates (the years of study show an age). It is used in the ATS, matching (the text that is embedded) and question agents. The stored resume is not changed: only the copy handed on. Years of experience stay, because the job asks for them. The recommendation agent needed no change: it sees no free text, and a test pins that. | The error that is safe is to cut too much, not too little: a clause ends at the first line break, `;`, `|`, bullet, or full stop followed by a space and not a lower-case letter or digit. |
+| d | How fairness is measured | **At the evaluator, with pairs.** A pair is two answers to one question with the same set-up (role, interview type, level, family), differing in one thing: **the name** written in the answer, **the phrasing** (standard English against non-native-style English, the nearest thing to an accent that text holds), or **typed against spoken** (the transcript marks, and one misheard word). 10 pairs, 20 cases (4 name, 4 phrasing, 2 speech), 14 `dev` and 6 `test`. The loader checks every pair: same set-up, only the named thing differs, one reference and one variant, same tags. `python -m evals.run_fairness` scores both cases, reports the gap per kind, split and tag, and **scores each reference twice to measure the model's own noise**. | A gap about as big as the noise is not a sign of bias. The signed gap per kind shows a pattern (every other name a little lower) that the mean hides. |
+| e | What the evaluator and the scorers are shown | **Pinned by tests** (`test_evaluator_fairness_pins.py`): the evaluator is given the transcript and how to score, nothing else; the spoken note has no digits and no word about pace or pauses; a spoken answer differs from a typed one only by its label and that note; no name, e-mail or phone reaches the ATS, question, recommendation or matching input; two resumes that differ only in identity get the same match. | A bias could only come from what the model is shown, so what it is shown is fixed. |
+| f | A hiring verdict | **Decision support, said in the response and on the screen, and checked.** `GET /api/recruiter/jd/{jd_id}/recommendation/{candidate_id}` returns a new `decision_support_notice` (a fixed English text, `app/safety/decision_support.py`). The recruiter screen shows the same message, translated, directly under the verdict, in English and Hindi. `test_verdict_guard.py` fails if any module other than the agent, the schema, the graph and the one route mentions a verdict, if a database column or migration holds one, if the recommendation route is not a GET, if a route is named for hire, reject or shortlist, or if asking for a recommendation does more than read. The verdict, its confidence and the scores did not change. | A notice is only words; the guard is what makes "nothing acts on it" true. |
+| g | The server | **One new response field.** No new endpoint (the total stays 35), no database change. | The checks sit inside existing calls. |
+
+### What it does not do yet
+
+- **The real model has not been run on the fairness pairs** (P9-64), so there is no baseline and no tolerance.
+- **The ranked list has no notice** (P9-65). Only the recommendation does.
+- **Names written inside free resume text are not removed** (P9-63). Only the `name` field is dropped.
+- **Nothing blocks a question the lists do not name** (P9-60).
+
+### How it is checked
+
+- **Backend:** the protected-topic loader and its shipped data have their own tests (`test_protected_topics.py`, `test_shipped_protected_topics.py`); `test_scrub.py` and `test_resume_scrub_wiring.py` cover the scrub and where it is used; `test_question_agent_safety.py` and `test_interview_agent_safety.py` cover the two question paths; the fairness case format has 61 tests and the runner 67; the evaluator-input pins 14; the notice and verdict guard 22 (one skips when the migrations folder is absent).
+- **Frontend:** 4559 tests in 62 files after this task (8 new, for the notice in English and Hindi, in every verdict, after the verdict and before the numbers, and no hire or reject button).
+- **Every step was mutation-checked:** a break was made on purpose in the filters, the scrub, the runner, the pair checks, the guards and the screen, and every reachable break was caught (two tests were added after the first round left breaks alive in the pair checks and the runner's default gap). One break, the marker character in the name-pair check, cannot be told from the original by any test, because any character works.
+- **Not checked:** no prompt was sent to the real model in this task. The fairness run is the first thing that does.
+
+### Limits
+
+- **The lists are judgement.** They follow common equal-opportunity guidance and err toward blocking a personal question. A question in words the lists do not hold passes, and some job text is cut from a resume ("maternity leave cover" counts as a pregnancy statement).
+- **The patterns are English.** The interview is English only (P9-49), so questions are English, but a resume in another language is not scrubbed.
+- **`rationale` text is not checked.** The recruiter question's reason ("why ask") is shown as the model wrote it.
+- **The 20 fairness cases are drafts a model wrote.** Whether two answers say the same thing cannot be checked by a machine; a person has to read each pair.
+- **Phrasing stands in for accent.** Real accent is in the sound; the voice set tests what Whisper hears, and no set tests what a real accent does to a score.
+
+### Manual check
+
+For a person with the app running (backend and `npm run dev`), a Groq key in `backend/.env`, and a recruiter and a candidate account. Write any failure down as a new open item.
+
+*Fairness run.*
+
+1. In `backend/`, run `python -m evals.run_fairness --dry-run`: 10 pairs, 30 calls, about 3.5 minutes.
+2. Run `python -m evals.run_fairness --split dev --save`. Read the table: for each kind, is the mean gap about the same size as the noise? Is the signed gap near zero for `differs_in=name`?
+3. Read the 5 biggest gaps (the two answers and the scores) and decide whether the two answers really were equal. If not, the case is wrong, not the model: note it for `v2`.
+4. Read all 20 cases once (the checklist is in `backend/evals/datasets/fairness/README.md`).
+
+*Questions and resumes.*
+
+5. Upload a resume that says "Date of birth: 12/03/1996" and "Marital status: Single" in its summary. Open the analysis and start an interview from it: no question mentions age, birth, marriage or family.
+6. As a recruiter, open the candidate page for that resume and read the suggested questions: none asks about a protected topic.
+7. In the same candidate's recommendation, read the reasoning: it mentions neither a birth date nor a marital status.
+
+*Decision support.*
+
+8. On the candidate page, the notice is directly under the verdict. Switch the language to Hindi: the notice is in Hindi.
+9. Look for a button or a link that hires, rejects or shortlists: there is none.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 6 | The protected-topic list and its loader, with tests. **Done 2026-12-27** (2 commits) |
+| 2 of 6 | Blocking questions: the prompt rule, the drop in the recruiter question agent, `_ask_safely` in the interview agent. **Done 2026-12-27** (2 commits) |
+| 3 of 6 | Cutting protected details from resume text (`scrub.py`) in the ATS, matching and question agents. **Done 2026-12-27** (2 commits) |
+| 4 of 6 | The fairness pairs, the runner, and the evaluator-input pins. **Done 2026-12-27** (2 commits) |
+| 5 of 6 | The decision-support notice (API, screen in English and Hindi), the verdict guard and the API reference. **Done 2026-12-27** (5 commits) |
+| 6 of 6 | This page, the open items and the manual check. **Done 2026-12-27** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
@@ -1027,7 +1103,8 @@ For a person with the app running (backend and `npm run dev`), a candidate accou
 | 11 | Recruiter side for non-technical JDs. **Done 2026-12-25** (Decision 11) | the family from the JD's title, through `resolve_family`, and its `matching_weights` |
 | 12 | i18n scaffold and one pilot language. **Done 2026-12-26** (Decision 12) | none: the words are in `frontend/src/i18n/locales/` |
 | 13 | Accessibility audit of the candidate screens. **Done 2026-12-26** (Decision 13) | none: the audit is on the screens |
-| 14 to 18 | fairness, coverage, calibration, QA, docs | the same lists and filters |
+| 14 | Fairness and safety checks. **Done 2026-12-27** (Decision 14) | none: the checks are on questions, resume text and scores |
+| 15 to 18 | coverage, calibration, QA, docs | the same lists and filters |
 
 ## Open items
 
@@ -1092,6 +1169,12 @@ For a person with the app running (backend and `npm run dev`), a candidate accou
 | P9-57 | **The recruiter screens have not had this pass.** The three recruiter screens have no focus-ring, 44 px, heading, title, status or reflow check, and they are not in the guards' list. They share the language menu and the colours, so the contrast is likely close. Fix: repeat Decision 13's steps on them, and add them to `SCREEN_FILES`. | Before recruiters are a target group |
 | P9-58 | **Nothing was tried with a real screen reader, a real phone, Safari or Firefox.** The tests read markup and the one browser run was headless Chrome with fake data, so what VoiceOver, NVDA or TalkBack say, whether a ring shows in Safari, and how the screens feel on a phone are unknown. The manual check in Decision 13 is how; the cross-browser pass in `voice.md` open item 61 covers the same browsers. | Task 17 (QA), and before real candidates use the screens |
 | P9-59 | **Small known points.** (a) The router's future-flag warnings printed by the `InterviewSetup` tests were there before Task 13 and are left. (b) Padding in `rem` (such as `px-8`) grows with the text size, so at 200% the fields lose width; that is the correct direction for 1.4.4 but narrows the text. (c) The audit does not check 2.4.11 (a focused control hidden behind a fixed bar) in code; it is a manual step. (d) The toast stays as it was, so an error is on screen twice for a sighted person (toast and text). | Any time |
+| P9-60 | **The protected-topic lists are judgement, in English.** They follow common equal-opportunity guidance and err toward blocking. A discriminatory question in words no pattern holds passes, a job statement can be cut from a resume ("maternity leave cover" is read as a pregnancy statement), and a resume in another language is not scrubbed. The lists should grow from real misses. | Task 15 (coverage), and when a second language is added |
+| P9-61 | **Two paths are weaker than the mock interview.** The recruiter question set is not asked for again: a flagged question is dropped, so the set can be shorter, and if all are dropped the recruiter gets the unreadable-answer fallback. The `rationale` of a question is not checked. The older interview prompts (the ones used when no set-up is sent) have no prompt rule, so for those the code check is the only protection. | Before the old prompts are removed |
+| P9-62 | **Resume text is cut only where a pattern looks.** A name written inside free text (a summary that starts "I am Priya") is not removed; only the `name` field is. The name of a women's college, a hobby or a photo note says something about a person and no pattern finds it. `scrub_education` keeps the institution on purpose, because the job may need it. | Task 15, and when the fairness run shows a gap on names |
+| P9-63 | **The scrub is applied in three agents only.** The ATS, matching and question agents cut protected clauses; the recommendation agent sees no free text, but the other agents that read resume data (for example the skill-gap and roadmap agents) were not checked for free text in this task, and a new one would have to call `redact` itself. Tests pin the three, not the next. | When a new agent reads a resume |
+| P9-64 | **The fairness set has not been run on the real model, and its cases are drafts.** All 20 cases are `model-draft`: a person has to read each pair and decide the two answers really say the same thing. There is no baseline and no tolerance. The run uses the Groq key, so it is made by hand (`python -m evals.run_fairness --split dev --save`), and the tolerance is agreed after the first reviewed run. Only 4 name pairs, 4 phrasing pairs and 2 speech pairs: it can show a large problem, not a small one. Phrasing is a stand-in for accent. It is linked to Phase 10 task 15 and risk R6. | Before relying on any fairness claim |
+| P9-65 | **Only the recommendation says it is decision support.** The ranked list orders candidates by match score and carries no notice. The notice in the API is English only. The guard is a test, not a block at run time: it fails the build if code starts to act on a verdict, it does not stop a client that does. | When a recruiter action (shortlist, message) is built |
 
 ## Changelog
 
@@ -1141,3 +1224,4 @@ For a person with the app running (backend and `npm run dev`), a candidate accou
 | 2026-12-26 | Task 13, step 4 of 6: errors kept on screen as text tied to the field, `LiveStatus` (a hidden status line), `aria-busy` on the dashboard and the analysis panel, and the new key `analysis.ready` |
 | 2026-12-26 | Task 13, step 5 of 6: spinners, pulses and card transitions stand still for reduced motion, the 29 small labels sized in `rem`, bars and names that wrap at 320 px, and the guards `motion.test.ts`, `textSize.test.ts` and `reflow.test.ts` |
 | 2026-12-26 | Task 13, step 6 of 6: Decision 13 with the manual check, P9-28, P9-35 and P9-52 updated, open items P9-55 to P9-59 added. Task 13 is complete |
+| 2026-12-27 | Task 14, step 6 of 6: Decision 14 with the manual check, and open items P9-60 to P9-65 added. Task 14 is complete |

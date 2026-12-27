@@ -10,12 +10,18 @@ import { FOCUS_RING_LIGHT, SPIN, TAP_TARGET } from '../shared/a11y'
 import LiveStatus from '../shared/LiveStatus'
 import { useDocumentTitle } from '../shared/useDocumentTitle'
 
-type Role = 'candidate' | 'recruiter'
+type Role = 'candidate' | 'recruiter' | 'admin'
+
+const HOME: Record<Role, string> = {
+  candidate: '/candidate',
+  recruiter: '/recruiter',
+  admin: '/admin',
+}
 
 function resolveRole(fromServer?: string | null): Role {
   const candidates = [fromServer, localStorage.getItem('user_role')]
   for (const r of candidates) {
-    if (r === 'candidate' || r === 'recruiter') return r
+    if (r === 'candidate' || r === 'recruiter' || r === 'admin') return r
   }
   return 'candidate'
 }
@@ -54,7 +60,7 @@ export default function Login() {
       localStorage.setItem('user_role', role)
 
       toast.success(translate('auth.welcomeBack'))
-      navigate(role === 'recruiter' ? '/recruiter' : '/candidate')
+      navigate(HOME[role])
     } catch (err: unknown) {
       const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
       const message = typeof detail === 'string' ? detail : translate('auth.loginFailed')

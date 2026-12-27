@@ -116,10 +116,19 @@ That is about 1,700 more tokens for an upload that runs all five, before any hin
 
 **What the tests pin.** Prompt text (a fingerprint of each of the five), the hint and its insertion point, that no family means the same chain and input as before, that a family adds the hint in front of the inputs, the ATS input changes, and five invented cases (nurse with and without listed skills, teacher, accountant, salesperson) plus a backend engineer run through all five agents with a scripted model. 271 tests were added in total.
 
+## Changed after this task: the Question prompt (Task 14, step 2)
+
+The Question prompt was changed once more on 2026-12-27, in Task 14 step 2 (commit `82d9a07`). It gained one rule of four lines: ask only about the role, the field and the candidate's own work and judgement, never write a question about age, gender, marital or family status, pregnancy, religion, caste, nationality, ethnicity, accent, health, disability, sexual orientation, appearance or politics, and do not use the profile to guess any of these. Nothing else in the prompt moved.
+
+- **The pin was updated, not bypassed.** The fingerprint of the Question prompt in `tests/unit/llm/test_prompt_pins.py` is now `caf26d18…`, and the comment beside it says where the text changed and why. The other four prompts are as they were.
+- **The token table above is for Task 3's text.** Its Question row (372) was measured before this rule. The rule adds 345 characters, about 86 tokens at the same rough 4 characters per token, so the Question prompt is now about 458 and the total about 5,590. The table was left as measured, so it still describes the Task 3 result.
+- **The prompt is not the protection.** A model can ignore a rule, so the question agent also checks each question in code and drops any that names a protected topic (Decision 14 in `docs/architecture/universal-interviews.md`). The prompt rule only lowers how often that happens.
+- **Open items here are unchanged.** P9-13 to P9-15 are not touched by this change.
+
 ## Checked and found fine
 
 - The scoring rules in code are neutral: the ATS score is clamped to 0-100, the gap percentage is recomputed from counts, and question categories are forced into an allowed set. Nothing in those depends on a technical role.
-- `recommendation_prompts.py` is neutral. The question agent already removes name and contact details before the model sees a resume.
+- `recommendation_prompts.py` is neutral. The question agent already removes name and contact details before the model sees a resume (since Task 14 step 3 it also cuts protected statements from the resume text, see Decision 14).
 - Dates, contact fields, education and "never invent data" rules in the resume and JD prompts are neutral.
 
 ## How the role-family hint works (built in steps 2 and 3)

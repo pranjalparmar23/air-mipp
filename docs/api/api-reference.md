@@ -7,7 +7,7 @@ who may call it, what it accepts and what it returns.
 > (path, method, role, request body, response shape, status code or error message)
 > must update this file **in the same commit**. See [Updating this file](#updating-this-file).
 
-Last reviewed: 2026-12-27 (Phase 9, task 14, step 5)
+Last reviewed: 2026-12-27 (Phase 9, task 15, step 3)
 
 ---
 
@@ -20,7 +20,7 @@ Last reviewed: 2026-12-27 (Phase 9, task 14, step 5)
 5. [Auth endpoints](#5-auth-endpoints)
 6. [Candidate endpoints](#6-candidate-endpoints)
 7. [Recruiter endpoints](#7-recruiter-endpoints)
-8. [Admin endpoints (stubs)](#8-admin-endpoints-stubs)
+8. [Admin endpoints](#8-admin-endpoints)
 9. [Health endpoints](#9-health-endpoints)
 10. [Endpoint index](#10-endpoint-index)
 11. [Changelog](#11-changelog)
@@ -51,7 +51,7 @@ error messages and limits.
 | `/api/auth` | Registration, login, tokens | Anyone (public) |
 | `/api/candidate` | Resumes, JDs, scoring, learning plan, mock interviews | Any logged-in user |
 | `/api/recruiter` | JD upload, candidate ranking, questions, recommendation | Role `recruiter` |
-| `/api/admin` | User management, analytics (stubs) | Role `admin` |
+| `/api/admin` | User management and analytics (stubs), knowledge coverage | Role `admin` |
 | `/api/health` | Service health | Public |
 
 **Middleware (applies to every request)**
@@ -1127,18 +1127,73 @@ Errors: `404 JD not found`, `404 Candidate not found`,
 
 ---
 
-## 8. Admin endpoints (stubs)
+## 8. Admin endpoints
 
 Prefix `/api/admin`. Requires role `admin`.
 
-> **These three endpoints are placeholders.** They return fixed values and do not read or
-> change any data. Do not build features on them until they are implemented.
+> **Three of these endpoints are placeholders.** `users`, `analytics` and the delete return
+> fixed values and do not read or change any data. Do not build features on them until they
+> are implemented. `knowledge/coverage` is real.
 
 | Method and path | Current behaviour |
 |---|---|
-| `GET /api/admin/users` | Returns `{"users": []}` |
-| `GET /api/admin/analytics` | Returns `{"analytics": {}}` |
-| `DELETE /api/admin/users/{user_id}` | Returns `{"message": "User <id> deleted"}`. **Nothing is deleted.** |
+| `GET /api/admin/users` | Returns `{"users": []}` (stub) |
+| `GET /api/admin/analytics` | Returns `{"analytics": {}}` (stub) |
+| `GET /api/admin/knowledge/coverage` | The content coverage matrix (below) |
+| `DELETE /api/admin/users/{user_id}` | Returns `{"message": "User <id> deleted"}`. **Nothing is deleted.** (stub) |
+
+### `GET /api/admin/knowledge/coverage`
+
+How many sourced documents the knowledge layer holds for each role family and each
+interview type the app can run. It shows where content is missing, so the next ingestion
+goes where it is needed. It is the same data as `python -m app.rag.coverage_report`.
+
+It only reads. It asks ChromaDB for the metadata of the stored chunks (no text, no vectors),
+one query per role family plus `general`, and it is not cached, so call it when a screen
+opens, not in a loop.
+
+Query:
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `minimum` | integer | `3` | 1 to 100. How many documents a cell needs to count as covered. Anything else is a `422` with `loc` `["query", "minimum"]` |
+
+Response (`KnowledgeCoverageResponse`):
+
+| Field | Type |
+|---|---|
+| `summary` | object: `minimum`, `total_cells`, `recommended_cells`, `ok`, `thin`, `gap`, `not_needed`, `counted_docs`, `expired_docs`, `ignored_rows` (all numbers) |
+| `families` | string[], the role families in registry order (rows) |
+| `types` | string[], the interview types the app can run (columns) |
+| `cells` | one object per family and type (rows first): `family`, `type`, `content_types` (string[]), `recommended` (boolean), `docs`, `fallback_docs` (numbers), `status`, `shares_with` (string[]) |
+| `gaps` | what to ingest, most urgent first: `family`, `types` (string[]), `content_types` (string[]), `docs`, `fallback_docs` (numbers), `status` (`gap` or `thin`) |
+
+How it is counted:
+
+- **A cell is a role family and an interview type.** Its `docs` is the number of distinct
+  documents (not chunks) whose `domain` is the family and whose `content_type` is one of the
+  type's content types. The knowledge layer has no interview-type tag, so a type finds its
+  material through its content types.
+- **`status`** is `ok` at `minimum` documents or more, `thin` with some but fewer, `gap`
+  with none, and `not_needed` for a type that takes no content.
+- **`recommended`** says the type is usually asked for that family. Only those cells count
+  in `summary` and appear in `gaps`; the other cells are still counted, because every type
+  works for every family.
+- **`shares_with`** lists the other types that use exactly the same content types. Their
+  cells always have the same count, and `gaps` lists them together in one entry (`types`),
+  because ingesting for one fills the other.
+- **`fallback_docs`** is the same count in the `general` domain. Retrieval falls back to
+  those documents when a family has none, so they help, but they never change `docs` or
+  `status`.
+- **Left out:** chunks of an older schema version (retrieval cannot find them), documents
+  past their expiry (`expired_docs`), and chunks with no source or an unreadable field
+  (`ignored_rows`). `counted_docs` is the number of distinct documents that were counted.
+
+Errors: `401` or `403` as in [Authentication](#2-authentication).
+`422` for a bad `minimum`.
+`503 The knowledge collection does not exist yet. Run the ingest command first.`
+`503 The knowledge store could not be read.` (ChromaDB is down or answered with an error;
+the reason is in the server log, not in the response).
 
 ---
 
@@ -1209,12 +1264,13 @@ See `docs/architecture/mcp.md` for the gateway design.
 | POST | `/api/recruiter/jd/{jd_id}/rank-candidates` | `recruiter` | [7](#7-recruiter-endpoints) |
 | GET | `/api/recruiter/jd/{jd_id}/questions/{candidate_id}` | `recruiter` | [7](#7-recruiter-endpoints) |
 | GET | `/api/recruiter/jd/{jd_id}/recommendation/{candidate_id}` | `recruiter` | [7](#7-recruiter-endpoints) |
-| GET | `/api/admin/users` | `admin` (stub) | [8](#8-admin-endpoints-stubs) |
-| GET | `/api/admin/analytics` | `admin` (stub) | [8](#8-admin-endpoints-stubs) |
-| DELETE | `/api/admin/users/{user_id}` | `admin` (stub) | [8](#8-admin-endpoints-stubs) |
+| GET | `/api/admin/users` | `admin` (stub) | [8](#8-admin-endpoints) |
+| GET | `/api/admin/analytics` | `admin` (stub) | [8](#8-admin-endpoints) |
+| GET | `/api/admin/knowledge/coverage` | `admin` | [8](#8-admin-endpoints) |
+| DELETE | `/api/admin/users/{user_id}` | `admin` (stub) | [8](#8-admin-endpoints) |
 | GET | `/api/health/mcp` | Public | [9](#9-health-endpoints) |
 
-Total: 35 endpoints (3 of them admin stubs).
+Total: 36 endpoints (3 of them admin stubs).
 
 ---
 
@@ -1224,6 +1280,7 @@ Newest first. Add one line per API change.
 
 | Date | Phase | Change |
 |---|---|---|
+| 2026-12-27 | 9 | Content coverage (task 15, step 3). New `GET /api/admin/knowledge/coverage` (role `admin`, read only; the number of sourced documents per role family and interview type, the status of each cell against a `minimum` query of 1 to 100 that defaults to 3, and the gaps to fill; total now 36). Errors: `422` for a bad `minimum`, and two `503` messages when the knowledge collection is missing or ChromaDB cannot be read. Section 8 is renamed "Admin endpoints" because it is no longer all stubs. No database change. |
 | 2026-12-27 | 9 | Decision-support notice (task 14, step 5). `GET /api/recruiter/jd/{jd_id}/recommendation/{candidate_id}` returns a new `decision_support_notice`: a fixed English sentence saying that the verdict is decision support and that a person makes the final call. The verdict, `confidence` and the scores are unchanged. Backwards compatible: older clients can ignore the new field. No new endpoint (total stays 35), no database change. |
 | 2026-12-25 | 9 | Recruiter side for non-technical JDs (task 11, step 4). `POST /api/recruiter/jd/{jd_id}/rank-candidates` returns two new fields: `role_family` (the family of the JD's title, `general` when none fits) and `weights` (`skills`, `experience`, `semantic`: how much each signal counted in `match_score`). The weights are 0.50 / 0.20 / 0.30 for the technical families and `general`, and 0.45 / 0.30 / 0.25 for the others (a starting judgement, not yet checked against real decisions). A resume's `certifications` now count as skills in `match_score`, `skill_match` and the matching and missing skill lists, and in `GET /api/candidate/skill-gap` and `GET /api/candidate/learning-plan`, so scores and gaps of resumes that list licences or certificates can change. The recruiter questions and the wording of the recommendation explanation now use the JD's role family; the recommendation verdict is unchanged. The example scores of `rank-candidates` were on a 0 to 1 scale by mistake; they are 0 to 100. Backwards compatible: older clients can ignore the new fields. No new endpoint (total stays 35), no database change. |
 | 2026-12-25 | 9 | Profile without a resume (task 10, step 2). `GET /api/candidate/ats-score` returns a new `basis` (`resume` or `declared`). For a declared profile the score leaves out formatting and title alignment (scaled to 100 from the other three parts) and `formatting_issues` is always empty. The skill-gap and learning-plan answers do not change. Backwards compatible: older clients can ignore `basis`. No new endpoint, no database change. |

@@ -32,7 +32,7 @@ export interface LoginResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
-  /** "candidate" | "recruiter" — returned by login so the UI can route by role. */
+  /** "candidate" | "recruiter" | "admin" — returned by login so the UI can route by role. */
   role?: string | null;
 }
 
@@ -775,4 +775,69 @@ export const recruiterAPI = {
     api.get<HiringRecommendationResponse>(
       `/recruiter/jd/${jdId}/recommendation/${candidateId}`
     ),
+};
+
+// ═════════════════════════════════════════════════════════════
+// Admin (Phase 9, task 15) — needs the "admin" role
+// ═════════════════════════════════════════════════════════════
+
+/** How well a cell of the coverage matrix is covered. */
+export type CoverageStatus = "ok" | "thin" | "gap" | "not_needed";
+
+export interface CoverageSummary {
+  /** The number of documents a cell needs to be "ok". */
+  minimum: number;
+  total_cells: number;
+  /** The cells a type is usually asked for: only these are judged. */
+  recommended_cells: number;
+  ok: number;
+  thin: number;
+  gap: number;
+  not_needed: number;
+  counted_docs: number;
+  expired_docs: number;
+  ignored_rows: number;
+}
+
+/** One role family and one interview type. */
+export interface CoverageCell {
+  family: string;
+  type: string;
+  content_types: string[];
+  /** The type is usually asked for this family. Other cells are counted, not judged. */
+  recommended: boolean;
+  docs: number;
+  /** The same count in the "general" set, which retrieval falls back to. */
+  fallback_docs: number;
+  status: CoverageStatus;
+  /** Other types with exactly the same content types. */
+  shares_with: string[];
+}
+
+/** One thing to ingest: types that share content types are listed together. */
+export interface CoverageGap {
+  family: string;
+  types: string[];
+  content_types: string[];
+  docs: number;
+  fallback_docs: number;
+  status: "thin" | "gap";
+}
+
+/** The body of GET /admin/knowledge/coverage. */
+export interface KnowledgeCoverage {
+  summary: CoverageSummary;
+  families: string[];
+  types: string[];
+  cells: CoverageCell[];
+  /** Most urgent first. */
+  gaps: CoverageGap[];
+}
+
+export const adminAPI = {
+  /** `minimum` is 1 to 100; left out, the server uses 3. */
+  getKnowledgeCoverage: (minimum?: number) =>
+    api.get<KnowledgeCoverage>("/admin/knowledge/coverage", {
+      params: minimum === undefined ? undefined : { minimum },
+    }),
 };

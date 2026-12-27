@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom'
 
-export type UserRole = 'candidate' | 'recruiter'
+export type UserRole = 'candidate' | 'recruiter' | 'admin'
 
 interface PrivateRouteProps {
   children: React.ReactNode
@@ -19,7 +19,7 @@ export default function PrivateRoute({ children, role }: PrivateRouteProps) {
   if (role) {
     const current = localStorage.getItem('user_role')
     // Unknown role (e.g. stored before roles were tracked): log in again to set it.
-    if (current !== 'candidate' && current !== 'recruiter') {
+    if (current !== 'candidate' && current !== 'recruiter' && current !== 'admin') {
       return <Navigate to="/login" replace />
     }
     // Wrong side: send them to their own home instead of a 403 page.

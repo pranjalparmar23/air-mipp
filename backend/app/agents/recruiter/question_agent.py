@@ -13,6 +13,11 @@ Design notes:
     from influencing the output.
   - Output is normalised in code (categories/difficulty forced into the allowed
     sets, duplicates removed, count capped) rather than trusted from the model.
+  - A question that asks about a protected topic (age, marital status, religion, ...)
+    is dropped in code, whatever the prompt said (Phase 9, task 14). The drop is by
+    topic id only: the question is never logged. The rest of the set is kept, so a
+    recruiter may get fewer questions than asked for; if every question is dropped the
+    result is the same fallback as an unreadable answer. The `rationale` is not checked.
 """
 
 import json
@@ -24,6 +29,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from app.agents._family_chain import FamilyChainMixin
 from app.llm.models import get_llm
 from app.llm.prompts.question_prompts import HINT_BEFORE, QUESTION_GEN_PROMPT
+from app.safety.protected_topics import question_topics
 from app.utils.json_parser import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -115,6 +121,14 @@ class QuestionGenerationAgent(FamilyChainMixin):
             if not text or key in seen:
                 continue
             seen.add(key)
+
+            topics = question_topics(text)
+            if topics:
+                logger.warning(
+                    "QuestionGenerationAgent dropped a question about %s",
+                    ", ".join(topics),
+                )
+                continue
 
             rationale = str(item.get("rationale") or "").strip()
             questions.append(

@@ -30,11 +30,19 @@ Interviews with a saved set-up (Phase 9, task 7). Pass `config` (an InterviewCon
   - for a panel or board interview each question is written as one member's, and the
     member's name is put in front of it by this code (the model never chooses who asks).
 Without `config` nothing changes: the old prompts, the old search, the old fallbacks.
+
+A question that asks about a protected topic (age, marital status, religion, ...) is never
+returned (Phase 9, task 14). Every question the model writes, with or without a set-up, goes
+through `_ask_safely`: a flagged question is asked for once more, and if that one is flagged
+too the answer is "" and the caller uses its own fixed question, as when the model gives
+nothing. Only the topic ids are logged. The old prompts are not changed (they are pinned),
+so for an interview with no set-up this check is the only protection.
 """
 
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -66,6 +74,7 @@ from app.rag.fallback import (
     retrieve_with_fallback,
 )
 from app.rag.retriever import RAGRetriever
+from app.safety.protected_topics import question_topics
 from app.services.interview_config import InterviewConfig
 
 logger = logging.getLogger(__name__)
@@ -79,6 +88,8 @@ MAX_CONTEXT_CHARS = 3000
 MAX_CHUNK_CHARS = 700
 MIN_CHUNK_CHARS = 200  # a chunk with less room than this is left out, not squeezed in
 MAX_HISTORY_MESSAGES = 12  # last 6 exchanges is plenty of context
+# A question about a protected topic is asked for again once, then the fixed question is used.
+MAX_ASKS = 2
 
 # What a version 2 interview says when the model gives nothing. It fits every interview
 # type, so it does not ask for an example (a case or a phone screen has no such thing).
@@ -169,15 +180,15 @@ class InterviewAgent:
         )
 
         try:
-            response = await self.start_chain.ainvoke(
+            question = await self._ask_safely(
+                self.start_chain,
                 {
                     "company": company,
                     "role": role,
                     "experiences": reference.prompt_text(),
                     "max_questions": max_questions,
-                }
+                },
             )
-            question = self._clean(getattr(response, "content", response))
         except Exception as e:
             logger.error(f"InterviewAgent.start_session LLM call failed: {e}")
             question = ""
@@ -236,7 +247,8 @@ class InterviewAgent:
             )
 
         try:
-            response = await self.followup_chain.ainvoke(
+            question = await self._ask_safely(
+                self.followup_chain,
                 {
                     "company": company,
                     "role": role,
@@ -245,9 +257,8 @@ class InterviewAgent:
                     "question_number": question_number,
                     "max_questions": max_questions,
                     "pacing_note": pacing,
-                }
+                },
             )
-            question = self._clean(getattr(response, "content", response))
         except Exception as e:
             logger.error(f"InterviewAgent.followup LLM call failed: {e}")
             question = ""
@@ -273,17 +284,16 @@ class InterviewAgent:
         )
 
         try:
-            response = await self._chain_v2("start", config.family.id).ainvoke(
+            question = await self._ask_safely(
+                self._chain_v2("start", config.family.id),
                 {
                     "role": role,
                     "company_note": render_company_note(brief),
                     "interviewer_brief": render_opening_brief(brief),
                     "experiences": reference.prompt_text(),
                     "max_questions": max_questions,
-                }
-            )
-            question = self._speaker_free(
-                self._clean(getattr(response, "content", response)), brief
+                },
+                tidy=lambda text: self._speaker_free(text, brief),
             )
         except Exception as e:
             logger.error(f"InterviewAgent.start_session (v2) LLM call failed: {e}")
@@ -323,7 +333,8 @@ class InterviewAgent:
     ) -> str:
         brief = build_brief(config, company)
         try:
-            response = await self._chain_v2("followup", config.family.id).ainvoke(
+            question = await self._ask_safely(
+                self._chain_v2("followup", config.family.id),
                 {
                     "role": role,
                     "company_note": render_company_note(brief),
@@ -333,10 +344,8 @@ class InterviewAgent:
                     "question_number": question_number,
                     "max_questions": max_questions,
                     "pacing_note": pacing,
-                }
-            )
-            question = self._speaker_free(
-                self._clean(getattr(response, "content", response)), brief
+                },
+                tidy=lambda text: self._speaker_free(text, brief),
             )
         except Exception as e:
             logger.error(f"InterviewAgent.followup (v2) LLM call failed: {e}")
@@ -480,6 +489,39 @@ class InterviewAgent:
                 sources.append(citation)
 
         return _Reference(text="\n".join(blocks), sources=sources)
+
+    async def _ask_safely(
+        self,
+        chain: Any,
+        inputs: dict[str, Any],
+        *,
+        tidy: Callable[[str], str] | None = None,
+    ) -> str:
+        """Ask `chain` for a question and never return one that asks about a protected topic.
+
+        A flagged question is asked for once more (the model is not deterministic, so a
+        second try usually differs). If every try is flagged the result is "", and the
+        caller uses its own fixed question, the same as when the model gives nothing.
+        An empty question is not asked for again. `tidy` is applied before the check, so a
+        panel member's name the model wrote in front is not part of what is checked.
+        An error from the chain is not caught here: the callers already handle it.
+        Only the topic ids are logged, never the question.
+        """
+        for attempt in range(1, MAX_ASKS + 1):
+            response = await chain.ainvoke(inputs)
+            question = self._clean(getattr(response, "content", response))
+            if tidy is not None:
+                question = tidy(question)
+            topics = question_topics(question)
+            if not topics:
+                return question
+            logger.warning(
+                "InterviewAgent dropped a question about %s (try %d of %d)",
+                ", ".join(topics),
+                attempt,
+                MAX_ASKS,
+            )
+        return ""
 
     @staticmethod
     def _clean(content: Any) -> str:

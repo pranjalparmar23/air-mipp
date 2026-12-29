@@ -5,6 +5,7 @@ in `backend/.env`), then from backend/:
 
     python -m evals.run_qa --dry-run                    # the plan; calls nothing, needs no backend
     python -m evals.run_qa --per-family 1               # first run: 12 interviews, one per family
+    python -m evals.run_qa --skip-first 1               # the other 24, after a first run of 12
     python -m evals.run_qa                              # all 36 (3 per family)
     python -m evals.run_qa --family sales --family hr   # only these families
     python -m evals.run_qa --case qa-07 --case qa-25    # only these interviews
@@ -553,6 +554,13 @@ def _make_parser() -> argparse.ArgumentParser:
         help=f"interviews to play for each family, 1 to {PER_FAMILY} (default {PER_FAMILY})",
     )
     parser.add_argument(
+        "--skip-first",
+        type=int,
+        default=0,
+        help="leave out the first N interviews of each family (1 after a run of "
+        "--per-family 1, to play the rest and no interview twice)",
+    )
+    parser.add_argument(
         "--family",
         action="append",
         default=[],
@@ -611,6 +619,9 @@ def main(
             f"--gap must be between 0 and {MAX_GAP_SECONDS:g} seconds.", file=sys.stderr
         )
         return 1
+    if not 0 <= args.skip_first < PER_FAMILY:
+        print(f"--skip-first must be from 0 to {PER_FAMILY - 1}.", file=sys.stderr)
+        return 1
     if args.timeout <= 0:
         print("--timeout must be more than 0 seconds.", file=sys.stderr)
         return 1
@@ -623,6 +634,10 @@ def main(
         probe = [hindi_probe(args.max_questions)] if args.hindi_probe else []
     except ValueError as exc:
         print(exc, file=sys.stderr)
+        return 1
+    interviews = [i for i in interviews if i.position >= args.skip_first]
+    if not interviews:
+        print("No interview matches these options.", file=sys.stderr)
         return 1
     if args.case:
         unknown = sorted(set(args.case) - {i.id for i in interviews})

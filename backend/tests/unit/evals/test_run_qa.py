@@ -596,6 +596,9 @@ def test_a_dry_run_prints_the_plan_and_calls_nothing(tmp_path, capsys):
             "No such interview in this plan: qa-02",
         ),
         (["--max-questions", "3"], "questions, not 3"),
+        (["--skip-first", "-1"], "--skip-first must be from 0 to 2"),
+        (["--skip-first", "3"], "--skip-first must be from 0 to 2"),
+        (["--per-family", "1", "--skip-first", "1"], "No interview matches"),
     ],
 )
 def test_bad_options_are_refused_before_anything_is_called(
@@ -624,6 +627,28 @@ def test_the_full_run_plays_all_36_interviews(tmp_path):
     app = FakeApp()
     assert _main(app, tmp_path) == 0
     assert app.count("start") == 36
+
+
+def test_a_first_run_and_a_run_that_skips_the_first_play_every_interview_once(tmp_path):
+    first, second = FakeApp(), FakeApp()
+    assert _main(first, tmp_path / "a", "--per-family", "1") == 0
+    assert _main(second, tmp_path / "b", "--skip-first", "1") == 0
+    assert (first.count("start"), second.count("start")) == (12, 24)
+
+    def ids(folder):
+        path = next((tmp_path / folder).iterdir())
+        return [r["id"] for r in csv.DictReader(path.open(encoding="utf-8"))]
+
+    played = ids("a") + ids("b")
+    assert sorted(played) == [f"qa-{n:02d}" for n in range(1, 37)]
+    assert not set(ids("a")) & set(ids("b"))
+
+
+def test_skip_first_two_plays_only_the_third_interview_of_each_family(tmp_path, capsys):
+    app = FakeApp()
+    assert _main(app, tmp_path, "--skip-first", "2", "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "12 interviews" in out and "qa-03" in out and "qa-02 " not in out
 
 
 def test_only_the_chosen_families_and_interviews_are_played(tmp_path):

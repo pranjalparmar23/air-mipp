@@ -24,6 +24,7 @@ from evals.langsmith_upload import (
     version_of,
 )
 from tests.unit.evals._builders import (
+    calibration_set,
     fairness_pair,
     retrieval_case,
     retrieval_dict,
@@ -343,6 +344,7 @@ def datasets(tmp_path, monkeypatch):
     write_dataset(tmp_path, monkeypatch, "roadmap", [roadmap_dict("rdm-001")])
     write_dataset(tmp_path, monkeypatch, "voice", [voice_dict("vce-001")])
     write_dataset(tmp_path, monkeypatch, "fairness", fairness_pair())
+    write_dataset(tmp_path, monkeypatch, "calibration", calibration_set())
     return tmp_path
 
 
@@ -397,11 +399,13 @@ def test_a_run_with_a_key_uploads_every_area(datasets, capsys):
     assert "air-mipp-roadmap-v1: 1 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-voice-v1: 1 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-fairness-v1: 2 created, 0 updated, 0 unchanged" in out
+    assert "air-mipp-calibration-v1: 3 created, 0 updated, 0 unchanged" in out
     assert set(client.datasets) == {
         "air-mipp-retrieval-v1",
         "air-mipp-roadmap-v1",
         "air-mipp-voice-v1",
         "air-mipp-fairness-v1",
+        "air-mipp-calibration-v1",
     }
 
 

@@ -99,6 +99,7 @@ DATASETS: dict[str, tuple[str, str]] = {
     "roadmap": ("roadmap", "links"),
     "voice": ("voice", "answers"),
     "fairness": ("fairness", "pairs"),
+    "calibration": ("calibration", "transcripts"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.

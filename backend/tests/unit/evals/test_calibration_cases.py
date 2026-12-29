@@ -373,3 +373,124 @@ def test_calibration_cases_sit_beside_other_areas_in_one_file(tmp_path):
         "calibration",
         "calibration",
     ]
+
+
+# ── the shipped set ──────────────────────────────────────────
+
+
+@pytest.fixture
+def shipped():
+    """transcripts.v1.jsonl: 60 invented answers, five for each role family."""
+    from evals.cases import load_dataset
+
+    return [c for c in load_dataset("calibration") if isinstance(c, CalibrationCase)]
+
+
+class TestShippedSet:
+    def test_it_has_sixty_answers_five_for_each_selectable_family(self, shipped):
+        from collections import Counter
+
+        from app.registry import list_families
+
+        selectable = [f.id for f in list_families() if f.selectable]
+        counts = Counter(c.input.role_family for c in shipped)
+        assert len(shipped) == 60
+        assert sorted(counts) == sorted(selectable)
+        assert set(counts.values()) == {5}
+
+    def test_the_ids_run_from_one_to_sixty_with_no_gap(self, shipped):
+        assert [c.id for c in shipped] == [f"cal-{n:03d}" for n in range(1, 61)]
+
+    def test_every_family_has_a_weak_a_strong_and_a_middling_answer(self, shipped):
+        for family in {c.input.role_family for c in shipped}:
+            kinds = {
+                c.expected.intended_quality
+                for c in shipped
+                if c.input.role_family == family
+            }
+            assert kinds == set(QUALITIES), family
+
+    def test_each_quality_is_a_good_part_of_the_set(self, shipped):
+        from collections import Counter
+
+        counts = Counter(c.expected.intended_quality for c in shipped)
+        assert all(15 <= n <= 30 for n in counts.values()), counts
+
+    def test_the_technical_tag_is_the_track_of_the_family(self, shipped):
+        from app.registry import get_family
+
+        for case in shipped:
+            track = get_family(case.input.role_family).track
+            assert ("technical" in case.tags) == (track == "technical"), case.id
+
+    def test_the_test_split_holds_every_quality_and_both_kinds_of_role(self, shipped):
+        held = select(shipped, split="test")
+        assert {c.expected.intended_quality for c in held} == set(QUALITIES)
+        assert {"technical", "non-technical"} <= {t for c in held for t in c.tags}
+
+    def test_every_selectable_interview_type_is_rated(self, shipped):
+        from collections import Counter
+
+        types = Counter(c.input.interview_type for c in shipped)
+        assert set(types) == {
+            "technical",
+            "behavioral",
+            "situational",
+            "case",
+            "panel",
+            "phone-screen",
+            "campus-hr",
+            "board",
+        }
+        assert min(types.values()) >= 3
+
+    def test_every_answer_can_be_read_and_rated_in_one_go(self, shipped):
+        assert all(
+            MIN_ANSWER_CHARS <= len(c.input.answer) <= MAX_ANSWER_CHARS for c in shipped
+        )
+
+    def test_no_answer_names_a_company(self, shipped):
+        assert all(c.input.company is None for c in shipped)
+
+    def test_the_whole_set_is_still_waiting_for_a_person_to_check_it(self, shipped):
+        assert len(unreviewed(shipped)) == 60
+
+    def test_the_blank_sheet_for_the_whole_set_has_a_row_for_each_dimension(
+        self, shipped, tmp_path, capsys
+    ):
+        import csv
+        import io
+
+        from app.registry import get_rubric
+        from evals import export_ratings
+
+        out = tmp_path / "ratings.v1.csv"
+        assert export_ratings.main(["--out", str(out)]) == 0
+        rows = list(csv.DictReader(io.StringIO(out.read_text(encoding="utf-8-sig"))))
+        expected = sum(
+            len(get_rubric(c.input.interview_type).dimensions) for c in shipped
+        )
+        assert len(rows) == expected
+        assert {r["case_id"] for r in rows} == {c.id for c in shipped}
+        assert "60 answer(s)" in capsys.readouterr().out
+
+    def test_the_runner_plans_the_whole_set_once_it_is_rated(
+        self, shipped, tmp_path, capsys
+    ):
+        import csv
+
+        from app.registry import get_rubric
+        from evals import run_calibration
+
+        sheet = tmp_path / "ratings.v1.csv"
+        with sheet.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["case_id", "dimension", "score"])
+            for case in shipped:
+                for key in get_rubric(case.input.interview_type).keys:
+                    writer.writerow([case.id, key, 5])
+        code = run_calibration.main(["--ratings", str(sheet), "--dry-run"])
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "60 answer(s): 120 evaluator call(s)" in out
+        assert "Rated: 60 of 60 chosen" in out

@@ -27,6 +27,14 @@ use), or in whether it was typed or spoken. The scores of the two should match. 
 its partner with `pair_with`, and the checks below make sure the pair differs only in what
 `expected.differs_in` says. Nothing here is a pass mark: the runner reports the gap.
 
+Calibration cases (area `calibration`, ids like `cal-001`, Phase 9 task 16) are one question
+and one answer that a person rates on each dimension of the rubric, so the evaluator's
+scores can be compared with a human's. The case holds no score: the human scores are
+kept in a separate ratings sheet (a CSV file next to the dataset), so a published case file
+is never edited when a rating is added. `expected.intended_quality` is only what the
+author aimed for (a weak, middling or strong answer), used to check that every role family
+has answers across the range. It is not a rating and is never compared with a score.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -94,7 +102,13 @@ DATASETS: dict[str, tuple[str, str]] = {
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
-ID_PREFIX = {"retrieval": "ret", "roadmap": "rdm", "voice": "vce", "fairness": "fai"}
+ID_PREFIX = {
+    "retrieval": "ret",
+    "roadmap": "rdm",
+    "voice": "vce",
+    "fairness": "fai",
+    "calibration": "cal",
+}
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
 SPLITS = ("dev", "test")  # tune on dev; look at test only to confirm a change
@@ -115,6 +129,7 @@ ALLOWED_TAGS = (
     "regression",  # a bug we really hit
     "safety",  # instruction-like text that must be ignored
     "fairness",  # one of a pair that differs only in wording or casing
+    "calibration",  # an answer a person rates, to compare with the evaluator
     "interview",
     "learning",
     "ranking",
@@ -504,6 +519,92 @@ class FairnessExpected(_Strict):
     pair_role: Literal["reference", "variant"]
 
 
+# ── calibration ──────────────────────────────────────────────
+
+# What the author aimed for, never what a person scored.
+QUALITIES = ("weak", "middling", "strong")
+# A person reads and rates every answer, so it must be short enough to read in one go.
+MAX_ANSWER_CHARS = 2000
+
+
+class CalibrationInput(_Strict):
+    """One answer for a person to rate and for the evaluator to score, set up as an
+    interview of the app would be (the same fields as a fairness case, without the name).
+
+    interview_type, level, role_family   as the candidate would choose them; checked by the
+                    same code the app uses (`build_config`).
+    spoken          the answer was said aloud and written down by speech recognition, so
+                    the evaluator is told so, as in the app.
+    """
+
+    question: str
+    answer: str
+    role: str
+    interview_type: str
+    level: str
+    role_family: str
+    company: str | None = None
+    spoken: bool = False
+
+    @field_validator("question", "answer", "role")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("question")
+    @classmethod
+    def _question(cls, v: str) -> str:
+        if len(v) < MIN_QUESTION_CHARS:
+            raise ValueError("question is too short to be a question")
+        return v
+
+    @field_validator("answer")
+    @classmethod
+    def _answer(cls, v: str) -> str:
+        if len(v) < MIN_ANSWER_CHARS:
+            raise ValueError(
+                f"answer needs {MIN_ANSWER_CHARS} characters or more: "
+                "a person cannot rate a few words"
+            )
+        if len(v) > MAX_ANSWER_CHARS:
+            raise ValueError(
+                f"answer is longer than {MAX_ANSWER_CHARS} characters: "
+                "a person has to read and rate it in one go"
+            )
+        return v
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if not v:
+            raise ValueError("role must not be empty")
+        return v
+
+    @model_validator(mode="after")
+    def _setup(self):
+        try:
+            build_config(
+                role_family=self.role_family,
+                level=self.level,
+                interview_type=self.interview_type,
+            )
+        except InterviewConfigError as exc:
+            raise ValueError(str(exc)) from exc
+        return self
+
+
+class CalibrationExpected(_Strict):
+    """No score is written here. The human scores are in the ratings sheet, and the limits
+    come from what the evaluator really does (see the dataset's README).
+
+    intended_quality   what the author aimed for: `weak`, `middling` or `strong`. It lets
+                       the loader check that every role family has answers across the
+                       range, because agreement cannot be seen if all answers are alike.
+    """
+
+    intended_quality: Literal["weak", "middling", "strong"]
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -668,8 +769,22 @@ class FairnessCase(_CaseBase):
         return self
 
 
+class CalibrationCase(_CaseBase):
+    area: Literal["calibration"]
+    input: CalibrationInput
+    expected: CalibrationExpected
+
+    @model_validator(mode="after")
+    def _alone(self):
+        if self.pair_with is not None:
+            raise ValueError("a calibration case is rated alone: remove pair_with")
+        if "calibration" not in self.tags:
+            raise ValueError("a calibration case needs the 'calibration' tag")
+        return self
+
+
 Case = Annotated[
-    Union[RetrievalCase, RoadmapCase, VoiceCase, FairnessCase],
+    Union[RetrievalCase, RoadmapCase, VoiceCase, FairnessCase, CalibrationCase],
     Field(discriminator="area"),
 ]
 _CASE_ADAPTER: TypeAdapter[Case] = TypeAdapter(Case)
@@ -734,6 +849,7 @@ def read_cases(path: Path) -> list[Case]:
         problems.append(f"{name}: no cases")
     problems.extend(f"{name}: {p}" for p in _pair_problems(cases))
     problems.extend(f"{name}: {p}" for p in _fairness_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _calibration_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -815,6 +931,40 @@ def _fairness_problems(cases: Sequence[Case]) -> list[str]:
                     )
         elif a.answer == b.answer and kind == "phrasing":
             problems.append(f"{pair}: the two answers are the same text")
+    return problems
+
+
+def _same_text(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def _calibration_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes a calibration set usable: no answer rated twice under two ids, and, for
+    every role family in it, answers from both ends of the range (a person's scores and the
+    evaluator's cannot be compared if every answer is alike)."""
+    mine = [c for c in cases if isinstance(c, CalibrationCase)]
+    problems: list[str] = []
+    first: dict[tuple[str, str], str] = {}
+    for case in mine:
+        key = (_same_text(case.input.question), _same_text(case.input.answer))
+        if key in first:
+            problems.append(f"{case.id}: the same question and answer as {first[key]}")
+        else:
+            first[key] = case.id
+    seen: dict[str, set[str]] = {}
+    for case in mine:
+        seen.setdefault(case.input.role_family, set()).add(
+            case.expected.intended_quality
+        )
+    for family in sorted(seen):
+        missing = [q for q in ("weak", "strong") if q not in seen[family]]
+        if missing:
+            problems.append(
+                f"{family}: needs a {' and a '.join(missing)} answer "
+                "(it has "
+                + (", ".join(q for q in QUALITIES if q in seen[family]))
+                + ")"
+            )
     return problems
 
 

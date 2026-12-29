@@ -149,6 +149,12 @@ backend/static/collected/
 *.xlsx
 !docs/**/*.pdf
 data/eval/results
+# Temporary files a spreadsheet leaves next to a ratings sheet while it is open
+~$*
+.~lock.*#
+# The person's ratings for the judge calibration set stay on their own computer
+backend/evals/datasets/calibration/ratings*.csv
+backend/evals/datasets/calibration/retest*.csv
 # Recordings of a person's voice for the voice evaluation set: never committed
 data/eval/audio/
 data/snapshots/

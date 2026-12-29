@@ -107,7 +107,7 @@ python -m evals.run_calibration --case cal-007 --verbose   # one answer, each di
 python -m evals.run_calibration --tag non-technical        # one slice
 ```
 
-Options: `--split dev|test`, `--tag`, `--case`, `--version`, `--file` (another file of calibration cases), `--ratings` (another sheet), `--gap` (seconds between calls, default 3), `--no-control` (skip the noise run: 60 calls instead of 120), `--dry-run`, `--verbose`, `--save`, `--compare`. The full set is 120 calls and takes about 8 minutes; it sits well inside the free tier. The run stops after 3 unusable answers in a row (a rate limit, a bad key) and lists what was not run.
+Options: `--split dev|test`, `--tag`, `--case`, `--version`, `--file` (another file of calibration cases), `--ratings` (another sheet), `--gap` (seconds between calls, default 3), `--no-control` (skip the noise run: 60 calls instead of 120), `--dry-run`, `--verbose`, `--save`, `--compare`. The full set is 120 calls and takes about 14 minutes; it sits well inside the free tier. The run stops after 3 unusable answers in a row (a rate limit, a bad key) and lists what was not run.
 
 Only answers that are fully rated are run. Answers with no rating, or only some, are named at the top of the output and left out, so you can start with a part of the set.
 

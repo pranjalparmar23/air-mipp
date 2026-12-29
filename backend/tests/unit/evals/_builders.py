@@ -17,6 +17,7 @@ FOLDERS = {
     "roadmap": ("roadmap", "links"),
     "voice": ("voice", "answers"),
     "fairness": ("fairness", "pairs"),
+    "calibration": ("calibration", "transcripts"),
 }
 
 
@@ -170,6 +171,59 @@ def fairness_pair(
             tags=tags,
             **(variant_extra or {}),
         ),
+    ]
+
+
+def calibration_dict(
+    case_id: str = "cal-001",
+    *,
+    quality: str = "middling",
+    answer: str | None = None,
+    question: str = "What do you do when a release breaks production?",
+    family: str = "software-engineering",
+    interview_type: str = "technical",
+    level: str = "mid",
+    role: str = "Backend Engineer",
+    tags: tuple[str, ...] = ("technical", "calibration"),
+    split: str = "dev",
+    source: str = "model-draft",
+    **input_extra: Any,
+) -> dict[str, Any]:
+    """One calibration case. The answer defaults to a text that is different for each id,
+    so a set of them has no repeated answer."""
+    return {
+        "id": case_id,
+        "area": "calibration",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "question": question,
+            "answer": answer
+            or f"I would roll the release back first, then read the logs. This is case {case_id}.",
+            "role": role,
+            "interview_type": interview_type,
+            "level": level,
+            "role_family": family,
+            **input_extra,
+        },
+        "expected": {"intended_quality": quality},
+        "notes": "An answer for a person to rate, to compare with the evaluator.",
+        "source": source,
+        "added": "2026-12-29",
+    }
+
+
+def calibration_set(
+    family: str = "software-engineering",
+    *,
+    first: int = 1,
+    qualities: tuple[str, ...] = ("weak", "middling", "strong"),
+    **kwargs: Any,
+) -> list[dict[str, Any]]:
+    """A valid set for one family: one case for each quality, ids from `cal-<first>`."""
+    return [
+        calibration_dict(f"cal-{first + n:03d}", quality=q, family=family, **kwargs)
+        for n, q in enumerate(qualities)
     ]
 
 

@@ -23,6 +23,11 @@ Run from backend/:
     python -m evals.langsmith_upload --dry-run          # show what would be sent, no network
     python -m evals.langsmith_upload                    # every area, latest versions
     python -m evals.langsmith_upload --area retrieval --version 1 --verbose
+    python -m evals.langsmith_upload --check            # compare with LangSmith, change nothing
+
+`--check` only reads. It tells you whether the datasets in LangSmith still match the files:
+cases missing there, cases that differ, examples that are not in the file, and datasets that
+do not exist yet. It exits 1 when it finds any of them, so it can be used in a script.
 
 It reads `LANGSMITH_API_KEY` from the environment or from backend/.env. Without it the
 command prints a note and exits 0, so it is safe in any script. The cases are synthetic
@@ -66,6 +71,18 @@ class Result:
     unchanged: list[str] = field(default_factory=list)
     extra: list[str] = field(default_factory=list)  # in LangSmith, not in the file
     duplicated: list[str] = field(default_factory=list)  # case id seen twice remotely
+    dataset_missing: bool = False  # --check only: LangSmith has no such dataset yet
+
+    @property
+    def in_step(self) -> bool:
+        """True when LangSmith holds exactly what the file holds (read by --check)."""
+        return not (
+            self.dataset_missing
+            or self.created
+            or self.updated
+            or self.extra
+            or self.duplicated
+        )
 
 
 def dataset_name(area: str, version: int) -> str:
@@ -127,6 +144,27 @@ def _remote_by_case_id(
     return found, sorted(set(twice))
 
 
+def _compare(
+    examples: Sequence[Mapping[str, Any]], remote: Mapping[str, Any]
+) -> tuple[list[Mapping[str, Any]], list[tuple[Mapping[str, Any], Any]], list[str]]:
+    """Sort the examples into: not in LangSmith, different there, and the same.
+
+    Used by both `sync` (which then writes) and `check_dataset` (which does not).
+    """
+    missing: list[Mapping[str, Any]] = []
+    changed: list[tuple[Mapping[str, Any], Any]] = []
+    same: list[str] = []
+    for example in examples:
+        current = remote.get(example["case_id"])
+        if current is None:
+            missing.append(example)
+        elif differs(example, current):
+            changed.append((example, current))
+        else:
+            same.append(example["case_id"])
+    return missing, changed, same
+
+
 def sync(
     client: Any,
     name: str,
@@ -146,23 +184,16 @@ def sync(
 
     remote, result.duplicated = _remote_by_case_id(client, dataset.id)
 
-    missing: list[Mapping[str, Any]] = []
-    for example in examples:
-        case_id = example["case_id"]
-        current = remote.get(case_id)
-        if current is None:
-            missing.append(example)
-        elif differs(example, current):
-            client.update_example(
-                current.id,
-                inputs=example["inputs"],
-                outputs=example["outputs"],
-                metadata=example["metadata"],
-                split=example["split"],
-            )
-            result.updated.append(case_id)
-        else:
-            result.unchanged.append(case_id)
+    missing, changed, result.unchanged = _compare(examples, remote)
+    for example, current in changed:
+        client.update_example(
+            current.id,
+            inputs=example["inputs"],
+            outputs=example["outputs"],
+            metadata=example["metadata"],
+            split=example["split"],
+        )
+        result.updated.append(example["case_id"])
 
     if missing:
         client.create_examples(
@@ -176,6 +207,29 @@ def sync(
 
     wanted = {e["case_id"] for e in examples}
     result.extra = sorted(set(remote) - wanted)
+    return result
+
+
+def check_dataset(
+    client: Any, name: str, examples: Sequence[Mapping[str, Any]]
+) -> Result:
+    """Compare the LangSmith dataset `name` with these examples. Only reads.
+
+    In the result, `created` holds the cases LangSmith does not have yet and `updated` the
+    ones that differ from the file: what an upload would create and overwrite.
+    """
+    result = Result(dataset=name)
+    if not client.has_dataset(dataset_name=name):
+        result.dataset_missing = True
+        result.created = [e["case_id"] for e in examples]
+        return result
+
+    dataset = client.read_dataset(dataset_name=name)
+    remote, result.duplicated = _remote_by_case_id(client, dataset.id)
+    missing, changed, result.unchanged = _compare(examples, remote)
+    result.created = [e["case_id"] for e in missing]
+    result.updated = [e["case_id"] for e, _ in changed]
+    result.extra = sorted(set(remote) - {e["case_id"] for e in examples})
     return result
 
 
@@ -205,6 +259,36 @@ def describe(result: Result, *, verbose: bool) -> str:
     if result.duplicated:
         lines.append(
             f"  Warning: more than one example for the same case id: "
+            f"{', '.join(result.duplicated)}. Delete the copies in LangSmith."
+        )
+    return "\n".join(lines)
+
+
+def describe_check(result: Result, *, verbose: bool) -> str:
+    """The summary printed for one dataset by --check."""
+    if result.dataset_missing:
+        return (
+            f"{result.dataset}: not in LangSmith yet "
+            f"({len(result.created)} examples would be created)"
+        )
+    if result.in_step:
+        return f"{result.dataset}: in step with the file ({len(result.unchanged)} examples)"
+    lines = [
+        f"{result.dataset}: {len(result.created)} missing from LangSmith, "
+        f"{len(result.updated)} different from the file, "
+        f"{len(result.unchanged)} the same"
+    ]
+    if verbose:
+        for label, ids in (("missing", result.created), ("different", result.updated)):
+            lines.extend(f"  {label} {i}" for i in ids)
+    if result.extra:
+        lines.append(
+            f"  In LangSmith but not in the file: {', '.join(result.extra)}. An upload "
+            "leaves these alone; delete them in LangSmith if they should go."
+        )
+    if result.duplicated:
+        lines.append(
+            f"  More than one example for the same case id: "
             f"{', '.join(result.duplicated)}. Delete the copies in LangSmith."
         )
     return "\n".join(lines)
@@ -243,10 +327,17 @@ def _make_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version", type=int, help="a version number (default: latest)"
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--dry-run",
         action="store_true",
         help="show what would be sent. No network, no key needed.",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="compare LangSmith with the files and change nothing. Needs the key. "
+        "Exits 1 when they differ.",
     )
     parser.add_argument(
         "--verbose", action="store_true", help="list each case created or updated"
@@ -260,7 +351,8 @@ def main(
     client_factory: Callable[[], Any] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> int:
-    """Exit 0: done, or nothing to do without a key. 1: a problem. 2: bad arguments."""
+    """Exit 0: done, or nothing to do without a key. 1: a problem (with --check, also
+    LangSmith differing from the files). 2: bad arguments."""
     args = _make_parser().parse_args(argv)
     if environ is None:
         _load_env()
@@ -298,8 +390,12 @@ def main(
         return 0
 
     if not environ.get(KEY_NAME):
-        print(f"{KEY_NAME} is not set, so nothing was uploaded.")
+        done = "checked" if args.check else "uploaded"
+        print(f"{KEY_NAME} is not set, so nothing was {done}.")
         return 0
+
+    if args.check:
+        return _run_check(prepared, client_factory, verbose=args.verbose)
 
     try:
         client = (client_factory or make_client)()
@@ -327,6 +423,42 @@ def main(
             file=sys.stderr,
         )
         return 1
+    return 0
+
+
+def _run_check(
+    prepared: Sequence[tuple[str, Path, list[dict[str, Any]]]],
+    client_factory: Callable[[], Any] | None,
+    *,
+    verbose: bool,
+) -> int:
+    """--check: print how each dataset compares with its file. 1 if any differs."""
+    differing = 0
+    try:
+        client = (client_factory or make_client)()
+        for name, _path, examples in prepared:
+            result = check_dataset(client, name, examples)
+            print(describe_check(result, verbose=verbose))
+            if not result.in_step:
+                differing += 1
+    except UploadError as exc:
+        print(f"Check failed: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # LangSmith or the network; report it, do not dump a trace
+        print(
+            f"Check failed: {type(exc).__name__}: {exc}\nNothing was changed.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if differing:
+        print(
+            f"{differing} of {len(prepared)} datasets differ from the files. "
+            "`python -m evals.langsmith_upload` creates the missing examples and "
+            "overwrites the different ones. It never deletes."
+        )
+        return 1
+    print(f"All {len(prepared)} datasets are in step with the files.")
     return 0
 
 

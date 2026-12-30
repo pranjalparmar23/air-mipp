@@ -1,6 +1,6 @@
 # Universal interviews and learning (all roles, all users)
 
-**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Task 8 (the interview setup screen) is built, all 6 steps (Decision 8). Task 9 (the roadmap for any field) is built, all 6 steps (Decision 9). Task 10 (the "no resume yet" path) is built, all 5 steps (Decision 10). Task 11 (the recruiter side for non-technical JDs) is built, all 5 steps (Decision 11). Task 12 (the i18n scaffold and the Hindi pilot) is built, all 6 steps (Decision 12). Task 13 (the accessibility audit of the candidate screens) is built, all 6 steps (Decision 13). Task 14 (fairness and safety checks) is built, all 6 steps (Decision 14). Task 15 (the content coverage matrix) is built, all 6 steps (Decision 15). Task 16 (judge calibration) is built except its human part: the rating of the 60 answers and the first real run are not done (Decision 16, P9-72). Task 17 (end-to-end QA) is built except its real runs and the manual checks: the 36 interviews have not been played against the real app, and nothing has been looked at on a phone, with a microphone or in Hindi (Decision 17, P9-78). Task 18 follows.
+**Status:** Phase 9 started 2026-12-20. Task 1 (the role-family and seniority registry) is built. Task 2 (the skills taxonomy) is built and measured (Decision 2). Task 3 (domain-neutral prompts) is built, all 4 steps (Decision 3). Task 4 (the interview-type registry) is built, all 3 steps (Decision 4). Task 5 (the interview set-up and the start endpoint) is built, all 4 steps (Decision 5). Task 6 (per-type rubrics and the evaluator) is built, all 6 steps (Decision 6). Task 7 (the interviewer and its guides) is built, all 6 steps (Decision 7). Task 8 (the interview setup screen) is built, all 6 steps (Decision 8). Task 9 (the roadmap for any field) is built, all 6 steps (Decision 9). Task 10 (the "no resume yet" path) is built, all 5 steps (Decision 10). Task 11 (the recruiter side for non-technical JDs) is built, all 5 steps (Decision 11). Task 12 (the i18n scaffold and the Hindi pilot) is built, all 6 steps (Decision 12). Task 13 (the accessibility audit of the candidate screens) is built, all 6 steps (Decision 13). Task 14 (fairness and safety checks) is built, all 6 steps (Decision 14). Task 15 (the content coverage matrix) is built, all 6 steps (Decision 15). Task 16 (judge calibration) is built except its human part: the rating of the 60 answers and the first real run are not done (Decision 16, P9-72). Task 17 (end-to-end QA) is built except its real runs and the manual checks: the 36 interviews have not been played against the real app, and nothing has been looked at on a phone, with a microphone or in Hindi (Decision 17, P9-78). Task 18 (the user guides and the README API table) is built, all 5 steps; nobody has yet read the guides next to the real screens (Decision 18, P9-84).
 **Owner:** Dev Lead. **Related:** `docs/architecture/knowledge-layer.md` (the tags the registry maps to), `docs/architecture/voice.md` (voice on and off in the interview setup).
 
 This page records how the platform stops assuming a software engineer. It grows one decision per task, like `knowledge-layer.md` and `voice.md`. Everything runs on the **Groq free tier** and local code; no paid service is used.
@@ -26,6 +26,7 @@ This page records how the platform stops assuming a software engineer. It grows 
 | 15 | Content coverage matrix | **Documents are counted per role family and interview type, as distinct documents and not chunks,** with at least **3** a cell (1 or 2 is thin, none is a gap). A type's cell counts the documents of its family whose content type the type uses; `technical` with `case` and `behavioral` with `phone-screen` share material and are listed together. **No `interview_type` tag is added to chunks** (P9-17 settled). Cells a type is not usually asked for are counted but not judged, and `general` documents are shown apart. Read with `python -m app.rag.coverage_report`, through the admin-only `GET /api/admin/knowledge/coverage`, and on a **new admin page** (`/admin`, the first admin screen). **First real count (2026-12-27): 44 documents, all software engineering; 1 cell enough, 4 thin, 71 empty (P9-66).** |
 | 16 | Judge calibration | **A person's ratings of invented answers are the yardstick, and the evaluator is compared with them by the average and signed size of the gap and by rank agreement.** 60 one-question answers (5 for each of the 12 families, weak to strong) are rated blind on every dimension in a CSV sheet that stays on the owner's computer; the person's overall is worked out in code the way the app does it. The runner scores each rated answer twice (the second time only to measure noise) with the evaluator as the app calls it. **No pass mark until the first reviewed run, and the ratings have not been made yet (P9-72).** |
 | 17 | End-to-end QA | **A script plays 36 interviews (12 families times 3 interview types, all 8 types, all 6 levels, voice flagged on in half) through the real HTTP API with typed answers, and checks every reply; a manual checklist covers voice, mobile and Hindi.** One throwaway candidate with no resume signs in for each run. A wrong reply is a `fail`, a slow one a `warn`; nothing is retried and three broken interviews in a row stop the run. Results go to a CSV. Run `python -m evals.run_qa --per-family 1` first, then `--skip-first 1`. **Not run yet on the real app (P9-78).** |
+| 18 | User guides and the README | **Four plain-language guides in `docs/guides/` (freshers, career changers, experienced people, recruiters), written from the real screen words, the registries and the code, and a README that lists all 36 endpoints in a table.** The guides promise no outcome, say the scores come from an AI, and say what a recruiter can see about a candidate. **`tests/unit/test_docs.py` fails if the README table and the API reference index disagree, or if a link in the README or a guide points at nothing.** Nobody has read the guides on the real screens yet (P9-84), and **a recruiter can see a candidate's latest mock interview score without the candidate being told on screen (P9-85).** |
 
 ## Decision 1: the role-family and seniority registry (Task 1)
 
@@ -1347,6 +1348,72 @@ For a person with Postgres, Redis and the backend running as usual (a real Groq 
 | 4 of 5 | This page and the open items P9-78 to P9-83; the `--skip-first` option, added so the other 24 can be run without playing the first 12 again. **Done 2026-12-29** |
 | 5 of 5 | The real runs (A) and the manual checks (B, C, D). **Not done: waits for the owner** (P9-78) |
 
+## Decision 18: user guides and the README (Task 18)
+
+**Status:** built 2026-12-30, all 5 steps: the guides for freshers and career changers, the guides for experienced people and recruiters, the README, the docs test, and this page. **What is not done:** nobody except the author has read the guides, and nobody has compared them with the real screens (P9-84). The tracker asked for "user guides (fresher, career changer, experienced, recruiter) + README / API table", and for the README API table to show the new endpoints.
+
+### The problem
+
+Phase 9 changed the app for every kind of user: twelve fields, six levels, eight interview types, a "no resume yet" path, voice and a Hindi interface. The README still described the app of Phase 5. It had no table of endpoints, a folder tree that left out half of `backend/app`, and a roadmap that said Phase 8 was "Planned". A new user had nothing that said what to do first, and a recruiter had nothing that said what a ranking or a verdict means.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where the guides live | **`docs/guides/`, one Markdown file for each kind of reader:** `fresher.md`, `career-changer.md`, `experienced.md`, `recruiter.md`. | The tracker names these four. Plain Markdown opens on GitHub and needs no new tool. |
+| b | How they are built | **The fresher guide is the full walk-through. The other two candidate guides link to it and cover only what is different at their level.** A guide links only to another guide. | A step that is written once cannot disagree with itself. The README links all four. |
+| c | The words | **The labels in bold are the words of the English catalog (`frontend/src/i18n/locales/en.ts`).** The interview types, their question ranges and minutes, the levels and their years come from `interview_types.yaml` and `roles.yaml`. The recruiter numbers come from `recommendation_agent.py` and the API reference. | A guide that says "Start interview" when the button says "Start interview" is easy to follow. Numbers that are copied by hand go wrong; these were read from the files. |
+| d | What the guides promise | **No outcome.** Each says the scores and feedback come from an AI and are advice. The recruiter guide opens with the decision-support notice, says the app never hires, rejects or shortlists, and says the weights are a judgement not yet checked against hiring decisions (P9-41). | The guides must not claim more than Decision 14 and Decision 16 allow. |
+| e | What a recruiter can see | **The guides say it.** `RecruiterService._interview_scores` gives each candidate's latest usable overall score from any mock interview, for any role, to a recruiter who ranks a candidate with a parsed resume. The candidate guides have a short "Who can see your results" section, and the recruiter guide says the score comes from practice, is tied to no job, and that "No interview" says nothing about the candidate. **No code was changed.** | Found while writing. A guide that left it out would hide it. Whether the app should tell the candidate on screen, or ask first, is a product decision (P9-85). |
+| f | The README table | **A section "The API": eight groups (system, accounts, candidate resumes and jobs, analysis, mock interviews, voice, recruiter, admin), three columns (method, path, what it does), and the same total line as the reference.** The three admin placeholders say so. The API reference stays the master and the README links to it. | A reader sees every endpoint at once without opening a 1,300-line page. |
+| g | The rest of the README | **"What you can do" gains the typed profile, the interview types, voice and the admin page. The folder tree lists the folders that were missing and the new `docs/guides/`. "Learn more" lists the four guides and the design pages. The roadmap shows Phase 8 as Done and Phase 9 as In progress. "Run it" is unchanged.** | The README says what the app does now. The roadmap table has no column for what is not checked yet (P9-87). |
+| h | The guard | **`backend/tests/unit/test_docs.py` (34 tests).** The README endpoint rows must be the same set as the rows of the API reference index (method and path), with no row twice and with the same "Total: N endpoints" line in both; the README must link every file in `docs/guides/`; every relative link in the README and the guides must point at a file that exists. The parsing is tested on small samples. | Adding an endpoint to the reference and not to the README now fails the build, as the API reference's own rule ("keep it updated") could not. |
+| i | Language | **English only.** | The Hindi catalog is a draft (P9-48) and the interview is English (P9-49). A Hindi guide for screens that nobody has read in Hindi would add a second unchecked text. |
+| j | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change. `docs/api/api-reference.md` is unchanged. | This is documentation. |
+
+### What it does not do yet
+
+- **The guides have not met a real reader or the real screens** (P9-84). The words come from the code; the order of the clicks (for example "select a pairing, then Analyze") comes from reading the screens' code, not from using them.
+- **Only the README table and the links are guarded.** If a button is renamed, a guide that quotes it stays wrong until a person notices (P9-84).
+- **Candidates are not told on screen that a recruiter can see their latest mock interview score** (P9-85).
+- **The README has no route for running the backend outside Docker** (P9-86), and its roadmap does not show what is unchecked (P9-87).
+- **No screenshots, no Hindi, no printable version.**
+
+### How it is checked
+
+- **Backend, new tests (34):** `test_docs.py`: the parsers on samples (rows, totals, headings, links, fenced code, web and same-page links, titles), then the real README, API reference and guides.
+- **Mutation-checked.** 17 breaks of the docs (a row dropped, added or repeated, a method or path changed, a total changed, a heading renamed, a link broken, a guide removed or left unlinked) each made the right test fail. 36 breaks of the test's own helpers: the first round left 4 alive and a test was added for each (a row with no closing bar, a row that is not at the start of its line, a total without the word "endpoints", a total in the middle of a line). The ones that remain are checks switched off; each was then shown to fail when its own break of the docs was made.
+- **The facts in the guides were read from the code.** The panel and board interviewers' names come from `panel.yaml` and `board.yaml`. A first draft said a panel question starts with the member's name; the model is told to write no speaker name, so the sentence was removed.
+- **Not checked:** a real reader, the real screens, and how the README tables look on GitHub.
+
+### Limits
+
+- **The guides describe the app on 2026-12-30.** Phase 10 to 13 will change screens (Phase 13 is "Interface polish").
+- **The recruiter guide's numbers are the rules of the code,** not a promise that they are right (P9-41, P9-43).
+- **The README roadmap statuses are the owner's choice,** not a measurement.
+
+### Manual check
+
+For a person who has not used the app, and one who has. Write the result of every numbered step as a row in a CSV (columns: step, who, result, note), and write any failure down as a new open item.
+
+1. Give a student or a recent graduate **only** `docs/guides/fresher.md`, a running app and nothing else. Ask them to reach the feedback screen. Write down every place where they stop, read again or ask, and every word in the guide that is not on their screen.
+2. The same with someone who works, and `docs/guides/career-changer.md`: can they tell what to type under "Years of relevant work", and which field and level to choose?
+3. The same with someone senior, and `docs/guides/experienced.md`: they take a panel interview. Do the questions, the minutes and the three interviewer roles in the guide match the setup screen and what they hear?
+4. The same with someone who hires, and `docs/guides/recruiter.md`: upload a job description, rank, open one candidate. Work out the combined score of that candidate by hand with the rule in the guide (60% resume match, 40% interview score times 10) and compare it with the screen.
+5. For each guide, list every word in bold that names a button, tab, field or heading, and check that it is on the real screen. Write one row for each word.
+6. **Who can see your results.** With a candidate who uploaded a resume and finished a mock interview, rank them as a recruiter: the interview score is shown. With a candidate who only typed a profile, they are not in the list. Both statements are in the guides.
+7. Open `README.md` on GitHub: the tables render, the grouped endpoint tables are readable on a phone, and every link opens its page.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 5 | `docs/guides/fresher.md` and `docs/guides/career-changer.md`. **Done 2026-12-30** (1 commit) |
+| 2 of 5 | `docs/guides/experienced.md` and `docs/guides/recruiter.md`. **Done 2026-12-30** (1 commit) |
+| 3 of 5 | `README.md`: the API table, the guides, the folder tree and the roadmap. **Done 2026-12-30** (1 commit) |
+| 4 of 5 | `backend/tests/unit/test_docs.py`. **Done 2026-12-30** (1 commit) |
+| 5 of 5 | This page, the open items P9-84 to P9-87 and the manual check. **Done 2026-12-30** |
+
 ## Map of the remaining tasks
 
 | Task | What | Uses the registry for |
@@ -1367,7 +1434,7 @@ For a person with Postgres, Redis and the backend running as usual (a real Groq 
 | 15 | Content coverage matrix. **Done 2026-12-27** (Decision 15) | the recommended families and the content types of each type |
 | 16 | Judge calibration. **Built 2026-12-29 except the ratings and the first run** (Decision 16, P9-72) | the rubrics and the interview types of each answer |
 | 17 | End-to-end QA. **Built 2026-12-29 except the real runs and the manual checks** (Decision 17, P9-78) | the families, types and levels of the matrix; the rubrics and interviewer guides in the checks |
-| 18 | Docs: user guides and the README API table | the same lists and filters |
+| 18 | Docs: user guides and the README API table. **Done 2026-12-30** (Decision 18) | none: the guides read the registries by hand, the README table is checked against the API reference |
 
 ## Open items
 
@@ -1456,6 +1523,10 @@ For a person with Postgres, Redis and the backend running as usual (a real Groq 
 | P9-81 | **QA candidates stay in the database, and the frontend cannot reach the API from another device without settings.** Each run registers one `qa-<random>@example.com` candidate with its sessions; no endpoint in the API reference deletes a candidate, so a person removes them from the local database by hand. For the phone test the frontend's `VITE_API_URL` (default `http://localhost:8000/api`) and the backend's `ALLOWED_ORIGINS` must be changed, and the backend must listen on the network. | After each run, and the phone test |
 | P9-82 | **The Hindi run shows that the app copes, not that it is fair to Hindi.** The interview is English only (P9-49), the Hindi catalog is a draft (P9-48), and the fairness set has no Hindi pair, so a typed Hindi answer may be scored low as "unclear" and nothing says whether that is right. The probe checks that the interview goes on and the feedback has its usual shape. | When Hindi answers are allowed in the interview |
 | P9-83 | **One run is one sample, and runs are not compared.** The model is not the same on two runs, so a pass means this run's replies were right. The CSV of one run is not compared with the CSV of another (the fairness and calibration runners have `--compare`; this one has not), and a failing check on one run can pass on the next. | When the QA is run again after a change |
+| P9-84 | **The guides were written from the code, and nobody has read them next to the real screens.** The bold words are the catalog's, the numbers come from the registries and the rules, but the order of the clicks and the layout were read from the screens' code. When a button is renamed, a guide that quotes it stays wrong: only the README table and the links are guarded. Fix: do the manual check of Decision 18, and add a test that every bold label in the guides is a value in `locales/en.ts`. The guides have no screenshots, no Hindi, and describe the app of 2026-12-30. | Before real candidates or recruiters use the app, and when Phase 13 changes the screens |
+| P9-85 | **A candidate is not told on screen that a recruiter can see their latest mock interview score.** `RecruiterService._interview_scores` gives each candidate's latest usable overall score, from any interview and any role, to a recruiter who ranks a candidate with a parsed resume. The setup, interview and feedback screens say nothing about it, there is no consent, and the candidate cannot choose which score is shown (the latest one, good or bad). Only the guides say it (Decision 18 e). The score is also from practice, in an interview the recruiter did not set. Options: a notice on the setup and feedback screens; a "share my mock interview score with recruiters" choice, off by default; or stop attaching it. A product and privacy decision, not made. | Before real candidates use the app, and Phase 11 |
+| P9-86 | **The README has only the all-in-Docker way to run the app.** A developer who runs the backend in a venv with `uvicorn` needs only the databases (`docker compose -f docker/docker-compose.yml up postgres redis chromadb`) and must stop the `backend` container. If both run, Docker holds port 8000 (on IPv6, where `localhost` points first on a Mac) and the browser gets `ERR_CONNECTION_RESET` while the venv server logs nothing. Seen 2026-12-30. Fix: a short section in "Run it", or a compose profile so a plain `up` does not start the backend. | Any time |
+| P9-87 | **The README roadmap does not show what is unchecked.** It says Phase 8 is Done and Phase 9 In progress, but the voice checks in a real browser and with a real microphone, the real QA runs (P9-78) and the calibration ratings (P9-72) are postponed until after Phase 13, and the table has no column for that. | When Phase 9 is called done |
 
 ## Changelog
 
@@ -1512,3 +1583,6 @@ For a person with Postgres, Redis and the backend running as usual (a real Groq 
 | 2026-12-29 | Task 16, step 6 of 6: Decision 16 with the manual check, P9-21 updated, open items P9-72 to P9-77 added, the map and the status line updated. **Step 5 (the ratings and the first run) is not done.** Task 16 is built except its human part |
 | 2026-12-29 | Task 17, steps 1 to 3 of 5: the QA matrix (`evals/qa_matrix.py`: 36 interviews, 12 families times 3 types), the reply checks (`evals/qa_checks.py`) and the runner (`evals/run_qa.py`, with a fake app for its tests) |
 | 2026-12-29 | Task 17, step 4 of 5: Decision 17 with the manual check, the `--skip-first` option, the map and the status line updated, open items P9-78 to P9-83 added. **Step 5 (the real runs and the manual checks) is not done.** Task 17 is built except its runs |
+| 2026-12-30 | Task 18, steps 1 and 2 of 5: the four user guides (`docs/guides/`: fresher, career changer, experienced, recruiter), written from the English catalog, the registries and the recommendation rules |
+| 2026-12-30 | Task 18, steps 3 and 4 of 5: the README (a table of all 36 endpoints, the guides, the folder tree, the roadmap) and `tests/unit/test_docs.py` (34 tests: README table against the API index, every link in the README and the guides) |
+| 2026-12-30 | Task 18, step 5 of 5: Decision 18 with the manual check, the map and the status line updated, open items P9-84 to P9-87 added. Task 18 is complete; the guides have not been read on the real screens |

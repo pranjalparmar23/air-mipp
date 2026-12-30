@@ -1,0 +1,4 @@
+{
+  "note": "Fingerprints of frozen golden-set versions. Written by `python -m evals.freeze` and checked by tests/unit/evals/test_freeze.py. Do not edit by hand: a frozen version is never edited, a change becomes the next version.",
+  "frozen": {}
+}

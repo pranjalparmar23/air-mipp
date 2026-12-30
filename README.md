@@ -315,6 +315,7 @@ air-mipp/
 | [Knowledge layer](docs/architecture/knowledge-layer.md) | How the AI's reference material is stored and found |
 | [MCP gateway](docs/architecture/mcp.md) | How the app connects to outside tools safely |
 | [Tracing](docs/architecture/tracing.md) | How AI calls are tracked with LangSmith |
+| [Evaluation](docs/architecture/evaluation.md) | How the AI is tested, and how the test sets are kept safe |
 | [Skills](docs/architecture/skills.md) | The helper skills used while developing |
 | [Attribution](docs/attribution.md) | Credits and licences for outside material |
 

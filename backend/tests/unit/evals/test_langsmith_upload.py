@@ -16,8 +16,10 @@ from evals.langsmith_upload import (
     Result,
     UploadError,
     build_example,
+    check_dataset,
     dataset_name,
     describe,
+    describe_check,
     differs,
     main,
     sync,
@@ -89,6 +91,30 @@ class FakeClient:
 
     def only(self, name):
         return list(self.examples_of(name).values())
+
+
+class ReadOnlyClient(FakeClient):
+    """A client that fails the test if anything is written. Reads are recorded."""
+
+    def has_dataset(self, *, dataset_name):
+        self.calls.append(("has_dataset", dataset_name))
+        return super().has_dataset(dataset_name=dataset_name)
+
+    def create_dataset(self, *args, **kwargs):
+        raise AssertionError("a check must not create a dataset")
+
+    def create_examples(self, **kwargs):
+        raise AssertionError("a check must not create examples")
+
+    def update_example(self, *args, **kwargs):
+        raise AssertionError("a check must not update an example")
+
+
+def read_only_copy_of(client):
+    """A ReadOnlyClient that holds what `client` holds."""
+    copy = ReadOnlyClient()
+    copy.datasets, copy.store = client.datasets, client.store
+    return copy
 
 
 def examples_for(*cases):
@@ -308,6 +334,165 @@ def test_two_datasets_do_not_share_examples():
     assert result.created == ["ret-001"]
 
 
+# ── checking without writing ─────────────────────────────────
+
+
+def test_a_dataset_that_does_not_exist_yet_is_reported_and_not_created():
+    client = ReadOnlyClient()
+    result = check_dataset(
+        client, "air-mipp-retrieval-v1", examples_for(retrieval_case("ret-001"))
+    )
+    assert result.dataset_missing is True
+    assert result.created == ["ret-001"]
+    assert result.in_step is False
+    assert client.datasets == {}
+    assert client.calls == [("has_dataset", "air-mipp-retrieval-v1")]
+
+
+def test_a_dataset_that_matches_the_file_is_in_step():
+    client = FakeClient()
+    examples = examples_for(retrieval_case("ret-001"), retrieval_case("ret-002"))
+    do_sync(client, examples)
+    client.calls.clear()
+    result = check_dataset(client, "air-mipp-retrieval-v1", examples)
+    assert result.in_step is True
+    assert result.unchanged == ["ret-001", "ret-002"]
+    assert result.created == result.updated == result.extra == result.duplicated == []
+    assert result.dataset_missing is False
+    assert client.calls == []
+
+
+def test_a_case_that_is_not_in_langsmith_is_reported_and_not_created():
+    client = FakeClient()
+    do_sync(client, examples_for(retrieval_case("ret-001")))
+    client.calls.clear()
+    result = check_dataset(
+        client,
+        "air-mipp-retrieval-v1",
+        examples_for(retrieval_case("ret-001"), retrieval_case("ret-002")),
+    )
+    assert result.created == ["ret-002"] and result.unchanged == ["ret-001"]
+    assert result.in_step is False
+    assert len(client.only("air-mipp-retrieval-v1")) == 1
+    assert client.calls == []
+
+
+def test_a_case_that_differs_is_reported_and_not_overwritten():
+    client = FakeClient()
+    do_sync(client, examples_for(retrieval_case("ret-001")))
+    client.calls.clear()
+    changed = retrieval_case("ret-001", expected={"relevant_keywords": ["graphs"]})
+    result = check_dataset(client, "air-mipp-retrieval-v1", examples_for(changed))
+    assert result.updated == ["ret-001"] and result.created == []
+    assert result.in_step is False
+    (stored,) = client.only("air-mipp-retrieval-v1")
+    assert stored.outputs["relevant_keywords"] == ["dynamic programming"]
+    assert client.calls == []
+
+
+def test_an_example_that_is_not_in_the_file_makes_the_check_differ():
+    client = FakeClient()
+    do_sync(client, examples_for(retrieval_case("ret-001"), retrieval_case("ret-002")))
+    result = check_dataset(
+        client, "air-mipp-retrieval-v1", examples_for(retrieval_case("ret-001"))
+    )
+    assert result.extra == ["ret-002"]
+    assert result.in_step is False
+    assert len(client.only("air-mipp-retrieval-v1")) == 2
+
+
+def test_a_case_id_seen_twice_makes_the_check_differ():
+    client = FakeClient()
+    (example,) = examples_for(retrieval_case("ret-001"))
+    do_sync(client, [example])
+    dataset = client.datasets["air-mipp-retrieval-v1"]
+    client.store[dataset.id][uuid.uuid4()] = remote_of(example)
+    result = check_dataset(client, "air-mipp-retrieval-v1", [example])
+    assert result.duplicated == ["ret-001"] and result.unchanged == ["ret-001"]
+    assert result.in_step is False
+
+
+def test_an_example_added_by_hand_without_a_case_id_does_not_make_the_check_differ():
+    client = FakeClient()
+    (example,) = examples_for(retrieval_case("ret-001"))
+    do_sync(client, [example])
+    dataset = client.datasets["air-mipp-retrieval-v1"]
+    client.store[dataset.id][uuid.uuid4()] = SimpleNamespace(
+        id=uuid.uuid4(), inputs={}, outputs={}, metadata={"note": "by hand"}
+    )
+    assert check_dataset(client, "air-mipp-retrieval-v1", [example]).in_step is True
+
+
+def test_the_check_and_the_upload_agree_on_what_differs():
+    client = FakeClient()
+    do_sync(client, examples_for(retrieval_case("ret-001"), retrieval_case("ret-002")))
+    wanted = examples_for(
+        retrieval_case("ret-001", expected={"relevant_keywords": ["graphs"]}),
+        retrieval_case("ret-002"),
+        retrieval_case("ret-003"),
+    )
+    checked = check_dataset(client, "air-mipp-retrieval-v1", wanted)
+    uploaded = do_sync(client, wanted)
+    assert checked.created == uploaded.created == ["ret-003"]
+    assert checked.updated == uploaded.updated == ["ret-001"]
+    assert checked.unchanged == uploaded.unchanged == ["ret-002"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"created": ["a"]},
+        {"updated": ["a"]},
+        {"extra": ["a"]},
+        {"duplicated": ["a"]},
+        {"dataset_missing": True},
+    ],
+)
+def test_any_one_difference_means_not_in_step(change):
+    assert Result("ds", unchanged=["b"], **change).in_step is False
+
+
+def test_a_result_with_only_unchanged_examples_is_in_step():
+    assert Result("ds", unchanged=["a", "b"]).in_step is True
+
+
+def test_describe_check_a_dataset_that_does_not_exist():
+    result = Result("ds", created=["a", "b"], dataset_missing=True)
+    assert (
+        describe_check(result, verbose=False)
+        == "ds: not in LangSmith yet (2 examples would be created)"
+    )
+
+
+def test_describe_check_a_dataset_in_step():
+    result = Result("ds", unchanged=["a", "b", "c"])
+    assert (
+        describe_check(result, verbose=False)
+        == "ds: in step with the file (3 examples)"
+    )
+
+
+def test_describe_check_counts_what_differs():
+    result = Result("ds", created=["a"], updated=["b", "c"], unchanged=["d"])
+    text = describe_check(result, verbose=False)
+    assert text == "ds: 1 missing from LangSmith, 2 different from the file, 1 the same"
+
+
+def test_describe_check_lists_the_cases_only_when_verbose():
+    result = Result("ds", created=["a"], updated=["b"])
+    assert "  missing a" not in describe_check(result, verbose=False)
+    text = describe_check(result, verbose=True)
+    assert "  missing a" in text and "  different b" in text
+
+
+def test_describe_check_says_what_to_do_about_extras_and_duplicates():
+    result = Result("ds", extra=["x", "y"], duplicated=["z"])
+    text = describe_check(result, verbose=False)
+    assert "In LangSmith but not in the file: x, y." in text
+    assert "An upload leaves these alone; delete them in LangSmith" in text
+    assert "More than one example for the same case id: z." in text
+
+
 # ── the printed summary ──────────────────────────────────────
 
 
@@ -489,6 +674,153 @@ def test_a_bad_argument_exits_two(datasets):
     with pytest.raises(SystemExit) as stopped:
         run(["--area", "ats"], FakeClient())
     assert stopped.value.code == 2
+
+
+# ── main: --check ────────────────────────────────────────────
+
+
+def never():
+    raise AssertionError("a client was made")
+
+
+def test_check_without_a_key_checks_nothing_and_is_not_an_error(datasets, capsys):
+    code = run(["--check"], environ={}, factory=never)
+    assert code == 0
+    assert (
+        "LANGSMITH_API_KEY is not set, so nothing was checked."
+        in capsys.readouterr().out
+    )
+
+
+def test_check_with_an_empty_key_counts_as_no_key(datasets, capsys):
+    assert run(["--check"], environ={"LANGSMITH_API_KEY": ""}, factory=never) == 0
+    assert "so nothing was checked" in capsys.readouterr().out
+
+
+def test_check_after_an_upload_finds_everything_in_step(datasets, capsys):
+    client = FakeClient()
+    run([], client)
+    capsys.readouterr()
+    reader = read_only_copy_of(client)
+    code = run(["--check"], reader)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "air-mipp-retrieval-v1: in step with the file (2 examples)" in out
+    assert "air-mipp-roadmap-v1: in step with the file (1 examples)" in out
+    assert "air-mipp-calibration-v1: in step with the file (3 examples)" in out
+    assert "All 5 datasets are in step with the files." in out
+    assert [c[0] for c in reader.calls] == ["has_dataset"] * 5
+
+
+def test_check_before_any_upload_exits_one_and_creates_nothing(datasets, capsys):
+    client = ReadOnlyClient()
+    code = run(["--check"], client)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert (
+        "air-mipp-retrieval-v1: not in LangSmith yet (2 examples would be created)"
+        in out
+    )
+    assert "5 of 5 datasets differ from the files." in out
+    assert "It never deletes." in out
+    assert client.datasets == {}
+
+
+def test_check_reports_a_changed_file_and_leaves_langsmith_as_it_was(datasets, capsys):
+    client = FakeClient()
+    run([], client)
+    capsys.readouterr()
+    path = datasets / "knowledge" / "retrieval.v1.jsonl"
+    rows = [
+        retrieval_dict("ret-001", expected={"relevant_keywords": ["graphs"]}),
+        retrieval_dict("ret-002", split="test"),
+        retrieval_dict("ret-003"),
+    ]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    reader = read_only_copy_of(client)
+    code = run(["--check", "--verbose"], reader)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert (
+        "air-mipp-retrieval-v1: 1 missing from LangSmith, 1 different from the file, "
+        "1 the same" in out
+    )
+    assert "  missing ret-003" in out and "  different ret-001" in out
+    assert "air-mipp-roadmap-v1: in step with the file" in out
+    assert "1 of 5 datasets differ from the files." in out
+    stored = {e.metadata["case_id"]: e for e in client.only("air-mipp-retrieval-v1")}
+    assert set(stored) == {"ret-001", "ret-002"}
+    assert stored["ret-001"].outputs["relevant_keywords"] == ["dynamic programming"]
+
+
+def test_check_reports_an_example_that_the_file_no_longer_has(datasets, capsys):
+    client = FakeClient()
+    run([], client)
+    capsys.readouterr()
+    path = datasets / "knowledge" / "retrieval.v1.jsonl"
+    path.write_text(json.dumps(retrieval_dict("ret-001")) + "\n", encoding="utf-8")
+
+    code = run(["--check"], read_only_copy_of(client))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "In LangSmith but not in the file: ret-002." in out
+    assert len(client.only("air-mipp-retrieval-v1")) == 2
+
+
+def test_check_one_area_asks_about_that_dataset_only(datasets, capsys):
+    client = FakeClient()
+    run([], client)
+    capsys.readouterr()
+    reader = read_only_copy_of(client)
+    assert run(["--check", "--area", "roadmap"], reader) == 0
+    assert reader.calls == [("has_dataset", "air-mipp-roadmap-v1")]
+    assert "All 1 datasets are in step with the files." in capsys.readouterr().out
+
+
+def test_check_a_broken_dataset_stops_before_a_client_is_made(datasets, capsys):
+    path = datasets / "roadmap" / "links.v1.jsonl"
+    path.write_text(json.dumps(roadmap_dict(split="x")) + "\n", encoding="utf-8")
+    code = run(["--check"], factory=never)
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "roadmap: PROBLEMS" in err and "links.v1.jsonl:1" in err
+
+
+def test_check_cannot_be_combined_with_dry_run(datasets):
+    with pytest.raises(SystemExit) as stopped:
+        run(["--check", "--dry-run"], FakeClient())
+    assert stopped.value.code == 2
+
+
+def test_a_langsmith_error_during_a_check_exits_one_and_says_nothing_changed(
+    datasets, capsys
+):
+    class Broken(ReadOnlyClient):
+        def has_dataset(self, **kwargs):
+            raise RuntimeError("403 forbidden")
+
+    code = run(["--check"], Broken())
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "Check failed: RuntimeError: 403 forbidden" in err
+    assert "Nothing was changed." in err
+
+
+def test_an_upload_error_from_the_factory_during_a_check_exits_one(datasets, capsys):
+    def factory():
+        raise UploadError("the langsmith package is not installed")
+
+    assert run(["--check"], factory=factory) == 1
+    assert (
+        "Check failed: the langsmith package is not installed"
+        in capsys.readouterr().err
+    )
+
+
+def test_a_plain_upload_still_says_uploaded_without_a_key(datasets, capsys):
+    run([], environ={}, factory=never)
+    assert "so nothing was uploaded." in capsys.readouterr().out
 
 
 def test_the_key_name_is_the_one_the_documentation_gives():

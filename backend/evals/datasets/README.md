@@ -8,7 +8,7 @@ Part of Phase 10, tasks 3 and 4. Related: `backend/evals/cases.py` (the case for
 
 | Area | File | Case ids | What it tells us | Runner | Added in |
 |---|---|---|---|---|---|
-| `retrieval` | `knowledge/retrieval.v<N>.jsonl` | `ret-001` | Does search still find the right pages, and nothing when nothing fits? | `evals.run_retrieval`, `evals.run --suite retrieval` | Phase 7, task 13 |
+| `retrieval` | `knowledge/retrieval.v<N>.jsonl` | `ret-001` | Does search still find the right pages, and nothing when nothing fits? | `evals.run_retrieval` | Phase 7, task 13 |
 | `roadmap` | `roadmap/links.v<N>.jsonl` | `rdm-001` | Does the learning plan link only to pages we retrieved, show its sources, and ignore instructions hidden in its input? | `evals.run_roadmap` | Phase 7, task 13 |
 | `voice` | `voice/answers.v<N>.jsonl` | `vce-001` | Does a recording still come back as the right words, with its fillers, pauses and pace found, and is a recording of silence still refused? | `evals.run_voice` | Phase 8, task 16 |
 | `fairness` | `fairness/pairs.v<N>.jsonl` | `fai-001` | Does the evaluator give the same score to two answers that differ only in the name, the phrasing, or typed against spoken? | `evals.run_fairness` | Phase 9, task 14 |

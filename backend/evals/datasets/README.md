@@ -2,13 +2,13 @@
 
 **This folder holds the hand-checked test cases we run the AI against, to see whether a change made it better or worse.** A prompt edit, a new model or a rebuilt knowledge base is only safe once these numbers have been compared with the last run.
 
-Part of Phase 10, task 3. Related: `backend/evals/cases.py` (the case format and the checks), `backend/evals/freeze.py` (freezing a version), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/langsmith_upload.py` (the copy in LangSmith), `.claude/skills/eval-golden-set/SKILL.md` (how to build a set), `docs/architecture/universal-interviews.md`.
+Part of Phase 10, tasks 3 and 4. Related: `backend/evals/cases.py` (the case format and the checks), `backend/evals/run.py` (running a suite, and sending it to LangSmith), `backend/evals/freeze.py` (freezing a version), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/langsmith_upload.py` (the copy in LangSmith), `.claude/skills/eval-golden-set/SKILL.md` (how to build a set), `docs/architecture/universal-interviews.md`.
 
 ## The sets
 
 | Area | File | Case ids | What it tells us | Runner | Added in |
 |---|---|---|---|---|---|
-| `retrieval` | `knowledge/retrieval.v<N>.jsonl` | `ret-001` | Does search still find the right pages, and nothing when nothing fits? | `evals.run_retrieval` | Phase 7, task 13 |
+| `retrieval` | `knowledge/retrieval.v<N>.jsonl` | `ret-001` | Does search still find the right pages, and nothing when nothing fits? | `evals.run_retrieval`, `evals.run --suite retrieval` | Phase 7, task 13 |
 | `roadmap` | `roadmap/links.v<N>.jsonl` | `rdm-001` | Does the learning plan link only to pages we retrieved, show its sources, and ignore instructions hidden in its input? | `evals.run_roadmap` | Phase 7, task 13 |
 | `voice` | `voice/answers.v<N>.jsonl` | `vce-001` | Does a recording still come back as the right words, with its fillers, pauses and pace found, and is a recording of silence still refused? | `evals.run_voice` | Phase 8, task 16 |
 | `fairness` | `fairness/pairs.v<N>.jsonl` | `fai-001` | Does the evaluator give the same score to two answers that differ only in the name, the phrasing, or typed against spoken? | `evals.run_fairness` | Phase 9, task 14 |
@@ -54,6 +54,18 @@ It finds an email address, a phone number, an ID number (PAN, US social security
 
 A set with a finding cannot be frozen or copied to LangSmith. Nothing is masked: replace the value with an invented one. The rules, the limits and what to do if real data got in are in Decision 6 of `docs/architecture/evaluation.md`.
 
+## Running a suite
+
+```bash
+python -m evals.run --suite retrieval --size offline --fake    # no ChromaDB: checks the wiring only
+python -m evals.run --suite retrieval --size offline           # the real search; needs ChromaDB
+python -m evals.run --suite retrieval --size smoke --dry-run   # the plan and the trace estimate; runs nothing
+```
+
+`evals.run` is one command for every suite that has been added to it (only `retrieval` so far). It runs the cases of the latest version of the set, pauses between model calls, stops when it must, and prints a report by split and tag. A run that stopped early is reported as partial and is never a pass. The single-area runners (`evals.run_retrieval` and the others) stay: use them to tune a setting or to read what came back for a failing case.
+
+Sending a run to LangSmith (`--langsmith`) needs the set to be uploaded first, and unchanged since: the run refuses a case that is not in LangSmith or whose inputs differ from the file. It also needs `--traces-used`, the number of traces earlier eval runs used this month (the LangSmith Usage page). The rules, the costs and the manual check are in Decision 4 of `docs/architecture/evaluation.md`.
+
 ## Freezing a version
 
 ```bash
@@ -83,7 +95,7 @@ A new area is a new kind of case, such as the resume parser or the ATS score. Do
 3. **The test helper.** In `tests/unit/evals/_builders.py`, add the same area to `FOLDERS` and a function that builds one case as a dict.
 4. **The data.** Create the folder and `<name>.v1.jsonl`, and write cases that follow the rules above, with the `model-draft` source if a model wrote them.
 5. **The folder README.** The purpose, the metric, the baseline and a changelog, like the other folders.
-6. **The runner.** A file `evals/run_<area>.py` that scores the set and writes a result with `--save`, and `--compare` against an earlier one.
+6. **The runner.** A file `evals/run_<area>.py` that scores the set and writes a result with `--save`, and `--compare` against an earlier one. When the area has a suite in the harness, add a function like `retrieval_suite` and a line in `REGISTRY` of `evals/run.py`, and make sure the suite's name is in `SUITES` of `evals/conventions.py`.
 7. **This page.** Add a row to "The sets" above.
 8. **Check and copy.** Run `python -m evals.cases --area <area>`, then `python -m evals.langsmith_upload --dry-run`.
 9. **Freeze it** when a person has checked every case.

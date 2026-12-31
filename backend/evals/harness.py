@@ -306,6 +306,99 @@ def _score_case(suite: Suite, case: Any, output: Any) -> dict[str, Score]:
     return scores
 
 
+class Run:
+    """The state of one run, taken one case at a time.
+
+    `run_suite` is a loop over `step`. The LangSmith path (`evals/langsmith_run.py`) calls
+    `step` from inside the SDK's own loop, so both follow the same rules: pause between calls
+    of a suite that calls a model, no retry, and no more cases once `stopped` is set.
+    """
+
+    def __init__(
+        self,
+        suite: Suite,
+        *,
+        size: str,
+        split: str | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.suite = suite
+        self.size = size
+        self.split = split
+        self.stopped = ""
+        self.outcomes: dict[str, CaseOutcome] = {}
+        self._sleep = sleep
+        self._attempted = 0
+        self._in_a_row = 0
+
+    def step(self, case: Any) -> CaseOutcome | None:
+        """Run one case and return its outcome, or `None` if the run is over.
+
+        `None` means the case was not run: the run had stopped before it, or a `StopRun` from
+        the target or an evaluator stopped it now. `STOP_AFTER_FAILURES` cases in a row whose
+        target raised anything else also set `stopped`; the case that was the last of them
+        still gets its outcome.
+        """
+        if self.stopped:
+            return None
+        suite = self.suite
+        if self._attempted and suite.calls_model and suite.gap_seconds:
+            self._sleep(suite.gap_seconds)
+        self._attempted += 1
+        tags = tuple(case.tags)
+        try:
+            output = suite.target(case)
+        except StopRun as stop:
+            self.stopped = str(stop) or "the run was stopped"
+            return None
+        except Exception as error:  # one bad answer must not end the run
+            outcome = CaseOutcome(
+                case_id=case.id,
+                split=case.split,
+                tags=tags,
+                status="error",
+                error=_describe(error),
+            )
+            self.outcomes[case.id] = outcome
+            self._in_a_row += 1
+            if self._in_a_row >= STOP_AFTER_FAILURES:
+                self.stopped = f"{self._in_a_row} unusable answers in a row"
+            return outcome
+        try:
+            scores = _score_case(suite, case, output)
+        except StopRun as stop:
+            self.stopped = str(stop) or "the run was stopped"
+            return None
+        self._in_a_row = 0
+        outcome = CaseOutcome(
+            case_id=case.id,
+            split=case.split,
+            tags=tags,
+            status="scored",
+            output=output,
+            scores=scores,
+        )
+        self.outcomes[case.id] = outcome
+        return outcome
+
+    def report(self, cases: Sequence[Any]) -> RunReport:
+        """The report, with the outcomes in the order of `cases`. A case with no outcome was
+        not run."""
+        return RunReport(
+            suite=self.suite.name,
+            size=self.size,
+            split=self.split,
+            outcomes=tuple(
+                self.outcomes[case.id] for case in cases if case.id in self.outcomes
+            ),
+            not_run=tuple(case.id for case in cases if case.id not in self.outcomes),
+            stopped=self.stopped,
+            hard=tuple(
+                evaluator.name for evaluator in self.suite.evaluators if evaluator.hard
+            ),
+        )
+
+
 def run_suite(
     suite: Suite,
     cases: Sequence[Any],
@@ -314,68 +407,13 @@ def run_suite(
     split: str | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> RunReport:
-    """Run the cases one after another, paced, with no retry.
-
-    Between two cases of a suite that calls a model the run waits `gap_seconds`. A `StopRun`
-    from the target or an evaluator ends the run: that case and the rest are not run. So do
-    `STOP_AFTER_FAILURES` cases in a row whose target raised anything else.
-    """
-    outcomes: list[CaseOutcome] = []
-    not_run: list[str] = []
-    stopped = ""
-    in_a_row = 0
-    for index, case in enumerate(cases):
-        if index and suite.calls_model and suite.gap_seconds:
-            sleep(suite.gap_seconds)
-        tags = tuple(case.tags)
-        try:
-            output = suite.target(case)
-        except StopRun as stop:
-            stopped = str(stop) or "the run was stopped"
-            not_run = [rest.id for rest in cases[index:]]
+    """Run the cases one after another, paced, with no retry (see `Run.step`)."""
+    run = Run(suite, size=size, split=split, sleep=sleep)
+    for case in cases:
+        run.step(case)
+        if run.stopped:
             break
-        except Exception as error:  # one bad answer must not end the run
-            outcomes.append(
-                CaseOutcome(
-                    case_id=case.id,
-                    split=case.split,
-                    tags=tags,
-                    status="error",
-                    error=_describe(error),
-                )
-            )
-            in_a_row += 1
-            if in_a_row >= STOP_AFTER_FAILURES:
-                stopped = f"{in_a_row} unusable answers in a row"
-                not_run = [rest.id for rest in cases[index + 1 :]]
-                break
-            continue
-        try:
-            scores = _score_case(suite, case, output)
-        except StopRun as stop:
-            stopped = str(stop) or "the run was stopped"
-            not_run = [rest.id for rest in cases[index:]]
-            break
-        in_a_row = 0
-        outcomes.append(
-            CaseOutcome(
-                case_id=case.id,
-                split=case.split,
-                tags=tags,
-                status="scored",
-                output=output,
-                scores=scores,
-            )
-        )
-    return RunReport(
-        suite=suite.name,
-        size=size,
-        split=split,
-        outcomes=tuple(outcomes),
-        not_run=tuple(not_run),
-        stopped=stopped,
-        hard=tuple(evaluator.name for evaluator in suite.evaluators if evaluator.hard),
-    )
+    return run.report(cases)
 
 
 class ScriptedTarget:

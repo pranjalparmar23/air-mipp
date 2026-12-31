@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from evals import harness as hs
 from evals.harness import (
     LISTED,
     STOP_AFTER_FAILURES,
@@ -918,3 +919,109 @@ def test_a_model_suite_with_no_gap_has_no_pauses_to_report():
 
 def test_the_same_evaluator_is_summed_once_however_many_cases_there_are():
     assert list(summarise(run(make_suite(), cases_of(5)))) == ["rule"]
+
+
+# ── Run: one case at a time ──────────────────────────────────
+
+
+def new_run(suite=None, outputs=None, *, cases=None, sleeps=None):
+    cases = cases or cases_of(4)
+    target = ScriptedTarget(outputs or {case.id: case.id for case in cases})
+    suite = dataclasses.replace(suite or model_suite(), target=target)
+    pauses = [] if sleeps is None else sleeps
+    return hs.Run(suite, size="full", sleep=pauses.append), target, cases
+
+
+def test_a_step_returns_the_outcome_and_keeps_it():
+    run_, _, cases = new_run()
+    outcome = run_.step(cases[0])
+    assert outcome.status == "scored" and outcome.case_id == "ret-001"
+    assert run_.outcomes == {"ret-001": outcome}
+
+
+def test_a_step_after_a_stop_returns_none_and_calls_nothing():
+    run_, target, cases = new_run(outputs={"ret-001": StopRun("429")})
+    assert run_.step(cases[0]) is None
+    assert run_.stopped == "429"
+    assert run_.step(cases[1]) is None
+    assert target.calls == ["ret-001"]
+    assert run_.outcomes == {}
+
+
+def test_the_first_attempt_does_not_pause_and_the_next_one_does():
+    sleeps: list[float] = []
+    run_, _, cases = new_run(sleeps=sleeps)
+    run_.step(cases[0])
+    assert sleeps == []
+    run_.step(cases[1])
+    assert sleeps == [2.0]
+
+
+def test_a_case_that_was_stopped_still_counts_as_an_attempt_for_pausing():
+    sleeps: list[float] = []
+    outputs = {"ret-001": ValueError("x"), "ret-002": "b"}
+    run_, _, cases = new_run(outputs=outputs, sleeps=sleeps)
+    run_.step(cases[0])
+    run_.step(cases[1])
+    assert sleeps == [2.0]
+
+
+def test_the_third_failure_in_a_row_returns_its_outcome_and_sets_the_stop():
+    bad = RuntimeError("no")
+    run_, _, cases = new_run(outputs={f"ret-00{n}": bad for n in range(1, 5)})
+    assert run_.step(cases[0]).status == "error" and not run_.stopped
+    assert run_.step(cases[1]).status == "error" and not run_.stopped
+    last = run_.step(cases[2])
+    assert last.status == "error"
+    assert run_.stopped == "3 unusable answers in a row"
+    assert run_.step(cases[3]) is None
+
+
+def test_a_stop_while_scoring_returns_none_and_the_case_has_no_outcome():
+    def judge(case, output):
+        raise StopRun("judge limit")
+
+    suite = model_suite(evaluators=(Evaluator("judge", judge),))
+    run_, _, cases = new_run(suite)
+    assert run_.step(cases[0]) is None
+    assert run_.stopped == "judge limit"
+    assert run_.outcomes == {}
+
+
+def test_the_report_puts_the_outcomes_in_the_order_of_the_cases():
+    run_, _, cases = new_run()
+    run_.step(cases[2])
+    run_.step(cases[0])
+    report = run_.report(cases)
+    assert [o.case_id for o in report.outcomes] == ["ret-001", "ret-003"]
+    assert report.not_run == ("ret-002", "ret-004")
+
+
+def test_a_report_before_any_step_has_everything_not_run_and_no_stop():
+    run_, _, cases = new_run()
+    report = run_.report(cases)
+    assert report.outcomes == ()
+    assert report.not_run == ("ret-001", "ret-002", "ret-003", "ret-004")
+    assert report.stopped == ""
+
+
+def test_the_report_of_a_run_names_the_suite_size_split_and_hard_rules():
+    suite = model_suite(
+        evaluators=(Evaluator("h", passes, hard=True), Evaluator("s", passes))
+    )
+    run_, _, cases = new_run(suite)
+    run_.split = "dev"
+    report = run_.report(cases)
+    assert (report.suite, report.size, report.split) == ("fairness", "full", "dev")
+    assert report.hard == ("h",)
+
+
+def test_a_run_has_nothing_stopped_or_scored_at_the_start():
+    run_, _, _ = new_run()
+    assert run_.stopped == "" and run_.outcomes == {}
+
+
+def test_a_run_pauses_with_the_real_sleep_unless_told_otherwise():
+    import time
+
+    assert hs.Run(model_suite(), size="full")._sleep is time.sleep

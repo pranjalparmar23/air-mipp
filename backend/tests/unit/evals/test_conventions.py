@@ -73,7 +73,14 @@ def test_the_eval_share_of_the_month_is_the_one_in_the_split():
 def test_metadata_keys_are_the_count_keys_and_the_label_keys():
     assert EXPERIMENT_METADATA_KEYS == frozenset(COUNT_KEYS + LABEL_KEYS)
     assert not set(COUNT_KEYS) & set(LABEL_KEYS)
-    assert set(COUNT_KEYS) == {"dataset_version", "cases", "repeats"}
+    assert set(COUNT_KEYS) == {"set_version", "cases", "repeats"}
+
+
+@pytest.mark.parametrize("key", ["dataset_version", "dataset_splits", "git"])
+def test_the_keys_the_sdk_writes_itself_are_not_allowed(key):
+    assert key not in EXPERIMENT_METADATA_KEYS
+    with pytest.raises(ConventionError, match="is not allowed"):
+        experiment_metadata({key: "x"})
 
 
 def test_the_error_is_a_value_error():
@@ -139,67 +146,67 @@ def test_slugify(text, expected):
 
 def test_a_prefix_has_suite_version_size_and_model():
     assert (
-        experiment_prefix("fairness", size="smoke", dataset_version=1, model=MODEL)
+        experiment_prefix("fairness", size="smoke", set_version=1, model=MODEL)
         == "fairness-v1-smoke-openai-gpt-oss-120b"
     )
 
 
 def test_a_prefix_without_a_model():
     assert (
-        experiment_prefix("skills", size="offline", dataset_version=3)
+        experiment_prefix("skills", size="offline", set_version=3)
         == "skills-v3-offline"
     )
 
 
 def test_the_size_changes_the_prefix():
-    smoke = experiment_prefix("roadmap", size="smoke", dataset_version=1)
-    full = experiment_prefix("roadmap", size="full", dataset_version=1)
+    smoke = experiment_prefix("roadmap", size="smoke", set_version=1)
+    full = experiment_prefix("roadmap", size="full", set_version=1)
     assert smoke != full
 
 
-def test_the_dataset_version_changes_the_prefix():
-    one = experiment_prefix("roadmap", size="full", dataset_version=1)
-    two = experiment_prefix("roadmap", size="full", dataset_version=2)
+def test_the_set_version_changes_the_prefix():
+    one = experiment_prefix("roadmap", size="full", set_version=1)
+    two = experiment_prefix("roadmap", size="full", set_version=2)
     assert (one, two) == ("roadmap-v1-full", "roadmap-v2-full")
 
 
 @pytest.mark.parametrize("suite", SUITES)
 def test_every_suite_makes_a_prefix_that_is_a_label(suite):
-    name = experiment_prefix(suite, size="full", dataset_version=1, model=MODEL)
+    name = experiment_prefix(suite, size="full", set_version=1, model=MODEL)
     assert cv._LABEL.match(name)
     assert name.startswith(f"{suite}-v1-full-")
 
 
 def test_an_unknown_suite_is_refused_and_the_suites_are_listed():
     with pytest.raises(ConventionError, match="suite must be one of: resume_parser"):
-        experiment_prefix("nope", size="full", dataset_version=1)
+        experiment_prefix("nope", size="full", set_version=1)
 
 
 def test_an_unknown_size_is_refused_and_the_sizes_are_listed():
     with pytest.raises(
         ConventionError, match="size must be one of: offline, smoke, full"
     ):
-        experiment_prefix("ats", size="huge", dataset_version=1)
+        experiment_prefix("ats", size="huge", set_version=1)
 
 
 @pytest.mark.parametrize("version", [0, -1, True, False, "1", 1.0, None])
-def test_a_bad_dataset_version_is_refused(version):
+def test_a_bad_set_version_is_refused(version):
     with pytest.raises(
-        ConventionError, match="dataset_version must be a whole number of at least 1"
+        ConventionError, match="set_version must be a whole number of at least 1"
     ):
-        experiment_prefix("ats", size="full", dataset_version=version)
+        experiment_prefix("ats", size="full", set_version=version)
 
 
 @pytest.mark.parametrize("model", ["///", "  ", ""])
 def test_a_model_with_nothing_to_put_in_a_name_is_refused(model):
     with pytest.raises(ConventionError, match="no letters or digits"):
-        experiment_prefix("ats", size="full", dataset_version=1, model=model)
+        experiment_prefix("ats", size="full", set_version=1, model=model)
 
 
 def test_a_name_of_exactly_the_limit_is_accepted():
     start = "fairness-v1-smoke-"
     model = "a" * (MAX_PREFIX_CHARS - len(start))
-    name = experiment_prefix("fairness", size="smoke", dataset_version=1, model=model)
+    name = experiment_prefix("fairness", size="smoke", set_version=1, model=model)
     assert len(name) == MAX_PREFIX_CHARS
 
 
@@ -207,7 +214,7 @@ def test_a_name_one_over_the_limit_is_refused_with_its_length():
     start = "fairness-v1-smoke-"
     model = "a" * (MAX_PREFIX_CHARS - len(start) + 1)
     with pytest.raises(ConventionError, match=r"is 65 characters; the limit is 64"):
-        experiment_prefix("fairness", size="smoke", dataset_version=1, model=model)
+        experiment_prefix("fairness", size="smoke", set_version=1, model=model)
 
 
 def test_the_limit_is_64_characters():
@@ -312,7 +319,7 @@ def test_every_allowed_key_is_accepted_with_a_good_value():
         "size": "smoke",
         "split": "dev",
         "dataset": "air-mipp-fairness-v1",
-        "dataset_version": 1,
+        "set_version": 1,
         "model": MODEL,
         "judge_model": "other/judge-model",
         "prompt_version": "rubric-v1",
@@ -418,9 +425,7 @@ def test_a_refusal_in_a_name_or_tag_never_repeats_the_value():
     for call in (
         lambda: experiment_tags("ats", size="full", model=LEAK),
         lambda: experiment_tags("ats", size="full", prompt_version=LEAK),
-        lambda: experiment_prefix(
-            "ats", size="full", dataset_version=1, model="x" * 80
-        ),
+        lambda: experiment_prefix("ats", size="full", set_version=1, model="x" * 80),
     ):
         with pytest.raises(ConventionError) as error:
             call()

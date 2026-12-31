@@ -29,7 +29,9 @@ from typing import Any, Mapping, Optional
 from app.observability.tracing import PROJECT_NAMES
 from evals.cases import SPLITS
 
-# Experiments go to the staging project, never to production (Decision 6, rule g).
+# The project for traces the harness starts itself, never production (Decision 6, rule g).
+# `evaluate()` does not use it: it puts each experiment in a project of its own and the
+# evaluator runs in one called `evaluators` (Decision 2, choice a).
 EVAL_PROJECT = PROJECT_NAMES["ci"]
 PRODUCTION_PROJECT = PROJECT_NAMES["prod"]
 
@@ -67,8 +69,10 @@ MAX_PREFIX_CHARS = 64
 _LABEL = re.compile(r"^[a-z0-9][a-z0-9._/\-]{0,63}$")
 
 # The only metadata keys an experiment may carry. Every value is a label, except the three that
-# are counts.
-COUNT_KEYS = ("dataset_version", "cases", "repeats")
+# are counts. The SDK adds `git`, `dataset_version` and `dataset_splits` by itself and
+# overwrites any key of those names, so they are not allowed here (`set_version` is the number
+# in the file name, `air-mipp-<area>-v<N>`).
+COUNT_KEYS = ("set_version", "cases", "repeats")
 LABEL_KEYS = (
     "suite",
     "size",
@@ -130,7 +134,7 @@ def slugify(text: str) -> str:
 
 
 def experiment_prefix(
-    suite: str, *, size: str, dataset_version: int, model: Optional[str] = None
+    suite: str, *, size: str, set_version: int, model: Optional[str] = None
 ) -> str:
     """`<suite>-v<N>-<size>[-<model>]`, for example `fairness-v1-smoke-openai-gpt-oss-120b`.
 
@@ -139,7 +143,7 @@ def experiment_prefix(
     """
     parts = [
         _suite(suite),
-        f"v{_count('dataset_version', dataset_version, 1)}",
+        f"v{_count('set_version', set_version, 1)}",
         _size(size),
     ]
     if model is not None:

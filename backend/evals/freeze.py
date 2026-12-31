@@ -14,7 +14,8 @@ check then fails when:
     - the manifest itself is malformed.
 
 A set is frozen only after a person has read its cases, so freezing refuses while any case
-is still a `model-draft` (written by a model, not yet checked). Nothing is frozen today: every
+is still a `model-draft` (written by a model, not yet checked), and while any case holds
+something that looks like personal data (`evals/privacy.py`). Nothing is frozen today: every
 set is still an unchecked draft, so the manifest is empty.
 
 How it works on a file:
@@ -259,8 +260,9 @@ def freeze(
     """Record the fingerprint of one dataset file. Returns the entry that was written.
 
     Refuses (FreezeError) when the file is not a dataset file, has a case that is not valid
-    JSON with an id, has a case still marked `model-draft`, or is already frozen with a
-    different fingerprint. Freezing the same unchanged file again does nothing.
+    JSON with an id, has a case still marked `model-draft`, holds anything that looks like
+    personal data (see `evals/privacy.py`), or is already frozen with a different
+    fingerprint. Freezing the same unchanged file again does nothing.
     """
     key = key_of(path, directory)
     if not _KEY.match(key):
@@ -271,16 +273,21 @@ def freeze(
         )
     cases = _case_lines(path)
 
+    problems: list[str] = []
     drafts = [c["id"] for c in cases if c.get("source") == "model-draft"]
     if drafts:
         shown = ", ".join(drafts[:5]) + (" ..." if len(drafts) > 5 else "")
-        raise FreezeError(
-            [
-                f"{key} still has {len(drafts)} model-draft case(s) that no person has "
-                f"checked ({shown}). Check each case, mark it reviewed-draft or "
-                "hand-written in the next version, and freeze that."
-            ]
+        problems.append(
+            f"{key} still has {len(drafts)} model-draft case(s) that no person has "
+            f"checked ({shown}). Check each case, mark it reviewed-draft or "
+            "hand-written in the next version, and freeze that."
         )
+    # Imported here: evals/privacy.py imports this module.
+    from evals.privacy import refusal_lines, scan_file
+
+    problems.extend(refusal_lines(key, scan_file(path, key).problems))
+    if problems:
+        raise FreezeError(problems)
 
     manifest = load_manifest(directory)
     entry = {

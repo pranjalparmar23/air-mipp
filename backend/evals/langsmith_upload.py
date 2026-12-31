@@ -32,7 +32,9 @@ do not exist yet. It exits 1 when it finds any of them, so it can be used in a s
 It reads `LANGSMITH_API_KEY` from the environment or from backend/.env. Without it the
 command prints a note and exits 0, so it is safe in any script. The cases are synthetic
 and hold no secrets, but they do leave this machine, so leave the key unset if you do not
-want that.
+want that. Before anything is sent, every dataset is scanned for personal data
+(`evals/privacy.py`). A finding stops the whole command with exit 1, in every mode, and
+nothing is sent or compared.
 
 Voice cases send the script text and the numbers only. The recordings (a person's voice)
 are never uploaded: the case holds just the audio file's name.
@@ -48,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from evals.cases import DATASETS, Case, DatasetError, dataset_path, load_dataset
+from evals.privacy import refusal_lines, scan_file
 
 DATASET_PREFIX = "air-mipp"
 KEY_NAME = "LANGSMITH_API_KEY"
@@ -365,6 +368,9 @@ def main(
         try:
             path = dataset_path(area, args.version)
             cases = load_dataset(area, args.version)
+            leaks = scan_file(path).problems
+            if leaks:
+                raise DatasetError(refusal_lines(path.name, leaks))
             prepared.append(
                 (
                     dataset_name(area, version_of(path)),

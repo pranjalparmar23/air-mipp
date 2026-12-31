@@ -636,6 +636,79 @@ def test_a_broken_dataset_stops_everything_before_anything_is_sent(
     assert client.calls == []  # retrieval was fine, but nothing was uploaded
 
 
+def leak_in_retrieval(datasets, query="email jane@gmail.com for help"):
+    path = datasets / "knowledge" / "retrieval.v1.jsonl"
+    rows = [retrieval_dict("ret-001", query=query), retrieval_dict("ret-002")]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+def test_a_set_with_personal_data_stops_everything_before_anything_is_sent(
+    datasets, capsys
+):
+    leak_in_retrieval(datasets)
+    client = FakeClient()
+    code = run([], client)
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "retrieval: PROBLEMS" in err
+    assert "retrieval.v1.jsonl holds 1 thing(s) that look like personal data" in err
+    assert "retrieval.v1.jsonl:1: input.query: email (ja******)" in err
+    assert "jane@gmail.com" not in err
+    assert client.calls == [] and client.datasets == {}  # the other areas were clean
+
+
+@pytest.mark.parametrize("flag", ["--check", "--dry-run"])
+def test_the_other_modes_refuse_a_set_with_personal_data_too(datasets, capsys, flag):
+    leak_in_retrieval(datasets)
+    client = ReadOnlyClient()
+    assert run([flag], client) == 1
+    assert "look like personal data" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_a_reserved_example_address_is_not_personal_data(datasets, capsys):
+    leak_in_retrieval(datasets, query="email jane@example.com for help")
+    assert run([], FakeClient()) == 0
+    assert "air-mipp-retrieval-v1: 2 created" in capsys.readouterr().out
+
+
+def test_a_chosen_version_is_scanned_too(datasets, capsys):
+    leak_in_retrieval(datasets)
+    client = FakeClient()
+    assert run(["--version", "1"], client) == 1
+    assert "look like personal data" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_a_case_that_is_wrong_is_reported_before_personal_data(datasets, capsys):
+    path = datasets / "roadmap" / "links.v1.jsonl"
+    row = roadmap_dict(split="x")
+    row["notes"] = "Reach her on 98765 43210 about this plan."
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert run(["--area", "roadmap"], FakeClient()) == 1
+    err = capsys.readouterr().err
+    assert "links.v1.jsonl:1" in err and "personal data" not in err
+
+
+def test_only_the_areas_that_are_asked_for_are_scanned(datasets, capsys):
+    leak_in_retrieval(datasets)
+    client = FakeClient()
+    assert run(["--area", "roadmap"], client) == 0
+    assert set(client.datasets) == {"air-mipp-roadmap-v1"}
+
+
+def test_every_area_with_personal_data_is_named(datasets, capsys):
+    leak_in_retrieval(datasets)
+    path = datasets / "roadmap" / "links.v1.jsonl"
+    row = roadmap_dict("rdm-001")
+    row["notes"] = "Reach her on 98765 43210 about this plan."
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert run([], FakeClient()) == 1
+    err = capsys.readouterr().err
+    assert "retrieval: PROBLEMS" in err and "roadmap: PROBLEMS" in err
+    assert "notes: phone (98******)" in err
+
+
 def test_a_missing_version_exits_one(datasets, capsys):
     assert run(["--version", "9"], FakeClient()) == 1
     assert "no v9" in capsys.readouterr().err

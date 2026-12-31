@@ -513,6 +513,57 @@ def test_freeze_names_exactly_five_drafts_without_an_ellipsis(
     assert "..." not in message
 
 
+LEAKY = {"id": "ret-001", "source": "hand-written", "notes": "mail jane@gmail.com"}
+
+
+def test_freeze_refuses_a_set_that_holds_personal_data(tmp_path: Path) -> None:
+    path = make_set(tmp_path, rows=[{"id": "ret-000"}, LEAKY])
+    with pytest.raises(FreezeError) as raised:
+        freeze(path, tmp_path, today=TODAY)
+    first, second = raised.value.problems
+    assert first.startswith("knowledge/retrieval.v1.jsonl holds 1 thing(s)")
+    assert second == "knowledge/retrieval.v1.jsonl:2: notes: email (ja******)"
+    assert "jane@gmail.com" not in " ".join(raised.value.problems)
+    assert load_manifest(tmp_path)["frozen"] == {}
+
+
+def test_freeze_accepts_reserved_example_values(tmp_path: Path) -> None:
+    rows = [
+        {"id": "ret-001", "notes": "mail jane@example.com or call (212) 555-0100"},
+        {"id": "ret-002", "notes": "see linkedin.com/in/example-jane"},
+    ]
+    assert freeze(make_set(tmp_path, rows=rows), tmp_path, today=TODAY)["cases"] == 2
+
+
+def test_freeze_reports_drafts_first_and_personal_data_after_them(
+    tmp_path: Path,
+) -> None:
+    rows = [{**LEAKY, "source": "model-draft"}]
+    with pytest.raises(FreezeError) as raised:
+        freeze(make_set(tmp_path, rows=rows), tmp_path, today=TODAY)
+    problems = raised.value.problems
+    assert "1 model-draft case(s)" in problems[0]
+    assert "holds 1 thing(s)" in problems[1] and len(problems) == 3
+
+
+def test_freeze_shows_five_findings_and_counts_the_rest(tmp_path: Path) -> None:
+    rows = [
+        {"id": f"ret-{i:03d}", "notes": f"mail a{i}@gmail.com"} for i in range(1, 8)
+    ]
+    with pytest.raises(FreezeError) as raised:
+        freeze(make_set(tmp_path, rows=rows), tmp_path, today=TODAY)
+    problems = raised.value.problems
+    assert "holds 7 thing(s)" in problems[0]
+    assert problems[-1] == "... and 2 more" and len(problems) == 7
+
+
+def test_freeze_reads_a_set_that_has_its_own_case_format(tmp_path: Path) -> None:
+    rows = [{"id": "skm-001", "phrase": "call 98765 43210", "source": "hand-written"}]
+    path = make_set(tmp_path, "skills", "mapping", rows=rows)
+    with pytest.raises(FreezeError, match="holds 1 thing"):
+        freeze(path, tmp_path, today=TODAY)
+
+
 def test_freeze_accepts_reviewed_and_hand_written_cases(tmp_path: Path) -> None:
     rows = [
         {"id": "ret-001", "source": "hand-written"},
@@ -667,6 +718,16 @@ def test_main_file_with_drafts_fails_and_changes_nothing(
     make_set(tmp_path, rows=[{"id": "a", "source": "model-draft"}])
     assert run(tmp_path, "--file", "knowledge/retrieval.v1.jsonl") == 1
     assert "model-draft" in capsys.readouterr().err
+    assert not (tmp_path / "manifest.json").exists()
+
+
+def test_main_file_with_personal_data_fails_and_changes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_set(tmp_path, rows=[LEAKY])
+    assert run(tmp_path, "--file", "knowledge/retrieval.v1.jsonl") == 1
+    err = capsys.readouterr().err
+    assert "look like personal data" in err and "jane@gmail.com" not in err
     assert not (tmp_path / "manifest.json").exists()
 
 

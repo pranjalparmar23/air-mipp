@@ -1,7 +1,7 @@
 # Evaluating the AI (Phase 10)
 
-**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written, and Task 2 (the LangSmith conventions, Decision 2), Task 3 (the dataset tooling, Decision 3), Task 4 (the eval harness, Decision 4) and Task 6 (the eval data privacy rules, Decision 6) are built. The other tasks are not started.
-**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/conventions.py` (experiment names, labels and the trace estimate), `backend/evals/run.py`, `backend/evals/harness.py` and `backend/evals/langsmith_run.py` (running a suite and sending it to LangSmith), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
+**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written, and Task 2 (the LangSmith conventions, Decision 2), Task 3 (the dataset tooling, Decision 3), Task 4 (the eval harness, Decision 4), Task 6 (the eval data privacy rules, Decision 6) and Task 9 (the retrieval evals, Decision 9) are built. The other tasks are not started.
+**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/conventions.py` (experiment names, labels and the trace estimate), `backend/evals/run.py`, `backend/evals/harness.py` and `backend/evals/langsmith_run.py` (running a suite and sending it to LangSmith), `backend/evals/ranking.py` (recall@k, nDCG and the empty answer), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
 
 This page records how the platform checks that its AI got better or worse after a change. It grows one decision per task, like `universal-interviews.md`. The numbers are the tracker's task numbers, so a number is missing until its task is built. Everything runs on the **Groq free tier** and local code; no paid service is used.
 
@@ -14,6 +14,7 @@ This page records how the platform checks that its AI got better or worse after 
 | 3 | Dataset tooling | **The JSONL files in git stay the only source of truth. A fingerprint file makes "a published version is never edited" something a test checks, an index test keeps the list of sets honest, and a read-only `--check` tells whether LangSmith still matches the files.** Nothing is frozen yet, because five of the six sets are still unchecked model drafts. |
 | 4 | Eval harness | **`python -m evals.run --suite NAME` runs a suite the same way whichever it is: three sizes, pauses, no retry, a stop on a rate limit, and a run that stopped early is partial and never a pass. A suite is a function and a line in a registry; retrieval is the first. `--langsmith` sends the run as an experiment, only after the labels, the budget (`--traces-used`), the anonymizing client and the match with the uploaded dataset have all been checked; scores are computed once on the owner's computer, and the author's email is removed from the git metadata. `--fake` never goes to LangSmith.** Nothing has been sent to a real LangSmith account yet. |
 | 6 | Eval data privacy | **A golden set holds invented data only, and a pattern check enforces what it can: emails, phone numbers, ID numbers, profile links and secrets are found, and reserved fake values (`example.com`, fiction phone ranges) pass. A set with a finding cannot be frozen or uploaded; nothing is masked for it. A name or a true story cannot be found by a pattern, so the rules and the manual check cover those. Model answers go to LangSmith only through the anonymizing client.** |
+| 9 | Retrieval evals | **The retrieval suite reports six measures for each case, by split, collection, role family and tag: `hit` (recall at the case's `top_k`), `precision`, `mrr`, `ndcg`, `recall_at_3` and `false_empty` (the empty-retrieval rate). Recall is "a relevant result is among the first k", because a case does not list every relevant page; nDCG judges only the order of what came back. A case that expects nothing is judged by `hit` alone. No measure is a hard rule and none has a number yet.** The cases have no domain label (P10-21), and no run with the six measures has been read yet. |
 
 ## Decision 1: the evaluation strategy (Task 1)
 
@@ -52,7 +53,7 @@ The tracker's wording is kept for the metric. "Runner" is the file that exists t
 | 5 | Resume parser | Field accuracy (name, skills, years), `parse_error` rate, messy-layout cases | not built | not built |
 | 7 | ATS scoring | The same input gives a stable score; adding a missing keyword never lowers it; feedback quality by a judge | not built | not built |
 | 8 | Skill gap and JD analyzer | Precision and recall of extracted and missing skills on labelled JD and resume pairs | not built (the phrase mapping is `run_skills`) | not built |
-| 9 | Retrieval | Recall@k, P@5, MRR, nDCG, empty-retrieval rate, for each domain | `run_retrieval` (37 cases) | 0 (ChromaDB and the embedding model) |
+| 9 | Retrieval | Recall@k, P@5, MRR, nDCG, empty-retrieval rate, for each domain | `run_retrieval`, `evals.run --suite retrieval` (37 cases) | 0 (ChromaDB and the embedding model) |
 | 10 | Answers from retrieved text | Every claim supported, the cited URL matches the source, no invented company facts | not built | not built |
 | 11 | Roadmap | Every link comes from retrieved sources, the plan fits the hours a week, every skill gap is covered | `run_roadmap` (26 cases) | 0 with `--ranking-only`; the full run calls the model |
 | 12 | Interview agent | Simulated candidates (strong, weak, off-topic, hostile, injection): relevance, no repeats, no invented company claims | not built | not built |
@@ -211,7 +212,7 @@ For the person who owns the account. Write the result of every numbered step as 
 
 1. From `backend/`, run `python -c "from evals.conventions import estimate_traces; print(estimate_traces(30, evaluators=1))"`. It prints `TraceEstimate(lower=30, upper=60)`.
 2. In LangSmith, open Settings, Billing and Usage, Granular Usage, and write down today's trace count. Remember that it is 1 to 2 hours late.
-3. Run the smallest experiment (the smoke run of retrieval: 5 cases and two evaluators, Decision 4, manual check, step 6). Two hours later, read the count again. The difference is what 5 cases and their evaluators cost. Write down the figure for a case and for an evaluator. **This settles P10-8.**
+3. Run the smallest experiment (the smoke run of retrieval: 5 cases and six evaluators, Decision 4, manual check, step 6). Two hours later, read the count again. The difference is what 5 cases and their evaluators cost. Write down the figure for a case and for an evaluator. **This settles P10-8.**
 4. Open the experiment and its project. Confirm that it is a project of its own and not `air-mipp-staging`, that the evaluator runs are in the project `evaluators`, and write down the retention shown for the runs (base, 14 days, or extended).
 5. Open the experiment's metadata. Confirm that the labels from choice c are there and that nothing else is, except the SDK's own `dataset_version` and `dataset_splits`. **There should be no author name or email (P10-17, built in Task 4).** If you see one, write it down as a failure.
 6. Check that the monthly usage limit of the account is below 5,000 and that no payment method is on file (`tracing.md`, manual setup).
@@ -326,7 +327,7 @@ Seven runners exist (`run_retrieval`, `run_roadmap`, `run_skills`, `run_fairness
 | i | How an experiment is matched and scored | **The examples are read from LangSmith and matched to the cases by their inputs** (the target gets nothing else). Two selected cases with the same inputs, a case that is not in LangSmith, one that is there twice, and one whose inputs differ from the file are all refused, with the hint to run `python -m evals.langsmith_upload` first. **The scores are computed once, on the owner's computer, in the same loop that runs the case. The evaluators sent to LangSmith only report the stored score:** a number as the evaluator's name, and a verdict as `<name>.passed` (or under the name alone when there is no number); a note is the comment. The run is sequential (`max_concurrency=0`), so the pauses hold. | The report and the experiment cannot disagree, and a model judge is not paid for twice. |
 | j | Labels and tags | **Metadata from the vocabulary of Decision 2 (choice c).** **The tags are on the target function's runs** (`traceable(name="target", tags=...)`), because the pinned `evaluate()` has no `tags` (P10-18). | The tags of Decision 2 reach LangSmith in the one place the pinned SDK allows. |
 | k | The author's email | **While `evaluate()` runs, the SDK's `get_git_info` is replaced by one that returns only the commit, the branch and the dirty flag,** and it is put back afterwards, also after an error (P10-17). | Metadata cannot be masked, and the account may have more members later (Decision 2, choice d). |
-| l | The retrieval suite | **Two rules, neither hard: `hit` (pass: a relevant result came back, or nothing did for a case that expects nothing) and `precision` (the share of relevant results).** It calls no model, so it runs offline. It connects to ChromaDB before the first case (a missing knowledge base is exit 2), and a search that could not be done is an error, never an empty answer. It reuses the search and the scoring of `run_retrieval`. | Two evaluators keep the upper estimate at three traces for a case (37 cases: at most 111). MRR is still in `run_retrieval`. |
+| l | The retrieval suite | **Six rules, none hard: `hit` (pass: a relevant result came back, or nothing did for a case that expects nothing), `precision`, `mrr`, `ndcg`, `recall_at_3` and `false_empty` (Decision 9).** It calls no model, so it runs offline. It connects to ChromaDB before the first case (a missing knowledge base is exit 2), and a search that could not be done is an error, never an empty answer. It reuses the search and the scoring of `run_retrieval`. | Each evaluator is a trace on every case until P10-8 is settled: six evaluators make at most 7 traces for a case (37 cases: at most 259). The measures are explained in Decision 9. |
 | m | Adding a suite | **A function like `retrieval_suite` and a line in `REGISTRY` of `evals/run.py`.** The suite's name must already be in `SUITES` of `conventions.py`. | The suite tasks (5, 7 to 12, 14) then only write what is theirs. |
 | n | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change. | This is tooling for the developer. |
 
@@ -360,11 +361,11 @@ Seven runners exist (`run_retrieval`, `run_roadmap`, `run_skills`, `run_fairness
 For the person who owns the account. Write the result of every numbered step as a row in a CSV (columns: step, who, result, note), and write any failure down as a new open item. Run from `backend/`.
 
 1. `python -m evals.run --suite retrieval --size offline --fake`. It prints the plan, a line starting `FAKE`, `37 of 37 case(s) run` and no `Did not pass` line. `echo $?` gives 0.
-2. `python -m evals.run --suite retrieval --size smoke --dry-run`. It prints 5 cases and at least 5, at most 15 traces, and runs nothing.
+2. `python -m evals.run --suite retrieval --size smoke --dry-run`. It prints 5 cases and at least 5, at most 35 traces, and runs nothing.
 3. With ChromaDB running, `python -m evals.run --suite retrieval --size offline`. All cases run and the report says complete. Each case that is listed as `Did not pass` is read with `python -m evals.run_retrieval --split dev --verbose` and judged: is the label wrong, or is the system wrong? (On 2026-12-31 `ret-034`, the query `k8s`, found nothing: the label is right and the search misses it. Write it down as a known weakness in the set's README; do not change the label.) Stop ChromaDB and run it again: it says `Cannot start the run` and exits with 2 before the first case.
 4. `python -m evals.run --suite retrieval --size full --dry-run --langsmith --traces-used 1990`. It is refused (exit 2) and says how many traces are left. With `--traces-used 0` it says `The month can pay for this run.` With `--fake --langsmith --traces-used 0` it is refused.
 5. Upload the set if it is not there yet (`python -m evals.langsmith_upload`, then `--check`; both need `LANGSMITH_API_KEY` in `backend/.env`).
-6. Read the number on the Usage page. Then `python -m evals.run --suite retrieval --size smoke --langsmith --traces-used <that number>`. It prints the experiment name (`retrieval-v1-smoke-` and 8 characters) and the estimate (5 to 15 traces). Two hours later read the Usage page again and write down the difference. **This settles P10-8** (it is step 3 of the manual check of Decision 2). Open the experiment and check: the labels of Decision 2 (choice c) are in its metadata and nothing else is, except the SDK's `dataset_version` and `dataset_splits`; **the `git` entry has a commit, a branch and a dirty flag and no author name or email (P10-17)**; the target runs carry the tags `eval`, `suite:retrieval`, `size:smoke` and `split:dev`; each case has the feedback `hit`, and `precision` too except for a case that expects nothing.
+6. Read the number on the Usage page. Then `python -m evals.run --suite retrieval --size smoke --langsmith --traces-used <that number>`. It prints the experiment name (`retrieval-v1-smoke-` and 8 characters) and the estimate (5 to 35 traces). Two hours later read the Usage page again and write down the difference. **This settles P10-8** (it is step 3 of the manual check of Decision 2). Open the experiment and check: the labels of Decision 2 (choice c) are in its metadata and nothing else is, except the SDK's `dataset_version` and `dataset_splits`; **the `git` entry has a commit, a branch and a dirty flag and no author name or email (P10-17)**; the target runs carry the tags `eval`, `suite:retrieval`, `size:smoke` and `split:dev`; each case has the feedback `hit`, and the five other measures too except for a case that expects nothing.
 7. When the first suite that calls a model has an email address in an input (Task 5), open one of its traces and check that the address is masked in the target run **and in the model call below it**. **This settles P10-19.**
 
 ### Steps
@@ -446,6 +447,75 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | 2 of 3 | `freeze.py` and `langsmith_upload.py` refuse a set with a finding, with their tests. **Done 2026-12-31** (2 commits) |
 | 3 of 3 | This page, the open items P10-12 to P10-15, and the datasets README. **Done 2026-12-31** |
 
+## Decision 9: retrieval evals (Task 9)
+
+**Status:** built 2026-12-31, all 3 steps: the rank measures (`backend/evals/ranking.py`), the six evaluators of the retrieval suite (`backend/evals/run.py`) and this page. **What is not done:** no run with the six evaluators has been read on the owner's computer, so no number of the new measures is recorded (the owner's run of 2026-12-31 came before they were added); nothing is frozen, because the 37 cases are still model drafts (P10-1); the cases have no domain label, so "for each domain" is by collection, role family and tag (P10-21); and no threshold has a number (P10-9). The tracker asked for "Recall@k, P@5, MRR, nDCG, empty-retrieval rate, for each domain", from the Phase 7 golden set (`backend/evals/datasets/knowledge/retrieval.v1.jsonl`).
+
+### The problem
+
+`run_retrieval` scored precision, hit rate, MRR and "expected nothing, got nothing", and the harness (Decision 4) reported only `hit` and `precision`. Three things on the tracker's list were missing: recall@k, nDCG, and the empty answer where results were expected. Two things made the missing ones less simple than they sound:
+
+- **A case does not list every relevant page.** It says a result is relevant if it holds any one of some keywords, or comes from a listed source or domain (`is_relevant`). The number of relevant pages in the knowledge base is not known, so recall as "found divided by all that exist" cannot be computed.
+- **The cutoff makes the list short.** The search returns only chunks above a similarity of 0.40, so many cases get one to three chunks and not five.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where it lives | **The retrieval suite of the harness reports all of it, and the new measures are in a new file, `evals/ranking.py`.** `metrics.py` and `run_retrieval` are unchanged. | The saved runs and `--compare` of `run_retrieval` keep working, and the report and the LangSmith experiment show the same numbers (Decision 4, choice i). |
+| b | The six evaluators | **`hit`, `precision`, `mrr`, `ndcg`, `recall_at_3` and `false_empty`.** None is a hard rule. | They cover the tracker's list, as the next four rows say. |
+| c | Recall@k | **1 if a relevant result is among the first k, else 0; its mean over cases is recall@k.** `recall_at_3` is its own evaluator. **`hit` is recall at the case's own `top_k`,** which is 5 unless a case says otherwise, so it is recall@5 for the default search. | Because the number of relevant pages is not known (see above), "a relevant result is there" is the recall that can be computed. Recall@1 is in `ranking.py` and is not an evaluator, because each evaluator is a trace on every case (Decision 2, choice f). |
+| d | P@5 and MRR | **`precision` is the share of the returned results that are relevant, over what came back and not over 5.** Returning nothing for a case that expects results counts as 0. **`mrr` is the reciprocal rank of the first relevant result (0 if none), and its mean is the MRR.** | This is how `run_retrieval` has always scored them, so the two agree. |
+| e | nDCG | **nDCG@5 with yes-or-no relevance: a gain of 1 divided by log2(rank + 1), compared with the best order of the same returned results.** It is 0 when nothing relevant came back, and 1 when every returned result is relevant. | It measures the order of what came back. A relevant page that was not returned is not in it: recall shows that. |
+| f | The empty-retrieval rate | **Two directions, two measures.** Expecting nothing and getting nothing is the pass of `hit` (the "empty correct" of `run_retrieval`). **`false_empty` is 1 when a case that expects results gets nothing back at all, and its mean is the empty-retrieval rate.** Results that are all irrelevant are a miss, not an empty answer. | The first says the search does not invent matches. The second says it does not give up when it should answer. |
+| g | Cases that expect nothing | **They have no value for `precision`, `mrr`, `ndcg`, `recall_at_3` or `false_empty`,** so every mean is over the cases that expect results. Only `hit` judges them. | An empty answer is the right one for them, and a 0 would drag every mean down. |
+| h | "For each domain" | **By the slices the report already has: split, collection (the tags `interview` and `learning`), role family (`technical` and `non-technical`) and the other tags.** | The cases have no domain field. Only 4 of 37 name a domain in `relevant_domains`. Labelling a domain on each case means reading 37 model drafts first (P10-1), so it is an open item (P10-21). |
+| i | Pass rules | **None is hard and none has a number.** The relative rule (not below the frozen baseline by more than a tolerance) is set after the first reviewed run of a frozen set (Decision 1, P10-9). | The labels are drafts. A tolerance on them would measure agreement with a model's guess. |
+| j | Cost | **Six evaluators make at most 7 traces for a case: 35 for a smoke run of 5 cases, 259 for a full run of 37** (about 13% of the 2,000 a month). | Every evaluator is budgeted as a trace until P10-8 is settled. |
+| k | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change. | This is tooling for the developer. |
+
+### What it does not do yet
+
+- **No baseline for the new measures** (P10-1, P10-9). The baseline table in the set's README has precision, hit rate and MRR from 2026-11-24.
+- **No domain label on the cases** (P10-21).
+- **The new measures are not in `run_retrieval`'s table or in its `--save` record.** They are in `python -m evals.run --suite retrieval`.
+- **Nothing was sent to a real LangSmith account** (Decision 4, P10-3, P10-8).
+
+### How it is checked
+
+- **Backend tests:** `test_ranking.py` (45 tests) and `test_run.py` (112 tests in the file). They try each measure with hand-worked values (a relevant result at rank 1, 2 and 3; a gap between two relevant results; none; no results), the limits by `k` and by the case's `top_k`, a `k` that is not a whole number of at least 1, the cases that expect nothing, and the report with a perfect search, a search that finds nothing and one that finds only wrong pages.
+- **Two checks tie the new code to the old.** Recall at the case's `top_k` equals the `hit` of `score_retrieval` for every pattern of five results, and a relevant result moved up never lowers nDCG (all 32 patterns). The perfect search scores 1 on every measure for all 37 real cases.
+- **Mutation-checked.** 28 breaks of `ranking.py`, all caught, and 21 of the evaluators, with 2 survivors that got tests (an MRR that equals precision when only one result is relevant, and an nDCG cut at 3 instead of 5).
+- **Cross-checks on the owner's computer on 2026-12-31** (before the new evaluators): `run_retrieval --split dev` and `evals.run` gave the same dev precision (0.81) and the same 27 of 28 hits.
+- **Not checked:** a real run with the six evaluators, so the real values of `mrr`, `ndcg`, `recall_at_3` and `false_empty` have not been compared with `run_retrieval`'s MRR; and a real LangSmith account.
+
+### Limits
+
+- **Recall is "any relevant result".** A search that returns one relevant page and misses the other nine scores the same as one that returns all ten.
+- **nDCG is close to MRR here.** When the cutoff returns only one or two chunks, there is little order to judge, and a list of results that are all relevant scores 1 however few they are.
+- **A slice of a few cases is a few cases.** The `fairness` tag has 4 cases, `empty-input` has 1. A mean over them moves by a quarter or more with one case.
+- **The labels are model drafts** (P10-1), so every number here is the agreement with a model's idea of a relevant page. The cutoff of 0.40 was chosen on the same cases (`knowledge/README.md`).
+- **`recall_at_3` for a case with a `top_k` below 3** is recall at that `top_k`.
+
+### Manual check
+
+For the person who owns the set. Write the result of every numbered step as a row in a CSV (columns: step, who, result, note), and write any failure down as a new open item. Run from `backend/`.
+
+1. `python -m evals.run --suite retrieval --size offline --fake`. The report has six blocks: `hit` (37 passed), and `precision`, `mrr`, `ndcg` and `recall_at_3` with `mean 1` on the line `all`, and `false_empty` with `mean 0`.
+2. With ChromaDB running, `python -m evals.run --suite retrieval --size offline`. Read `all` and each slice of each block. Write down which slices are lowest (on 2026-12-31 the `messy` and `borderline` tags were the weakest for precision).
+3. **Compare with the older runner.** `python -m evals.run_retrieval --split dev` prints precision, hit rate and MRR by group. The `mrr` and `precision` means on the line `split:dev` of the new report must match its `all` line to two decimals, and `hit` must pass the same cases (27 of 28 on 2026-12-31). If they differ, write down both.
+4. **Check one case in LangSmith.** After the smoke experiment of Decision 4 (manual check, step 6), open any case. The report does not print values for single cases, but the feedback does. Compare its six values with what `python -m evals.run_retrieval --verbose` printed for the same case: `precision` is `relevant` divided by `returned`; `mrr`, `ndcg` and `recall_at_3` are 1 when the first chunk is relevant; `false_empty` is 0 unless `returned` is 0.
+5. **Check the empty-retrieval rate.** The case `ret-034` (the query `k8s`) returns nothing, and 31 of the 37 cases expect results, so `false_empty` should print `mean 0.0323` on the line `all` while nothing else changes. If the number is higher, write down which other case came back empty and read it.
+6. Do not change a label or a case to improve a number. If a label looks wrong, write it in the set's README changelog and make `v2` (Decision 3).
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 3 | `backend/evals/ranking.py` and `test_ranking.py`: recall@k, nDCG and the false-empty check. **Done 2026-12-31** |
+| 2 of 3 | `backend/evals/run.py` and `test_run.py`: the four new evaluators of the retrieval suite. **Done 2026-12-31** |
+| 3 of 3 | This page, the changes to Decisions 1, 2 and 4, the open item P10-21 and the knowledge README. **Done 2026-12-31** |
+
 ## Open items
 
 | # | Item | When it matters |
@@ -470,6 +540,7 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | P10-18 | **Handled in code, still true of the SDK.** The pinned `evaluate()` has no `tags` and no way to turn off the tracing of evaluators, and it sends evaluator runs even when tracing is off. Tags are on the target function's runs, and every evaluator is budgeted as a trace. A test fails if a newer SDK adds `tags`, so this is read again. A newer SDK has the switch, but needs a newer `langchain-core`. | Any upgrade of LangChain |
 | P10-19 | **Do the model calls under the target go through the anonymizer? Read from source, not run.** In `langchain-core 0.3.17` a LangChain call made inside a traced function takes the client of the parent run, and `evaluate()` runs the target with tracing on and with the client we give it, so the child runs should use the anonymizing client. The retrieval suite uses no LangChain, so nothing has exercised it. | The first suite with an email address in an input that calls a model (Task 5; Decision 4, manual check, step 7) |
 | P10-20 | **The SDK copies environment variables into the metadata.** Variables that start with `LANGCHAIN_` or `LANGSMITH_` are added to a run's metadata, except the key, the endpoint, the project and any name with key, secret or token in it. Nothing private is expected in such a variable, but metadata cannot be masked. | If someone puts free text in a `LANGSMITH_*` or `LANGCHAIN_*` variable |
+| P10-21 | **The retrieval cases have no domain label.** "For each domain" is by collection, role family and tag, because only 4 of 37 cases name a domain (`relevant_domains`). A label on every case (backend, design, product, and so on) means a person reading the 37 cases first. | When the set is reviewed (P10-1), or when a slice by knowledge-base domain is wanted |
 
 ## Changelog
 
@@ -480,3 +551,4 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | 2026-12-31 | Added Decision 6 (the eval data privacy rules, Task 6, all 3 steps): the rules, the scan (`evals/privacy.py`) and where it runs, the reserved values, the harness rule, and the manual check. Closed P10-4, added P10-12 to P10-15. Decision 3 brought up to date (freezing also refuses personal data) |
 | 2026-12-31 | Added Decision 2 (the LangSmith conventions and the trace budget for experiments, Task 2, both steps): the naming and labelling rules, the budget check, what one pass costs, and the manual check that settles P10-8. Found by reading the pinned SDK: each experiment is its own project, evaluator runs go to `evaluators`, and the SDK adds the commit author's name and email. Added P10-16 to P10-18, narrowed P10-8. Decision 6 rule g corrected (no staging project). `tracing.md` corrected |
 | 2026-12-31 | Added Decision 4 (the eval harness, Task 4, all 4 steps): the core, the experiment sender, the `evals.run` command and the retrieval suite, the choices, and the manual check. Decisions 1, 2 and 6 brought up to date (the harness exists; the client is built by the harness; the checks are named). Changed P10-3, P10-10 and P10-15 to P10-18, added P10-19 (read from source: the child runs use the parent's client) and P10-20 (the SDK copies `LANGCHAIN_*` and `LANGSMITH_*` variables into the metadata) |
+| 2026-12-31 | Added Decision 9 (the retrieval evals, Task 9, all 3 steps): recall@k, nDCG and the empty-retrieval rate in `evals/ranking.py`, the six evaluators of the retrieval suite, the choices, the limits and the manual check. Decision 4 and the manual checks of Decisions 2 and 4 brought up to date (six evaluators, at most 259 traces for a full run, 35 for a smoke run). Added P10-21 (no domain label on the cases) |

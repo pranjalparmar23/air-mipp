@@ -62,6 +62,7 @@ from evals.harness import (
 )
 from evals.langsmith_run import SendError, describe_send, send_experiment
 from evals.metrics import Hit, RetrievalScore, score_retrieval
+from evals.ranking import false_empty, ndcg_at, recall_at
 from evals.run_retrieval import Outcome
 
 # ── The retrieval suite ──────────────────────────────────────
@@ -105,6 +106,28 @@ def precision_evaluator(case: Any, output: Outcome) -> Score:
     return Score(value=_retrieval_score(case, output).precision)
 
 
+def mrr_evaluator(case: Any, output: Outcome) -> Score:
+    """The reciprocal rank of the first relevant result (0 if none). Its mean is the MRR."""
+    return Score(value=_retrieval_score(case, output).reciprocal_rank)
+
+
+def ndcg_evaluator(case: Any, output: Outcome) -> Score:
+    """nDCG@5 with yes-or-no relevance (see `evals/ranking.py` for what it does and does not say)."""
+    return Score(value=ndcg_at(case, output.hits))
+
+
+def recall_at_3_evaluator(case: Any, output: Outcome) -> Score:
+    """1 if a relevant result is among the first three, else 0. Its mean is recall@3."""
+    return Score(value=recall_at(case, output.hits, 3))
+
+
+def false_empty_evaluator(case: Any, output: Outcome) -> Score:
+    """1 if the case expects results and nothing came back, else 0. Its mean is the share of
+    empty answers where there should have been results."""
+    empty = false_empty(case, output.hits)
+    return Score(value=None if empty is None else float(empty))
+
+
 def retrieval_suite(
     *,
     version: int | None = None,
@@ -118,8 +141,12 @@ def retrieval_suite(
     the first case. Without `live` (a dry run, or only to read the plan) it does not, and the
     target refuses to run. `search_factory` is for the tests.
 
-    Neither evaluator is a hard rule: a case that finds nothing relevant is something to
-    read, not an error (the same as `run_retrieval`).
+    The evaluators are the tracker's measures: `hit` (a relevant result is among the first
+    `top_k`, which is recall at `top_k`), `precision` (P@k), `mrr`, `ndcg`, `recall_at_3` and
+    `false_empty` (the empty-retrieval rate). None is a hard rule: a case that finds nothing
+    relevant is something to read, not an error (the same as `run_retrieval`). Each evaluator
+    is budgeted as a trace on every case (Decision 2), so a full run of 37 cases may use up
+    to 259.
     """
     if fake:
         search = fake_search
@@ -144,6 +171,10 @@ def retrieval_suite(
         evaluators=(
             Evaluator("hit", hit_evaluator),
             Evaluator("precision", precision_evaluator),
+            Evaluator("mrr", mrr_evaluator),
+            Evaluator("ndcg", ndcg_evaluator),
+            Evaluator("recall_at_3", recall_at_3_evaluator),
+            Evaluator("false_empty", false_empty_evaluator),
         ),
     )
 

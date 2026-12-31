@@ -28,10 +28,14 @@ from evals.run import (
     Entry,
     dataset_version,
     fake_search,
+    false_empty_evaluator,
     hit_evaluator,
     main,
+    mrr_evaluator,
+    ndcg_evaluator,
     not_passed_text,
     precision_evaluator,
+    recall_at_3_evaluator,
     retrieval_suite,
 )
 from evals.run_retrieval import Outcome
@@ -126,10 +130,95 @@ def test_precision_has_no_value_for_a_case_that_expects_nothing():
     assert precision_evaluator(expecting(expect_empty=True), Outcome()).value is None
 
 
-def test_the_retrieval_suite_calls_no_model_and_has_two_rules_that_are_not_hard():
+def found(pattern: str) -> Outcome:
+    """'NR' is a result that is not relevant, then one that is (for the keyword `graphs`)."""
+    return Outcome(
+        hits=tuple(Hit(title="graphs" if c == "R" else "cooking") for c in pattern)
+    )
+
+
+GRAPHS = expecting(relevant_keywords=["graphs"])
+
+
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        ("R", 1.0),
+        ("NR", 0.5),
+        ("NNR", 1 / 3),
+        ("NRR", 0.5),
+        ("RNR", 1.0),
+        ("NNN", 0.0),
+        ("", 0.0),
+    ],
+)
+def test_the_mrr_value_is_the_reciprocal_rank_of_the_first_relevant_result(
+    pattern, expected
+):
+    score = mrr_evaluator(GRAPHS, found(pattern))
+    assert score.value == pytest.approx(expected) and score.passed is None
+
+
+def test_the_mrr_value_is_none_for_a_case_that_expects_nothing():
+    assert mrr_evaluator(expecting(expect_empty=True), found("R")).value is None
+
+
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        ("R", 1.0),
+        ("RN", 1.0),
+        ("NR", 0.6309297535714575),
+        ("NNNNR", 0.38685280723454163),
+        ("NNN", 0.0),
+        ("", 0.0),
+    ],
+)
+def test_the_ndcg_value_is_the_ndcg_of_the_first_five(pattern, expected):
+    score = ndcg_evaluator(GRAPHS, found(pattern))
+    assert score.value == pytest.approx(expected) and score.passed is None
+
+
+def test_the_ndcg_value_is_none_for_a_case_that_expects_nothing():
+    assert ndcg_evaluator(expecting(expect_empty=True), found("R")).value is None
+
+
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [("R", 1.0), ("NNR", 1.0), ("NNNR", 0.0), ("NNN", 0.0), ("", 0.0)],
+)
+def test_the_recall_value_is_one_when_a_relevant_result_is_in_the_first_three(
+    pattern, expected
+):
+    score = recall_at_3_evaluator(GRAPHS, found(pattern))
+    assert score.value == expected and score.passed is None
+
+
+def test_the_recall_value_is_none_for_a_case_that_expects_nothing():
+    assert recall_at_3_evaluator(expecting(expect_empty=True), found("R")).value is None
+
+
+def test_the_false_empty_value_is_one_only_when_nothing_at_all_came_back():
+    assert false_empty_evaluator(GRAPHS, found("")).value == 1.0
+    assert false_empty_evaluator(GRAPHS, found("NNN")).value == 0.0
+    assert false_empty_evaluator(GRAPHS, found("R")).value == 0.0
+
+
+def test_the_false_empty_value_is_none_for_a_case_that_expects_nothing():
+    assert false_empty_evaluator(expecting(expect_empty=True), found("")).value is None
+
+
+def test_the_retrieval_suite_calls_no_model_and_none_of_its_rules_is_hard():
     suite = retrieval_suite(live=False)
     assert suite.name == "retrieval" and not suite.calls_model
-    assert [e.name for e in suite.evaluators] == ["hit", "precision"]
+    assert [e.name for e in suite.evaluators] == [
+        "hit",
+        "precision",
+        "mrr",
+        "ndcg",
+        "recall_at_3",
+        "false_empty",
+    ]
     assert not any(e.hard for e in suite.evaluators)
 
 
@@ -713,6 +802,60 @@ def test_the_retrieval_suite_runs_offline_with_the_fake_search(capsys):
     out = capsys.readouterr().out
     assert "retrieval (offline): 37 of 37 case(s) run" in out
     assert "Did not pass" not in out
+
+
+def test_the_report_has_every_measure_and_the_fake_search_is_perfect(capsys):
+    main(["--suite", "retrieval", "--size", "offline", "--fake"])
+    out = capsys.readouterr().out
+    for name in ("precision", "mrr", "ndcg", "recall_at_3"):
+        assert f"\n{name}\n  all" in out
+        assert out.split(f"\n{name}\n")[1].splitlines()[0].endswith("mean 1")
+    assert out.split("\nfalse_empty\n")[1].splitlines()[0].endswith("mean 0")
+
+
+def test_a_search_that_finds_nothing_has_zero_recall_and_every_empty_answer_is_false(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        run_retrieval,
+        "build_search",
+        lambda overrides=None: (lambda case: Outcome(), {}, {}),
+    )
+    main(
+        ["--suite", "retrieval", "--size", "offline"], prepare_environment=lambda: None
+    )
+    out = capsys.readouterr().out
+
+    def first_line(name):
+        return out.split(f"\n{name}\n")[1].splitlines()[0]
+
+    assert first_line("false_empty").endswith("mean 1")
+    for name in ("mrr", "ndcg", "recall_at_3"):
+        assert first_line(name).endswith("mean 0"), name
+
+
+def test_a_search_that_finds_only_the_wrong_pages_is_a_miss_and_not_an_empty_answer(
+    monkeypatch, capsys
+):
+    wrong = Outcome(hits=(Hit(title="zzz unrelated"),), similarities=(0.5,))
+    monkeypatch.setattr(
+        run_retrieval,
+        "build_search",
+        lambda overrides=None: (lambda case: wrong, {}, {}),
+    )
+    main(
+        ["--suite", "retrieval", "--size", "offline"], prepare_environment=lambda: None
+    )
+    out = capsys.readouterr().out
+    assert out.split("\nfalse_empty\n")[1].splitlines()[0].endswith("mean 0")
+    assert out.split("\nrecall_at_3\n")[1].splitlines()[0].endswith("mean 0")
+
+
+def test_the_plan_of_the_retrieval_suite_counts_all_six_evaluators(capsys):
+    main(["--suite", "retrieval", "--size", "smoke", "--dry-run"])
+    assert "at least 5, at most 35" in capsys.readouterr().out
+    main(["--suite", "retrieval", "--size", "full", "--dry-run"])
+    assert "at least 37, at most 259" in capsys.readouterr().out
 
 
 def test_the_test_split_alone_can_be_run_with_the_fake_search(capsys):

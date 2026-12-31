@@ -2,7 +2,7 @@
 
 **This set tells us whether search got worse:** does it still find the right pages in `interview_knowledge` and `learning_knowledge`, and does it still return nothing when nothing fits?
 
-Part of Phase 7, task 13. Related: `docs/architecture/knowledge-layer.md`, `backend/evals/cases.py` (the case format), `backend/evals/metrics.py` (the scoring).
+Part of Phase 7, task 13, and Phase 10, tasks 4 and 9. Related: `docs/architecture/knowledge-layer.md`, `docs/architecture/evaluation.md` (Decisions 4 and 9), `backend/evals/cases.py` (the case format), `backend/evals/metrics.py` and `backend/evals/ranking.py` (the scoring), `backend/evals/run.py` (the suite for the harness).
 
 ## Files
 
@@ -39,6 +39,11 @@ Part of Phase 7, task 13. Related: `docs/architecture/knowledge-layer.md`, `back
 | hit rate | The share of cases where at least one returned chunk is relevant. |
 | MRR | The mean of 1 / (rank of the first relevant chunk), 0 when there is none. |
 | empty correct | For `expect_empty` cases: how many returned nothing. Not part of precision or MRR. |
+| recall@k | 1 if a relevant chunk is among the first k, else 0, averaged over the cases that expect results. `hit rate` is recall at the case's `top_k`. Not "found divided by all relevant", because a case does not list every relevant page. |
+| nDCG@5 | The order of the returned chunks against the best order of the same chunks, with yes-or-no relevance. It does not count a relevant page that was not returned. |
+| empty-retrieval rate | The share of cases that expect results where nothing at all came back. Irrelevant chunks are a miss, not an empty answer. |
+
+`recall@3`, `nDCG@5` and the empty-retrieval rate are reported by `python -m evals.run --suite retrieval` (the names in its report are `recall_at_3`, `ndcg` and `false_empty`), not by `run_retrieval`. `docs/architecture/evaluation.md`, Decision 9, has the definitions and their limits.
 
 Every report is given for all cases, each split and each tag, so a weak slice (non-technical roles, say) cannot hide in the overall number.
 
@@ -72,6 +77,13 @@ python -m evals.run_retrieval --save              # also write the scores to a f
 python -m evals.run_retrieval --compare retrieval.v1.baseline.json
 ```
 
+The same set through the harness, with the rank measures (`hit`, `precision`, `mrr`, `ndcg`, `recall_at_3`, `false_empty`) by split and tag:
+
+```
+python -m evals.run --suite retrieval --size offline          # needs ChromaDB
+python -m evals.run --suite retrieval --size offline --fake   # no ChromaDB; checks the wiring only
+```
+
 Needs the knowledge collections to be filled first (`python -m app.ingest.run --source ...`).
 
 ## Baseline and tolerance
@@ -98,7 +110,7 @@ Steps (from the golden-set rules):
 ## Known weaknesses
 
 - `ret-032` and `ret-033` (sales, customer support): the learning links have no content for these yet, so they expect nothing. At the old 0.30 cutoff `ret-032` returned a Developer Relations roadmap. At 0.40 both return nothing. When Phase 9 adds non-technical sources, revise these in a new version.
-- `ret-034` (the query `k8s`) fails: the embedding model does not link the abbreviation to Kubernetes, so the route is `general_knowledge` with `weak_match`. The label stays. An alias list would fix it.
+- `ret-034` (the query `k8s`) fails: the embedding model does not link the abbreviation to Kubernetes, so the route is `general_knowledge` with `weak_match`. The label stays. An alias list would fix it. It was the only case that failed `hit` in the run of 2026-12-31 (36 of 37), and it is the one empty answer where results were expected (the empty-retrieval rate).
 - No `regression` cases yet. Every bug we really hit becomes a case, with the tag `regression`.
 
 ## Rules for changing this set
@@ -121,3 +133,4 @@ Steps (from the golden-set rules):
 |---|---|---|
 | v1 | 2026-11-23 | First set: 37 cases (28 dev, 9 test). All `model-draft`; to be checked by a person before the baseline is frozen. |
 | v1 | 2026-11-24 | First run recorded (see above). No case or label changed. The retrieval cutoff in the app changed from 0.30 to 0.40 after a `dev` sweep and one `test` confirmation. |
+| v1 | 2026-12-31 | No case or label changed. Run through the harness (`python -m evals.run`): 36 of 37 cases had a relevant result, and `ret-034` is the one that did not (known weakness above). `run_retrieval --split dev` gave the dev numbers of 2026-11-24 again (precision 0.81, hit rate 0.96, MRR 0.93, 5 of 5 empty cases correct). The rank measures (recall@3, nDCG, empty-retrieval rate) were added to the harness; no baseline of them is recorded yet. |

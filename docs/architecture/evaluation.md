@@ -1,17 +1,18 @@
 # Evaluating the AI (Phase 10)
 
-**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written, and Task 3 (the dataset tooling, Decision 3) and Task 6 (the eval data privacy rules, Decision 6) are built. The other tasks are not started.
-**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `backend/evals/privacy.py` (the personal-data scan), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
+**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written, and Task 2 (the LangSmith conventions, Decision 2), Task 3 (the dataset tooling, Decision 3) and Task 6 (the eval data privacy rules, Decision 6) are built. The other tasks are not started.
+**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/conventions.py` (experiment names, labels and the trace estimate), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
 
-This page records how the platform checks that its AI got better or worse after a change. It grows one decision per task, like `universal-interviews.md`. The numbers are the tracker's task numbers, so Decision 2 (the LangSmith conventions) is missing until that task is built. Everything runs on the **Groq free tier** and local code; no paid service is used.
+This page records how the platform checks that its AI got better or worse after a change. It grows one decision per task, like `universal-interviews.md`. The numbers are the tracker's task numbers, so a number is missing until its task is built. Everything runs on the **Groq free tier** and local code; no paid service is used.
 
 ## Decisions at a glance
 
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Evaluation strategy | **Three kinds of pass rule: hard rules (no tolerance), relative rules (not below the frozen baseline by more than a tolerance set after the first reviewed run) and targets (shown, never blocking). Only a frozen set can gate, a model judge counts only after it was compared with people, and runs come in three sizes (offline, smoke, full) to stay inside the free plans.** Scores computed in code stay with the unit tests. No threshold has a number yet. |
+| 2 | LangSmith conventions | **Each experiment is named `<suite>-v<N>-<size>-<model>` and labelled from a fixed vocabulary (metadata on the experiment, tags on the target's runs); a label never holds free text. A run's traces are estimated before it starts (at least one for each case, one more for each evaluator) and checked against the 2,000 traces a month set aside for evals. LangSmith is opt-in for each run.** The SDK makes a project for each experiment, and it adds the last commit author's name and email to the metadata, which the harness must remove (P10-17). |
 | 3 | Dataset tooling | **The JSONL files in git stay the only source of truth. A fingerprint file makes "a published version is never edited" something a test checks, an index test keeps the list of sets honest, and a read-only `--check` tells whether LangSmith still matches the files.** Nothing is frozen yet, because five of the six sets are still unchecked model drafts. |
-| 6 | Eval data privacy | **A golden set holds invented data only, and a pattern check enforces what it can: emails, phone numbers, ID numbers, profile links and secrets are found, and reserved fake values (`example.com`, fiction phone ranges) pass. A set with a finding cannot be frozen or uploaded; nothing is masked for it. A name or a true story cannot be found by a pattern, so the rules and the manual check cover those. Model answers go to LangSmith only through the anonymizing client and the staging project.** |
+| 6 | Eval data privacy | **A golden set holds invented data only, and a pattern check enforces what it can: emails, phone numbers, ID numbers, profile links and secrets are found, and reserved fake values (`example.com`, fiction phone ranges) pass. A set with a finding cannot be frozen or uploaded; nothing is masked for it. A name or a true story cannot be found by a pattern, so the rules and the manual check cover those. Model answers go to LangSmith only through the anonymizing client.** |
 
 ## Decision 1: the evaluation strategy (Task 1)
 
@@ -82,7 +83,7 @@ How the Groq figure is used:
 - **Eval runs use at most half of the day's requests,** because the same organization is also used to try the app by hand. Starting figure: 50 requests a day on the default model.
 - **A judge on another model has its own quota,** so it does not take requests from the model under test.
 
-How the trace figure is used (a starting split, which Task 2 may change after reading the Usage page):
+How the trace figure is used (a starting split, kept by Decision 2; the Usage page can still change it):
 
 | Use | Traces a month |
 |---|---|
@@ -127,6 +128,99 @@ For the person who owns the account. Write the result of every numbered step as 
 | Step | What |
 |---|---|
 | 1 of 1 | This page: Decision 1, the open items P10-7 to P10-11 and the manual check. **Done 2026-12-31** |
+
+## Decision 2: LangSmith conventions and the trace budget for experiments (Task 2)
+
+**Status:** built 2026-12-31, both steps: the naming, labelling and estimate code (`backend/evals/conventions.py`) and this page. **What is not done:** nothing was run against a real LangSmith account, so what LangSmith counts for an experiment is still not known (P10-8); the harness (Task 4), which has to follow these rules, does not exist yet (P10-16 to P10-18). The tracker asked for "projects per env, tags per agent / version, hashed user metadata", a check of the free plan's numbers, and "experiments use traces too".
+
+### The problem
+
+The conventions for the app's own traces were settled in Phase 7 and are in `docs/architecture/tracing.md`: a project for each environment, run names, a fixed vocabulary of tags and metadata, hashed user ids, privacy rules and the budget. The free-plan numbers there were read from LangSmith's own pages on 2026-11-09. What was missing is the part the tracker ends with: experiments use traces too. Three things made it worth a decision of its own:
+
+- **Two experiments can only be compared if each says what it was.** Which suite, how big a run, which dataset version, which model, which prompt.
+- **An experiment costs traces, and the plan is small.** About 5,000 a month for the whole account. Decision 1 set aside 2,000 for eval runs, but nothing turned "this suite, this many cases" into a number.
+- **The SDK we are pinned to does things the earlier pages did not know.** They are in the table below, and three of them change what the harness must do.
+
+### Facts this decision relies on
+
+| Fact | Source |
+|---|---|
+| A trace is a root run with all its child spans counted as one. Model calls inside a case are not traces of their own. The Usage page (Settings, Billing and Usage, Granular Usage) shows traces. Its data is 1 to 2 hours late. | [View usage](https://docs.langchain.com/langsmith/view-usage), [Pricing FAQ](https://docs.langchain.com/langsmith/pricing-faq) (read 2026-12-31) |
+| Where the workspace allows extended retention, the runs of an experiment are created at extended retention by default, which costs more. Whether this applies to the free plan is not stated. | [Usage and billing](https://docs.langchain.com/langsmith/usage-and-billing) (read 2026-12-31) |
+| An experiment is a tracing project linked to a dataset. The experiment view has a "View project" icon that opens its traces. | [Analyze an experiment](https://docs.langchain.com/langsmith/analyze-an-experiment) (read 2026-12-31) |
+| Newer versions of `evaluate()` can switch off the tracing of evaluators (`disable_evaluator_tracing`). We cannot upgrade `langsmith` alone, because `langchain-core 0.3.17` requires `langsmith<0.2` (`tracing.md`). | [evaluate reference](https://reference.langchain.com/python/langsmith/client/Client/evaluate) (read 2026-12-31) |
+| **In `langsmith 0.1.143` (the pinned version, read from a clean install on 2026-12-31):** `evaluate()` takes `target, data, evaluators, summary_evaluators, metadata, experiment_prefix, description, max_concurrency, num_repetitions, client, blocking, experiment`, so **no `tags` and no switch for evaluator tracing**. It creates the experiment with `create_project(name, reference_dataset_id=..., metadata=...)`, and the name is the prefix, a dash and 8 random characters (6 more after a name clash). **Evaluator runs are sent to a project called `evaluators` with tracing forced on.** It adds to the experiment's metadata a `git` entry (remote URL, commit, branch, tags, dirty flag, repo name, **and the name and email of the last commit's author**) and, at the end, its own `dataset_version` and `dataset_splits`. | `langsmith/evaluation/_runner.py` and `langsmith/env.py` of the installed package |
+
+Every number can change. The Usage page is the truth.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | Where the traces of an experiment live | **In a project of their own.** The SDK makes one tracing project for each experiment, linked to the dataset and named by our prefix. The runs of the evaluators go to a project called `evaluators`. **`air-mipp-staging` is not used by `evaluate()`,** and `tracing.md` is corrected. | This is what the SDK source and the docs show. A side effect is good: an experiment cannot land in `air-mipp-production` by accident. |
+| b | The name | **`<suite>-v<N>-<size>-<model>`, for example `fairness-v1-smoke-openai-gpt-oss-120b`** (`experiment_prefix`). `N` is the number in the dataset file name. At most 64 characters before the SDK's suffix. | A smoke run and a full run are not comparable, so the size is in the name. The suite names are a fixed list in `conventions.py`; the task that builds a suite adds it. |
+| c | The labels | **Experiment metadata, from a fixed list of keys:** `suite`, `size`, `split`, `dataset`, `set_version`, `model`, `judge_model`, `prompt_version`, `rubric_version`, `judge_prompt_version`, `git_sha`, `cases`, `repeats`. **Tags** `eval`, `suite:`, `size:`, `split:`, `model:` and `prompt:`, written the way the app writes `model:` and `prompt:`. A value is a short lower-case label or a count, never free text. An unknown key or a free-text value raises an error that names the key and never repeats the value. | The SDK cannot mask metadata (`tracing.md`), so the vocabulary is the protection. The app drops a bad label quietly, because a typo must not break a request. An eval run is started by a developer, who is better served by an error. |
+| d | Keys the SDK writes itself | **`dataset_version`, `dataset_splits` and `git` are not allowed in our metadata,** because the SDK overwrites them. Our number is `set_version`. **The harness replaces the SDK's git function so that only the commit, the branch and the dirty flag are sent, not the author's name and email** (Task 4, pinned by a test, P10-17). | The author's address is the developer's own, but metadata cannot be masked and Decision 6 says nothing else goes into a label. The account may have more than one member later. |
+| e | The client and the evaluators | **The harness passes `client=build_client()` (the anonymizing client) to `evaluate()`.** Because the evaluator runs are sent with tracing forced on, **unit tests and CI never call `evaluate()`**: the fake-model mode runs the target and the evaluators directly. **Every evaluator on every case is counted as a trace** until P10-8 says otherwise. | The evaluators' inputs are the golden-set text and the model's answer, which must pass the anonymizer like any other trace. `ci.yml` turns tracing off, and that must stay true. |
+| f | The budget of a run | **At least one trace for each case each time it is run, and at most one more for each evaluator on each case** (`estimate_traces`). A run is checked at its upper figure against what is left of the **2,000 traces a month** for eval runs (the split in Decision 1), given how many earlier runs used. **The owner reads that figure on the Usage page and gives it to the harness** (`--traces-used`, Task 4). A summary evaluator adds one trace for a whole run and is not in the estimate. | The month is the limit that cannot be seen from the code. Checking the upper figure means an unknown evaluator cost cannot push the account over its cap. |
+| g | LangSmith is opt-in for each run | **The harness reports on the owner's computer by default and sends an experiment only when asked** (a flag, Task 4). | Even runs that call no model cost traces: the skills set alone is 156 cases. See the table below. |
+| h | Online evaluators and automation rules | **Not enabled before Task 18.** | They, and feedback, can upgrade traces to extended retention, which costs extra (`tracing.md`). |
+| i | Who may change a rule | **The Dev Lead.** A new suite name, a new metadata key or a change of the monthly share is a line in this page's changelog. | The same rule as Decision 1 (choice j). |
+| j | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change, and `app/observability/tracing.py` is untouched. | This is tooling for the developer. |
+
+### What one pass costs
+
+The least number of traces, from the sets that exist today. Each evaluator on each case may add the same number again.
+
+| Set | Cases | At least | Note |
+|---|---|---|---|
+| Retrieval | 37 | 37 | no model call |
+| Roadmap | 26 | 26 | no model call with `--ranking-only` |
+| Voice | 26 | 26 | 26 recordings |
+| Fairness | 20 cases and 10 repeats | 30 | with the control repeat |
+| Calibration | up to 60 | 60 | only answers that have been rated; none are today |
+| Skills mapping | 156 | 156 | no model call, but the most traces |
+| **One pass of all of them** | | **335** | about 17% of the 2,000 |
+
+With one evaluator on every case, one pass is up to 670. Three passes a month with one evaluator on every case would use all of the 2,000 (3 × 670 = 2,010), which is why a run is opt-in (choice g), smoke runs are small (Decision 1, choice h), and a full pass is for a baseline, a model swap and a release.
+
+### What it does not do yet
+
+- **Nothing sends an experiment.** The harness (Task 4) puts these rules into code: the client, the git function, the tags, the opt-in flag and `--traces-used`. Until then each runner works as before.
+- **What LangSmith counts is not known** (P10-8): whether an evaluator run is a trace, whether the runs of an experiment are at extended retention on the free plan, and whether the free-plan cap treats them differently.
+- **`EVAL_PROJECT` and `require_eval_project` in `conventions.py`** (the staging project, and a refusal of the production one) are for traces the harness starts itself, outside `evaluate()`. Whether anything needs them is for Task 4 to decide (P10-16).
+
+### How it is checked
+
+- **Backend tests:** `test_conventions.py`, 220 tests. They try each suite, size and split; the prefix at the length limit and one over; every metadata key with a good value and with free text, a wrong type and an unknown name; the keys the SDK writes itself; that no error repeats a value; the estimate with repeats and evaluators; the budget at its edge; and that the tags read like the app's own and the label shape is the app's (`tracing._SLUG`).
+- **Mutation-checked.** 65 breaks of `conventions.py`, all caught in the end: two survivors got tests (an empty split, an unknown-key message that repeated its value), and one change could not alter a result, so the code was simplified.
+- **The SDK was read, not assumed.** The pinned `langsmith 0.1.143` was installed in a throwaway environment and its `evaluate()` signature, the project creation, the `evaluators` project and the git metadata were read from its source. The key collision (`dataset_version`) was found this way and the key was renamed `set_version` before any code used it.
+- **Not checked:** a real LangSmith account, what the Usage page counts, retention of experiment runs, and how the evaluators are sent when a real key is set.
+
+### Limits
+
+- **The estimate is a guess at both ends.** The lower figure assumes one trace for each case. The upper assumes every evaluator is a trace. It leaves out summary evaluators (one each for a whole run).
+- **The upper figure may be too high.** A run is refused sooner than it needs to be, which is the safe side.
+- **A newer SDK would change several of these facts** (`disable_evaluator_tracing`, tags, the metadata it adds). Upgrading needs a newer `langchain-core` (`tracing.md`), and this page is read again then.
+- **The month is the account's, not ours alone.** Development and production use the same 5,000 (`tracing.md`), and the split of 2,000 for evals is only a plan.
+
+### Manual check
+
+For the person who owns the account. Write the result of every numbered step as a row in a CSV (columns: step, who, result, note), and write any failure down as a new open item.
+
+1. From `backend/`, run `python -c "from evals.conventions import estimate_traces; print(estimate_traces(30, evaluators=1))"`. It prints `TraceEstimate(lower=30, upper=60)`.
+2. In LangSmith, open Settings, Billing and Usage, Granular Usage, and write down today's trace count. Remember that it is 1 to 2 hours late.
+3. Once the harness exists, run the smallest experiment (one case, one evaluator) with the LangSmith flag. Two hours later, read the count again. The difference is what one case and one evaluator cost. Write down the figure for a case and for an evaluator. **This settles P10-8.**
+4. Open the experiment and its project. Confirm that it is a project of its own and not `air-mipp-staging`, that the evaluator runs are in the project `evaluators`, and write down the retention shown for the runs (base, 14 days, or extended).
+5. Open the experiment's metadata. Confirm that the labels from choice c are there and that nothing else is, except the SDK's own `dataset_version` and `dataset_splits`. **Once P10-17 is built, there is no author name or email.** Until then, you will see them.
+6. Check that the monthly usage limit of the account is below 5,000 and that no payment method is on file (`tracing.md`, manual setup).
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 2 | `backend/evals/conventions.py` and `test_conventions.py`: names, labels, project check and trace estimate. **Done 2026-12-31** (1 commit) |
+| 2 of 2 | This page, the corrections to `tracing.md` and Decision 6, the open items, and a rename of one metadata key in `conventions.py` (`dataset_version` to `set_version`, because the SDK overwrites the first). **Done 2026-12-31** |
 
 ## Decision 3: dataset tooling (Task 3)
 
@@ -226,7 +320,7 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | d | What is checked by a pattern | **`python -m evals.privacy` reads every text in every golden-set file** (any case format, the skills set too) **and finds:** an email address; a phone number of 9 digits or more; an ID number (a PAN, a US social security number, a 12-digit Aadhaar number); a link to a person's profile (LinkedIn `in` and `pub`, and the first part of a GitHub, X, Instagram or Facebook link); and a secret (an API key, a bearer token, a password or token in a link, a password in `user:pass@`). | These are the things a resume has and a pattern can find. A date, a year range or a short number is not read as a phone number. |
 | e | What passes, because it cannot belong to a person | **Reserved values.** Emails on `example.com`, `example.org`, `example.net` and their subdomains, and on names ending in `.example`, `.invalid`, `.test` or `.localhost` (RFC 2606). Phone numbers in the ranges kept for fiction: US 555-0100 to 555-0199 and UK 07700 900000 to 07700 900999, with or without the country code. A profile link whose name starts with `example`. A GitHub link that names a repository (`github.com/<owner>/<repo>`). | A resume parser has to be tried on resumes that have contact details. The lists are at the top of `privacy.py`. A new range is a change to that file, with a line in the changelog of this page. |
 | f | Where it runs | **Four places:** a unit test over every real dataset file (CI fails on a finding), `freeze` (refuses, with any model-draft problem), `langsmith_upload` in every mode (upload, `--check` and `--dry-run` exit 1 before anything is sent), and the command itself (`--file` for a draft that is not in the datasets folder). | The unit test catches a leak when it is written. Freezing and uploading are the two doors the data leaves by. |
-| g | Traces and experiment outputs | **The harness (Task 4) sends experiments through the anonymizing client (`build_client()` in `app/observability/tracing.py`), into the project `air-mipp-staging`, and never into `air-mipp-production`.** Inputs and outputs are visible there, which is allowed because the inputs are golden-set data. A test pins this when the harness exists. | This is "redact before upload" for the part that is a trace: the model's answers. Rules 1 to 3 of `tracing.md` (R11) already say it; this makes it a rule of the harness. Voice (rule 4 there) is never traced: the voice runner talks to Groq directly and sends no trace. |
+| g | Traces and experiment outputs | **The harness (Task 4) sends experiments through the anonymizing client (`build_client()` in `app/observability/tracing.py`) and never into `air-mipp-production`.** Each experiment is a project of its own (Decision 2, choice a), so it cannot land there by accident; for anything the harness traces itself it refuses that project by name. Inputs and outputs are visible, which is allowed because the inputs are golden-set data. A test pins this when the harness exists. | This is "redact before upload" for the part that is a trace: the model's answers. Rules 1 to 3 of `tracing.md` (R11) already say it; this makes it a rule of the harness. Voice (rule 4 there) is never traced: the voice runner talks to Groq directly and sends no trace. |
 | h | Local files | **Ratings, recordings and run results stay on the owner's computer** (`calibration/ratings*.csv`, `data/eval/audio/` and `data/eval/results` are ignored by git). The ratings sheet has no column for the name of the person who rates, and none is added. | The sheet is blind and has no rater name today. Adding one would make it personal data. |
 | i | If personal data got in | **Written in the manual check below:** remove it, make the next version, delete the copy in LangSmith by hand (the upload never deletes), and decide about the git history. A secret is revoked first. | An upload cannot take data back. The steps are on the page so nobody works them out in a hurry. |
 | j | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change. | This is tooling for the developer. |
@@ -285,14 +379,17 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | P10-5 | **The skills set is not copied to LangSmith,** because it has its own format and the upload copies the five areas of `cases.py`. Whether it should be (so the mapper can be evaluated there) is open. | Task 8 (skill-gap and JD analyzer evals) |
 | P10-6 | **The check ignores LangSmith's own split field.** It compares the `split` in the metadata, which the upload writes. A split changed by hand in LangSmith's screen is not noticed. | If splits are ever edited in LangSmith |
 | P10-7 | **The free-plan limits of Groq are not settled.** The page shows one table for the Free and the Developer plan and does not say which one it describes. One copy of the page gives 10 requests a minute and 100 a day for `openai/gpt-oss-120b`; another copy and other sites give 30 and 1,000. Both agree on 8,000 tokens a minute and 200,000 a day. The plan assumes 100 a day. | Before the first real run (manual check, step 1) |
-| P10-8 | **What LangSmith counts for an experiment is not known.** One trace for each case is a lower bound. A model judge or an evaluator may add traces of its own, and the budget split cannot be fixed until this is read on the Usage page. | The first experiment run (manual check, step 3), and Task 2 |
+| P10-8 | **What LangSmith counts for an experiment is not known.** One trace for each case is the lower bound. The evaluators are sent as runs of their own to the project `evaluators`, so each is probably a trace too (Decision 2 budgets it that way), and the runs of an experiment may be at extended retention on the free plan. Only the Usage page can say. | The first experiment run (Decision 2, manual check, steps 3 and 4) |
 | P10-9 | **No pass threshold has a number.** Tolerances are set after the first reviewed run of each frozen set, and the hard rules are listed in the task that builds the suite. | Task 19, and each suite task |
 | P10-10 | **The size of a smoke run (about 25 model calls in all suites) and the share of the day for evals (half) are starting guesses.** | When the harness (Task 4) can count real calls and tokens |
 | P10-11 | **The judge model is not chosen.** It must differ from `openai/gpt-oss-120b`, have a quota of its own, and be one that Groq keeps (models are retired every few months). | Task 16, and the model-swap check of Task 19 |
 | P10-12 | **A real name or a true story cannot be found by a pattern.** The rules (names are made up, never the name of someone we know or a public figure) and the manual check are the only protection. | Task 5, the first set of resumes |
 | P10-13 | **The scan reads dataset files only.** The ratings sheet, the recordings, the run results and the README files are not scanned. The first three are ignored by git. | If a set grows a new kind of file |
 | P10-14 | **The reserved phone ranges are for the US and the UK.** A resume written for India needs a fictional number, and no range is reserved for it. The choice (for example a form that cannot be dialled) is made when the first Indian resumes are written. | Task 5 |
-| P10-15 | **Rule g has no code yet.** The harness must use `build_client()`, the project `air-mipp-staging` and never the production project, and a test must pin it. | Task 4 |
+| P10-15 | **Rule g has no code yet.** The harness must pass `build_client()` to `evaluate()` and never use the production project for anything it traces, and a test must pin it. | Task 4 |
+| P10-16 | **`EVAL_PROJECT` and `require_eval_project` may be unused.** They name `air-mipp-staging`, but `evaluate()` puts each experiment in a project of its own. They are for traces the harness starts itself; Task 4 keeps or removes them. | Task 4 |
+| P10-17 | **The SDK writes the last commit author's name and email into every experiment's metadata** (`git.author_name`, `git.author_email`), outside our vocabulary. The harness must replace the SDK's git function so that only the commit, the branch and the dirty flag are sent, and a test must pin it. | Task 4, before the first real run |
+| P10-18 | **The pinned `evaluate()` has no `tags` and no way to turn off the tracing of evaluators,** and it sends evaluator runs even when tracing is off. Tags go on the target function's runs instead (Task 4), and every evaluator is budgeted as a trace. A newer SDK has the switch, but needs a newer `langchain-core`. | Task 4, and any upgrade of LangChain |
 
 ## Changelog
 
@@ -301,3 +398,4 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | 2026-12-30 | First version: Decision 3 (dataset tooling, Task 3, all 4 steps): the freeze tool and manifest, the datasets index and its test, the read-only `--check`, and open items P10-1 to P10-6. Added the page to the README |
 | 2026-12-31 | Added Decision 1 (the evaluation strategy, Task 1): three kinds of pass rule, the suite table, the three sizes of run, the budget on the free plans, and open items P10-7 to P10-11. Status line, glance table and intro updated |
 | 2026-12-31 | Added Decision 6 (the eval data privacy rules, Task 6, all 3 steps): the rules, the scan (`evals/privacy.py`) and where it runs, the reserved values, the harness rule, and the manual check. Closed P10-4, added P10-12 to P10-15. Decision 3 brought up to date (freezing also refuses personal data) |
+| 2026-12-31 | Added Decision 2 (the LangSmith conventions and the trace budget for experiments, Task 2, both steps): the naming and labelling rules, the budget check, what one pass costs, and the manual check that settles P10-8. Found by reading the pinned SDK: each experiment is its own project, evaluator runs go to `evaluators`, and the SDK adds the commit author's name and email. Added P10-16 to P10-18, narrowed P10-8. Decision 6 rule g corrected (no staging project). `tracing.md` corrected |

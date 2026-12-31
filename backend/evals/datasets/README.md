@@ -2,7 +2,7 @@
 
 **This folder holds the hand-checked test cases we run the AI against, to see whether a change made it better or worse.** A prompt edit, a new model or a rebuilt knowledge base is only safe once these numbers have been compared with the last run.
 
-Part of Phase 10, task 3. Related: `backend/evals/cases.py` (the case format and the checks), `backend/evals/freeze.py` (freezing a version), `backend/evals/langsmith_upload.py` (the copy in LangSmith), `.claude/skills/eval-golden-set/SKILL.md` (how to build a set), `docs/architecture/universal-interviews.md`.
+Part of Phase 10, task 3. Related: `backend/evals/cases.py` (the case format and the checks), `backend/evals/freeze.py` (freezing a version), `backend/evals/privacy.py` (the personal-data scan), `backend/evals/langsmith_upload.py` (the copy in LangSmith), `.claude/skills/eval-golden-set/SKILL.md` (how to build a set), `docs/architecture/universal-interviews.md`.
 
 ## The sets
 
@@ -25,7 +25,7 @@ Every folder here also has its own `README.md`: the purpose, the metric, the bas
 - **A published version is never edited.** A change becomes `v2`, with a line in that set's README. A version is published when a person has checked every case and it is frozen (below). Until then it is a draft and may still change.
 - **Every case says where it came from.** `source` is `hand-written` (a person wrote it and checked the expected values), `model-draft` (Claude wrote it, and it does not count until a person has checked it) or `reviewed-draft` (a model draft that a person has since checked line by line). A set with a `model-draft` case cannot be frozen.
 - **Each case is in the `dev` or the `test` split.** Tune on `dev`. Look at `test` only to confirm a change. About 20 to 30 percent of a set is `test`.
-- **Synthetic data only.** Cases hold invented people, invented companies and text we wrote. No real resume, name, email, phone number, voice recording, or text copied from a website or a book, and no secret. Recordings and the people's ratings stay on the owner's computer and are ignored by git. (Phase 10, task 6 will turn this rule into a check.)
+- **Synthetic data only.** Cases hold invented people, invented companies and text we wrote. No real resume, name, email, phone number, or text copied from a website or a book, and no secret. The voice scripts are invented; the recordings are the voice of the person who read them, with their agreement, and stay on the owner's computer. Recordings and the people's ratings are ignored by git. A check finds what a pattern can find (see "Checking for personal data" below). It cannot see a real name, so invent the names too: never the name of someone you know, a candidate or a public figure.
 - **Expected values describe what a good answer holds, not exact text.** A retrieval case names keywords and a source, never a chunk id, because chunk ids change when the knowledge base is rebuilt.
 - **Never change an expected value just to make a run pass.** If a label was wrong, say why in the changelog of that set.
 
@@ -39,6 +39,21 @@ python -m evals.cases --area retrieval      # one area
 python -m evals.cases --require-reviewed    # fail while any case is still a model-draft
 ```
 
+## Checking for personal data
+
+```bash
+python -m evals.privacy                        # every set
+python -m evals.privacy --file my_draft.jsonl  # one file, wherever it is
+```
+
+It finds an email address, a phone number, an ID number (PAN, US social security number, Aadhaar), a link to a person's profile, and a secret (an API key, a token, a password in a link). It shows the file, line and field and only the first two characters of the finding. Invented values that cannot belong to a person pass:
+
+- emails on `example.com`, `example.org`, `example.net` (and their subdomains) and on names ending in `.example`, `.invalid`, `.test` or `.localhost`;
+- phone numbers in the ranges kept for fiction: US 555-0100 to 555-0199, UK 07700 900000 to 07700 900999;
+- a profile link whose name starts with `example`.
+
+A set with a finding cannot be frozen or copied to LangSmith. Nothing is masked: replace the value with an invented one. The rules, the limits and what to do if real data got in are in Decision 6 of `docs/architecture/evaluation.md`.
+
 ## Freezing a version
 
 ```bash
@@ -48,7 +63,7 @@ python -m evals.freeze --file skills/mapping.v1.jsonl  # a set that is not an ar
 python -m evals.freeze --check                         # is every frozen set unchanged?
 ```
 
-Freezing writes a fingerprint of the file to `manifest.json` in this folder. The unit tests then fail if a frozen file is edited or deleted, or if a newer version exists while the older one is not frozen. `manifest.json` is written by the tool only. Do not edit it by hand.
+Freezing writes a fingerprint of the file to `manifest.json` in this folder. The unit tests then fail if a frozen file is edited or deleted, or if a newer version exists while the older one is not frozen. `manifest.json` is written by the tool only. Do not edit it by hand. Freezing also refuses a set that holds personal data.
 
 ## Copying a set to LangSmith
 
@@ -57,7 +72,7 @@ python -m evals.langsmith_upload --dry-run   # show what would be sent: no netwo
 python -m evals.langsmith_upload             # needs LANGSMITH_API_KEY in backend/.env
 ```
 
-One LangSmith dataset is made for each area and version, for example `air-mipp-retrieval-v1`. Running it again changes nothing that is already the same, and it never deletes.
+One LangSmith dataset is made for each area and version, for example `air-mipp-retrieval-v1`. Running it again changes nothing that is already the same, and it never deletes. Before anything is sent it scans every set for personal data and stops with exit 1 if it finds any; `--check` (read-only: is LangSmith still in step with the files?) and `--dry-run` stop the same way.
 
 ## Adding a new area
 

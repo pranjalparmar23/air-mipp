@@ -1,9 +1,9 @@
 # Evaluating the AI (Phase 10)
 
-**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written and Task 3 (the dataset tooling, Decision 3) is built. The other tasks are not started.
-**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
+**Status:** Phase 10 started 2026-12-30. Task 1 (the evaluation strategy, Decision 1) is written, and Task 3 (the dataset tooling, Decision 3) and Task 6 (the eval data privacy rules, Decision 6) are built. The other tasks are not started.
+**Owner:** Dev Lead. **Related:** `docs/architecture/tracing.md` (LangSmith projects and the trace budget), `backend/evals/datasets/README.md` (the list of golden sets), `backend/evals/privacy.py` (the personal-data scan), `.claude/skills/eval-golden-set/SKILL.md` (how to build one).
 
-This page records how the platform checks that its AI got better or worse after a change. It grows one decision per task, like `universal-interviews.md`. The numbers are the tracker's task numbers, so Decisions 2 and 6 (the LangSmith conventions, the privacy rules for eval data) are missing until those tasks are built. Everything runs on the **Groq free tier** and local code; no paid service is used.
+This page records how the platform checks that its AI got better or worse after a change. It grows one decision per task, like `universal-interviews.md`. The numbers are the tracker's task numbers, so Decision 2 (the LangSmith conventions) is missing until that task is built. Everything runs on the **Groq free tier** and local code; no paid service is used.
 
 ## Decisions at a glance
 
@@ -11,6 +11,7 @@ This page records how the platform checks that its AI got better or worse after 
 |---|---|---|
 | 1 | Evaluation strategy | **Three kinds of pass rule: hard rules (no tolerance), relative rules (not below the frozen baseline by more than a tolerance set after the first reviewed run) and targets (shown, never blocking). Only a frozen set can gate, a model judge counts only after it was compared with people, and runs come in three sizes (offline, smoke, full) to stay inside the free plans.** Scores computed in code stay with the unit tests. No threshold has a number yet. |
 | 3 | Dataset tooling | **The JSONL files in git stay the only source of truth. A fingerprint file makes "a published version is never edited" something a test checks, an index test keeps the list of sets honest, and a read-only `--check` tells whether LangSmith still matches the files.** Nothing is frozen yet, because five of the six sets are still unchecked model drafts. |
+| 6 | Eval data privacy | **A golden set holds invented data only, and a pattern check enforces what it can: emails, phone numbers, ID numbers, profile links and secrets are found, and reserved fake values (`example.com`, fiction phone ranges) pass. A set with a finding cannot be frozen or uploaded; nothing is masked for it. A name or a true story cannot be found by a pattern, so the rules and the manual check cover those. Model answers go to LangSmith only through the anonymizing client and the staging project.** |
 
 ## Decision 1: the evaluation strategy (Task 1)
 
@@ -147,7 +148,7 @@ By the end of Phase 9 there were six golden sets (calibration, fairness, retriev
 | a | Where the cases live | **Unchanged: JSONL in git, `backend/evals/datasets/<folder>/<name>.v<N>.jsonl`.** LangSmith holds a copy made from them and nothing is read back. | A diff of a case is reviewable, and the data is not locked into a tool. |
 | b | What "published" means | **A set is published when it is frozen: its fingerprint is in `backend/evals/datasets/manifest.json`.** The fingerprint is a SHA-256 of the file taken after line endings are made `\n`, recorded with the number of cases and the date. The file is written by `python -m evals.freeze` only. | A fingerprint is exact. Taking it after the line endings are normalised gives the same value on Mac, Linux and Windows. |
 | c | What the check refuses | **A frozen file that was edited or deleted, a malformed manifest, and an older version that is not frozen while a newer version exists.** The check is part of the unit tests (`tests/unit/evals/test_freeze.py`), so CI fails on it. | The third rule catches a `v2` that was started without freezing `v1`. CI runs `tests/unit/`, so no extra step was needed. |
-| d | What freezing refuses | **A set with any case whose `source` is `model-draft`** (the message names up to five of them), a file with a name that is not `<name>.v<N>.jsonl`, an empty file, a line that is not a JSON object with a text `id`, and a file that is already frozen with a different fingerprint. Freezing the same unchanged file twice does nothing. | A model-written label does not count until a person has read it. If a frozen label was wrong, the answer is `v2`, not an edit. |
+| d | What freezing refuses | **A set with any case whose `source` is `model-draft`** (the message names up to five of them), **and, since Task 6, a set that holds personal data (Decision 6),** a file with a name that is not `<name>.v<N>.jsonl`, an empty file, a line that is not a JSON object with a text `id`, and a file that is already frozen with a different fingerprint. Freezing the same unchanged file twice does nothing. | A model-written label does not count until a person has read it. If a frozen label was wrong, the answer is `v2`, not an edit. |
 | e | How the skills set is handled | **It is frozen with `--file skills/mapping.v1.jsonl`,** because it has its own case format and is not an area of `cases.py`. The fingerprint reads each line only as JSON. | One manifest covers all six sets. |
 | f | The index | **`backend/evals/datasets/README.md`:** a table of the six sets (file, id prefix, what it tells us, runner), the rules, the commands for checking, freezing and copying, and nine steps for adding a new area. | One page to read before touching a set. |
 | g | What keeps the index honest | **`tests/unit/evals/test_datasets_index.py` (40 tests).** It fails when `DATASETS`, `ID_PREFIX`, the `Case` union, the test builders' `FOLDERS`, the folders and files on disk, and the README table disagree: an area missing from one of them, a prefix used twice or one that does not make an id like `abc-001`, a folder with no README, a dataset file with an unregistered name, a README row with a wrong file, id or runner. The skills set is named in the test as the one set that is not an area. | The tests fail on the day a set is added to only some of its places. |
@@ -160,7 +161,7 @@ By the end of Phase 9 there were six golden sets (calibration, fairness, retriev
 ### What it does not do yet
 
 - **Nothing is frozen** (P10-1). Five sets (169 cases) are `model-draft`, so freezing refuses them. The skills set (156 cases, `hand-written`) could be frozen today; that is a decision for its owner.
-- **The privacy rule is still a sentence** (P10-4). The README says "synthetic data only", and nothing checks a case for a real name or an email address. That is Task 6.
+- **The privacy rule was a sentence when this task was built** (P10-4). Decision 6 (Task 6) turns the part a pattern can find into a check, and P10-4 is closed.
 - **The skills set is not copied to LangSmith** (P10-5), because the upload copies the five areas of `cases.py`.
 - **The check was never run against real LangSmith** (P10-3). It is tested with a fake client that fails the test if anything is written.
 - **The check does not look at LangSmith's own split field** (P10-6), only at the `split` in the metadata.
@@ -203,6 +204,76 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | 3 of 4 | `--check` in `langsmith_upload.py` and its tests. **Done 2026-12-30** (1 commit) |
 | 4 of 4 | This page, the README row and the open items P10-1 to P10-6. **Done 2026-12-30** |
 
+## Decision 6: eval data privacy rules (Task 6)
+
+**Status:** built 2026-12-31, all 3 steps: the scanner (`backend/evals/privacy.py`), the refusal when freezing and uploading, and this page. **What is not done:** a pattern cannot find a real name or a true story, so for those the rules and the manual check are all there is (P10-12); the scan covers the dataset files only (P10-13); and the harness (Task 4), which has to follow rule g, does not exist yet (P10-15). The tracker asked for "No real candidate data in datasets without consent; redact before upload to LangSmith".
+
+### The problem
+
+"Synthetic data only" was a sentence in the READMEs. A real email address in a case would have passed every test and been copied to LangSmith by the next upload. Three things make that worth closing now:
+
+- **Data leaves the computer in three ways.** Git keeps it for good, LangSmith keeps datasets for ever (`tracing.md`), and every model call sends the case text to Groq. A voice recording goes to Groq's speech service when `run_voice` runs.
+- **The next suites need contact details.** The resume parser, the ATS, the skill-gap and the recruiter suites (Tasks 5, 7, 8 and 14) use resumes and job descriptions as input, and a resume has an email address and a phone number. The rule has to allow invented ones.
+- **The next suites will be written fast,** most of them as model drafts. A check that runs on every file is cheaper than a person reading 300 cases for a stray phone number.
+
+### The choices
+
+| # | Question | Choice | Why |
+|---|---|---|---|
+| a | What a golden set may hold | **Invented data: invented people, invented companies, text we wrote.** A real person's resume, answer or message is not used. If a set ever has to use one, it needs the person's written consent (kept outside the repository), every name, contact detail, employer and place replaced, and the Dev Lead's note in that set's README changelog, and the decision is written on this page first. Data of a real user of the app is never used. Text copied from a website or a book is not used. | The tracker says "without consent", and the golden-set guide says "synthetic data only". Making the exception hard to use keeps it rare. |
+| b | A person's voice | **Only the voice of the person who reads an invented script, with their agreement.** The recordings stay in `data/eval/audio/` (ignored by git) and are never uploaded: the upload sends the script text and the file name only. The reader must also agree that the recording goes to Groq's speech service when `run_voice` runs. Nobody who has not agreed is recorded, and no candidate is. | A voice is personal data. This is how the voice set (Phase 8) already works; it is now written down here. |
+| c | Refuse, do not redact | **A set with a finding cannot be frozen and cannot be uploaded or compared. Nothing is masked or removed for it.** The upload says which line and which field, and nothing is sent. | A golden case is scored against its label. Silently masking the text would change what is scored and the label would no longer fit it. The place to mask is a trace (rule g). |
+| d | What is checked by a pattern | **`python -m evals.privacy` reads every text in every golden-set file** (any case format, the skills set too) **and finds:** an email address; a phone number of 9 digits or more; an ID number (a PAN, a US social security number, a 12-digit Aadhaar number); a link to a person's profile (LinkedIn `in` and `pub`, and the first part of a GitHub, X, Instagram or Facebook link); and a secret (an API key, a bearer token, a password or token in a link, a password in `user:pass@`). | These are the things a resume has and a pattern can find. A date, a year range or a short number is not read as a phone number. |
+| e | What passes, because it cannot belong to a person | **Reserved values.** Emails on `example.com`, `example.org`, `example.net` and their subdomains, and on names ending in `.example`, `.invalid`, `.test` or `.localhost` (RFC 2606). Phone numbers in the ranges kept for fiction: US 555-0100 to 555-0199 and UK 07700 900000 to 07700 900999, with or without the country code. A profile link whose name starts with `example`. A GitHub link that names a repository (`github.com/<owner>/<repo>`). | A resume parser has to be tried on resumes that have contact details. The lists are at the top of `privacy.py`. A new range is a change to that file, with a line in the changelog of this page. |
+| f | Where it runs | **Four places:** a unit test over every real dataset file (CI fails on a finding), `freeze` (refuses, with any model-draft problem), `langsmith_upload` in every mode (upload, `--check` and `--dry-run` exit 1 before anything is sent), and the command itself (`--file` for a draft that is not in the datasets folder). | The unit test catches a leak when it is written. Freezing and uploading are the two doors the data leaves by. |
+| g | Traces and experiment outputs | **The harness (Task 4) sends experiments through the anonymizing client (`build_client()` in `app/observability/tracing.py`), into the project `air-mipp-staging`, and never into `air-mipp-production`.** Inputs and outputs are visible there, which is allowed because the inputs are golden-set data. A test pins this when the harness exists. | This is "redact before upload" for the part that is a trace: the model's answers. Rules 1 to 3 of `tracing.md` (R11) already say it; this makes it a rule of the harness. Voice (rule 4 there) is never traced: the voice runner talks to Groq directly and sends no trace. |
+| h | Local files | **Ratings, recordings and run results stay on the owner's computer** (`calibration/ratings*.csv`, `data/eval/audio/` and `data/eval/results` are ignored by git). The ratings sheet has no column for the name of the person who rates, and none is added. | The sheet is blind and has no rater name today. Adding one would make it personal data. |
+| i | If personal data got in | **Written in the manual check below:** remove it, make the next version, delete the copy in LangSmith by hand (the upload never deletes), and decide about the git history. A secret is revoked first. | An upload cannot take data back. The steps are on the page so nobody works them out in a hurry. |
+| j | The server | **No change.** No endpoint (the total stays 36), no database change, no prompt change. | This is tooling for the developer. |
+
+### What it does not do yet
+
+- **It cannot find a real name or a true story** (P10-12). Names in a case are made up by combining common first and last names, never the name of someone we know, a candidate or a public figure. The fairness set changes names on purpose, and those names are invented too.
+- **It looks at dataset files only** (P10-13): not the ratings sheet, the recordings, the run results or the README files.
+- **The reserved phone ranges are for the US and the UK** (P10-14). A resume for India needs a form of fictional number, and none is reserved.
+- **Nothing follows rule g yet** (P10-15). The harness is Task 4.
+
+### How it is checked
+
+- **Backend, tests:** `test_privacy.py` (150 tests), and new tests in `test_freeze.py` (116 tests in the file) and `test_langsmith_upload.py` (82 tests in the file). They try each kind of finding, each reserved value, the strings that look like a finding and are not (dates, year ranges, short numbers, a repository link, a company page), the masking, the report, the command, the refusal when freezing, and the refusal in every mode of the upload. A last test scans the real golden sets.
+- **Mutation-checked.** 86 breaks of the scanner: 83 caught, after tests were added for the first survivors (a UK number without its prefix, years before 2000, a number that is not a year inside a year range, a link on X with a path, two dates side by side, a PAN inside an example email); the other 3 cannot change a result. 23 breaks of the refusal in `freeze` and the upload: 22 caught, and the last one cannot change a result.
+- **The real golden sets are clean:** 6 files and 325 cases, no finding.
+- **A bug the first run showed:** a link such as `https://user:pass@host.io` was reported twice, as a secret and as an email. The email is now skipped when it is part of a secret.
+- **The report does not repeat what it found.** It shows the file, the line, the field, the kind and the first two characters, because it goes to a screen and to the CI log.
+- **Not checked:** a real LangSmith account, a real resume, and the names in the cases (P10-12).
+
+### Limits
+
+- **A pattern check is not a promise.** It finds the shapes above. A phone number glued to letters (`tel9876543210`) or one of 8 digits is not found, and a number written as a JSON number is read as text.
+- **A reserved value is a convention.** A person who writes `a@example.com` is trusted not to have meant a real address on a look-alike name; only the domain is checked.
+- **A frozen set that is later found to hold personal data cannot be fixed in place.** The fix is the next version, and the frozen file stays in git history.
+- **The check is a unit test, so it runs on every pull request,** but only as far as the files in the pull request.
+
+### Manual check
+
+For the person who owns the sets. Write the result of every numbered step as a row in a CSV (columns: step, who, result, note), and write any failure down as a new open item.
+
+1. From `backend/`, run `python -m evals.privacy`. It says "No personal data found" and the number of files and cases (6 files and 325 cases on 2026-12-31).
+2. In a **copy** of the repository, put `jane.doe@gmail.com` in the `notes` of one case of any set and run it again. It exits 1, names the file, line and field, and shows `ja******`, not the address. Change it to `jane.doe@example.com`: it passes.
+3. In the same copy, try each kind in turn, one per run: a phone number such as `98765 43210`, a PAN such as `ABCDE1234F`, a link `linkedin.com/in/jane-doe`, and a key such as `gsk_` followed by 24 letters. Each is reported with its kind. The reserved forms (`(212) 555-0100`, `07700 900123`, `linkedin.com/in/example-jane`) pass.
+4. In the same copy, run `python -m evals.freeze --file <a set that has the leak>`. It refuses and writes nothing to `manifest.json`. Run `python -m evals.langsmith_upload --dry-run`: it exits 1 and says nothing would be sent.
+5. Read three cases of each set by eye for what a pattern cannot see: a name that belongs to someone you know or to a public figure, a company that is real and named in a way that identifies a person, a story that happened to a real person. Write down each doubt.
+6. Ask the person who read the voice scripts whether they agreed that their recordings go to Groq's speech service, and check that `data/eval/audio/` is empty in `git status`.
+7. **If personal data is ever found in a set** (practise it once on the copy): remove it in a new version; if the set had been uploaded, delete the dataset or the example in LangSmith by hand; if it was committed, tell the Dev Lead, who decides whether to rewrite the history; if it was a secret, revoke the key first and then do the rest.
+
+### Steps
+
+| Step | What |
+|---|---|
+| 1 of 3 | `backend/evals/privacy.py` and `test_privacy.py`: the scanner and its command. **Done 2026-12-31** (1 commit) |
+| 2 of 3 | `freeze.py` and `langsmith_upload.py` refuse a set with a finding, with their tests. **Done 2026-12-31** (2 commits) |
+| 3 of 3 | This page, the open items P10-12 to P10-15, and the datasets README. **Done 2026-12-31** |
+
 ## Open items
 
 | # | Item | When it matters |
@@ -210,7 +281,7 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | P10-1 | **Nothing is frozen.** The calibration, fairness, retrieval, roadmap and voice sets (169 cases) are `model-draft`, so `freeze` refuses them. A person has to read each case, change its `source` to `reviewed-draft` or `hand-written`, and only then freeze it. The skills set (156 cases, `hand-written`) can be frozen now with `python -m evals.freeze --file skills/mapping.v1.jsonl`; the owner decides when. | Before the first baseline is trusted (Task 19), and before the CI gate (Task 17) |
 | P10-2 | **Freezing is a manual step.** Nothing reminds the owner to freeze a set after its first reviewed run. The set's README says a version is published after review, but the date is not written anywhere. | When a baseline file is first added to a set |
 | P10-3 | **`--check` and the upload were never run against real LangSmith.** They are tested with a fake client. The first real run (manual check, steps 4 to 8) may find a difference in what the real client returns, for example in the metadata. | The first time a key is set |
-| P10-4 | **"Synthetic data only" is a sentence, not a check.** A real email or phone number in a case would pass every test. | Task 6 (eval data privacy rules) |
+| P10-4 | **Closed 2026-12-31 (Task 6):** "synthetic data only" is now a check for the part a pattern can find (Decision 6). What it cannot find is P10-12. | Closed |
 | P10-5 | **The skills set is not copied to LangSmith,** because it has its own format and the upload copies the five areas of `cases.py`. Whether it should be (so the mapper can be evaluated there) is open. | Task 8 (skill-gap and JD analyzer evals) |
 | P10-6 | **The check ignores LangSmith's own split field.** It compares the `split` in the metadata, which the upload writes. A split changed by hand in LangSmith's screen is not noticed. | If splits are ever edited in LangSmith |
 | P10-7 | **The free-plan limits of Groq are not settled.** The page shows one table for the Free and the Developer plan and does not say which one it describes. One copy of the page gives 10 requests a minute and 100 a day for `openai/gpt-oss-120b`; another copy and other sites give 30 and 1,000. Both agree on 8,000 tokens a minute and 200,000 a day. The plan assumes 100 a day. | Before the first real run (manual check, step 1) |
@@ -218,6 +289,10 @@ For the person who owns the sets. Write the result of every numbered step as a r
 | P10-9 | **No pass threshold has a number.** Tolerances are set after the first reviewed run of each frozen set, and the hard rules are listed in the task that builds the suite. | Task 19, and each suite task |
 | P10-10 | **The size of a smoke run (about 25 model calls in all suites) and the share of the day for evals (half) are starting guesses.** | When the harness (Task 4) can count real calls and tokens |
 | P10-11 | **The judge model is not chosen.** It must differ from `openai/gpt-oss-120b`, have a quota of its own, and be one that Groq keeps (models are retired every few months). | Task 16, and the model-swap check of Task 19 |
+| P10-12 | **A real name or a true story cannot be found by a pattern.** The rules (names are made up, never the name of someone we know or a public figure) and the manual check are the only protection. | Task 5, the first set of resumes |
+| P10-13 | **The scan reads dataset files only.** The ratings sheet, the recordings, the run results and the README files are not scanned. The first three are ignored by git. | If a set grows a new kind of file |
+| P10-14 | **The reserved phone ranges are for the US and the UK.** A resume written for India needs a fictional number, and no range is reserved for it. The choice (for example a form that cannot be dialled) is made when the first Indian resumes are written. | Task 5 |
+| P10-15 | **Rule g has no code yet.** The harness must use `build_client()`, the project `air-mipp-staging` and never the production project, and a test must pin it. | Task 4 |
 
 ## Changelog
 
@@ -225,3 +300,4 @@ For the person who owns the sets. Write the result of every numbered step as a r
 |---|---|
 | 2026-12-30 | First version: Decision 3 (dataset tooling, Task 3, all 4 steps): the freeze tool and manifest, the datasets index and its test, the read-only `--check`, and open items P10-1 to P10-6. Added the page to the README |
 | 2026-12-31 | Added Decision 1 (the evaluation strategy, Task 1): three kinds of pass rule, the suite table, the three sizes of run, the budget on the free plans, and open items P10-7 to P10-11. Status line, glance table and intro updated |
+| 2026-12-31 | Added Decision 6 (the eval data privacy rules, Task 6, all 3 steps): the rules, the scan (`evals/privacy.py`) and where it runs, the reserved values, the harness rule, and the manual check. Closed P10-4, added P10-12 to P10-15. Decision 3 brought up to date (freezing also refuses personal data) |

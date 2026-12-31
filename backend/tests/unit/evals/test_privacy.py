@@ -18,6 +18,7 @@ from evals.privacy import (
     describe,
     main,
     mask,
+    refusal_lines,
     scan_directory,
     scan_file,
     scan_text,
@@ -448,6 +449,42 @@ def test_describe_lists_every_problem_and_says_what_to_do() -> None:
     assert "  a.v1.jsonl:1: n: email (ja******)" in text
     assert "  a.v1.jsonl:2: n: phone (98******)" in text
     assert "invented data only" in text and "reserved one" in text
+
+
+def test_refusal_lines_of_nothing_is_empty() -> None:
+    assert refusal_lines("a.v1.jsonl", []) == []
+
+
+def test_refusal_lines_say_the_count_the_rule_and_how_to_see_them_all() -> None:
+    lines = refusal_lines("a.v1.jsonl", ["a.v1.jsonl:1: n: email (ja******)"])
+    assert lines[0].startswith(
+        "a.v1.jsonl holds 1 thing(s) that look like personal data."
+    )
+    assert "invented data only" in lines[0] and "python -m evals.privacy" in lines[0]
+    assert lines[1:] == ["a.v1.jsonl:1: n: email (ja******)"]
+
+
+def test_refusal_lines_show_five_findings_and_count_the_rest() -> None:
+    found = [f"f:{i}: n: email (ja******)" for i in range(1, 8)]
+    lines = refusal_lines("f", found)
+    assert "holds 7 thing(s)" in lines[0]
+    assert lines[1:6] == found[:5] and lines[-1] == "... and 2 more"
+    assert len(lines) == 7
+
+
+def test_refusal_lines_of_exactly_five_say_nothing_about_more() -> None:
+    found = [f"f:{i}: n: email (ja******)" for i in range(1, 6)]
+    lines = refusal_lines("f", found)
+    assert lines[1:] == found and not any("more" in line for line in lines)
+
+
+def test_refusal_lines_can_show_another_number() -> None:
+    found = [f"f:{i}: n: email (ja******)" for i in range(1, 5)]
+    assert refusal_lines("f", found, shown=2)[1:] == [
+        found[0],
+        found[1],
+        "... and 2 more",
+    ]
 
 
 def run(argv: list[str], directory: Path) -> tuple[int, str]:

@@ -270,6 +270,22 @@ def scan_directory(directory: Path = DATASETS_DIR) -> Report:
     return total
 
 
+def refusal_lines(label: str, problems: Sequence[str], *, shown: int = 5) -> list[str]:
+    """The lines of a refusal (freezing or uploading a set): one sentence and the first
+    findings. Empty when there are none."""
+    if not problems:
+        return []
+    lines = [
+        f"{label} holds {len(problems)} thing(s) that look like personal data. A golden "
+        "set holds invented data only: replace each with an invented value or a "
+        "reserved one. `python -m evals.privacy` lists them all."
+    ]
+    lines.extend(problems[:shown])
+    if len(problems) > shown:
+        lines.append(f"... and {len(problems) - shown} more")
+    return lines
+
+
 def describe(report: Report) -> str:
     """The text printed for a report."""
     if not report.problems:

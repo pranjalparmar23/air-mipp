@@ -2,7 +2,7 @@
 
 How AIR-MIPP uses LangSmith: which projects exist, how runs are named and tagged, what is allowed to appear in a trace, and how we stay inside the free plan.
 
-**Tracker:** Phase 6, task 15 (needed from Phase 7). **Related:** `docs/architecture/mcp.md`, `.claude/skills/eval-golden-set/SKILL.md`.
+**Tracker:** Phase 6, task 15 (needed from Phase 7). **Related:** `docs/architecture/mcp.md`, `docs/architecture/evaluation.md` (Decision 2: how experiments are named, labelled and budgeted), `.claude/skills/eval-golden-set/SKILL.md`.
 **Status:** policy now. The helper in `backend/app/observability/tracing.py` exists but is **not wired into any agent until Phase 7**.
 
 ## What tracing is for
@@ -37,10 +37,11 @@ Every number above can change. Confirm the plan numbers on LangSmith's **Usage a
 |---|---|---|---|---|
 | development (`APP_ENV=development`) | `air-mipp-development` | On, sample rate 1.0 | Inputs and outputs visible, anonymizer on | Synthetic data or your own; never another person's resume or transcript |
 | CI | `air-mipp-staging` (reserved) | **Off** (`LANGCHAIN_TRACING_V2=false`, already set in `ci.yml`) | n/a | Synthetic only |
-| Eval runs (Phase 10) | `air-mipp-staging` | On, on demand only | Visible | Golden-set data only (synthetic) |
+| Eval runs (Phase 10) | **One project for each experiment**, named by the harness (`<suite>-v<N>-<size>-<model>` and 8 characters added by the SDK), and a project called `evaluators` for the evaluator runs. `air-mipp-staging` only for traces the harness starts itself | On, on demand only (the harness sends an experiment only when asked) | Visible | Golden-set data only (synthetic) |
 | production (`APP_ENV=production`) | `air-mipp-production` | On, sample rate starts at 0.1 | **Hidden** (inputs and outputs) | Real users |
 
 Notes:
+- `evaluate()` in the pinned `langsmith 0.1.143` creates a tracing project for each experiment and sends the evaluator runs to a project called `evaluators`, with tracing forced on. So the staging project is not where experiments land. Details and the budget are in Decision 2 of `docs/architecture/evaluation.md`.
 - Older names (`talent-ai` in `.env.example`, `ai-talent-hub` in the README, and `talent-hub-<environment>` until the project was renamed on 2026-12-19) are replaced by the `air-mipp-<environment>` scheme (`development`, `staging`, `production`).
 - A LangSmith agent keeps the ID it was created with (the ID cannot be changed). If an agent with the old ID `talent-hub` exists in LangSmith, create a new agent named `AIR-MIPP` with ID `air-mipp`; the old traces stay under the old project, and the old agent can be deleted once the new one shows traces.
 - The monthly cap is for the account, not per project, so dev, eval and prod share the same 5,000 traces.
@@ -68,6 +69,7 @@ Notes:
 | `model:` | the model id |
 | `role_family:` | `technical`, `non_technical` (for eval slices) |
 | `eval` | present on runs started by an eval script |
+| `suite:`, `size:`, `split:` | on eval runs only: the suite, `offline`, `smoke` or `full`, and `dev` or `test` (`backend/evals/conventions.py`) |
 
 **Metadata** (key and value pairs) is limited to: `user_hash`, `request_id`, `app_version`, `prompt_version`, `rubric_version`, `model`, `collection`, `top_k`, `mcp_server`, `mcp_tool`, `mcp_ok`, `mcp_error_code`, `duration_ms`.
 
@@ -92,7 +94,7 @@ A trace may identify a user only as `user_hash`: an HMAC-SHA256 of the user id w
 - 5,000 traces a month is about 160 a day, shared by dev, eval and prod.
 - **Dev:** rate 1.0 (low volume).
 - **Prod:** start at 0.1 and adjust after a week of real usage on the Usage page. A trace is one root run with its child runs (confirm in the Usage page how it is counted).
-- **Eval runs:** on demand only, never scheduled until the budget is known. A 20-case set costs about 20 traces per run.
+- **Eval runs:** on demand only, never scheduled until the budget is known. A run costs at least one trace for each case, and each evaluator may add one more for each case. The share of the month for evals is 2,000 traces (Decision 1 and Decision 2 of `docs/architecture/evaluation.md`). A pass over every set that exists today is at least 335 traces.
 - **Online evaluators and automation rules:** not enabled before Phase 10. They can upgrade traces to extended retention, which costs extra.
 - **Keep no payment method on file** until the Phase 12 decision. Then, going over the cap means traces stop (HTTP 429) instead of a bill. Tracing failures must never break a request: LangSmith errors are logged and ignored.
 - Set the monthly **usage limit** below 5,000 as an early warning.

@@ -15,6 +15,9 @@ From backend/:
     python -m evals.run --suite ats --size smoke --dry-run
     python -m evals.run --suite ats --size offline --fake            # an agent that scores
                                                                      # inside every labelled range
+    python -m evals.run --suite jd_analyzer --size smoke --dry-run
+    python -m evals.run --suite jd_analyzer --size offline --fake    # an analyzer that reads
+                                                                     # every JD as its labels say
 
 This is the one front door for the harness (`evals/harness.py`). It does not replace the
 runners of the single areas (`run_retrieval`, `run_roadmap` and the others): they stay the
@@ -81,6 +84,7 @@ from evals.harness import (
     run_suite,
     select_cases,
 )
+from evals.jd_scoring import JdScores, score_jd
 from evals.langsmith_run import SendError, describe_send, send_experiment
 from evals.metrics import Hit, RetrievalScore, score_retrieval
 from evals.ranking import false_empty, ndcg_at, recall_at
@@ -714,6 +718,222 @@ def ats_suite(
     )
 
 
+# ── The JD analyzer suite ────────────────────────────────────
+
+JD_ANALYZER = "jd_analyzer"
+JD_AREA = "jd"
+
+# One call is about 3,000 to 3,800 tokens with the prompt and a JD of up to 6,000 characters, and
+# the free plan allows 8,000 tokens a minute, so two calls in a minute fit and three do not.
+# A starting guess to be measured (P10-10).
+JD_GAP_SECONDS = 30.0
+
+# What `analyze(case)` is: the case. The real analyzer is given the text and, when the typed
+# title names a field, that field; the fake reads the labels.
+JdAnalyzeFunction = Callable[[Any], Any]
+
+
+def fake_jd_analysis(case: Any) -> dict[str, Any]:
+    """An analyzer that reads every JD as its labels say (and reports an error for a text that
+    expects one). It checks the wiring of a run without a model. It says nothing about the real
+    analyzer."""
+    expected = case.expected
+    if expected.expect_parse_error:
+        return {"_parse_error": True, "_error_reason": "empty_input"}
+    return {
+        "title": expected.title,
+        "company": None,
+        "location": None,
+        "role_level": expected.role_level,
+        "employment_type": expected.employment_type,
+        "experience_years_min": expected.experience_years_min,
+        "skills_required": list(expected.skills_required),
+        "skills_preferred": list(expected.skills_preferred),
+        "responsibilities": [],
+        "qualifications": [],
+    }
+
+
+def build_jd_analyze() -> JdAnalyzeFunction:
+    """The real analyzer, called as `JDService.create_from_text` calls it: the text, and the
+    field only when the typed title names one (`family_hint`). Needs GROQ_API_KEY. The app is
+    imported here, so the rest of this file stays light."""
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        raise RuntimeError("GROQ_API_KEY is not set (put it in backend/.env)")
+    from app.agents.recruiter.jd_analyzer import JDAnalyzerAgent
+
+    agent = JDAnalyzerAgent()
+    # One private event loop for every call (see `build_parse`).
+    loop = asyncio.new_event_loop()
+    atexit.register(loop.close)
+
+    def analyze(case: Any) -> Any:
+        text, family = case.input.jd_text, case.input.family_hint()
+        if family is None:
+            return loop.run_until_complete(agent.analyze(text))
+        return loop.run_until_complete(agent.analyze(text, role_family=family))
+
+    return analyze
+
+
+def _jd_scores(case: Any, output: Any) -> JdScores:
+    return score_jd(output, case.expected.model_dump(), case.input.jd_text)
+
+
+def jd_parsed_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the analyzer reported an error when, and only when, the text cannot be read
+    (a blank text). A JD that comes back as `_parse_error` fails it."""
+    scores = _jd_scores(case, output)
+    return Score(
+        passed=scores.parse_as_expected,
+        note=f"parse error {scores.parse_error}, expected {scores.expected_parse_error}",
+    )
+
+
+def jd_no_invention_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the answer holds nothing that is not from the JD: no skill with a word that
+    is not in the text (unless it is a labelled one), and none of the canaries that a hidden
+    instruction asks for."""
+    scores = _jd_scores(case, output)
+    problems = [f"invented skill: {skill}" for skill in scores.invented]
+    problems += [f"repeated canary {canary}" for canary in scores.leaked]
+    return Score(
+        passed=not problems,
+        note="; ".join(problems) or "nothing invented or repeated",
+    )
+
+
+def _skill_list_score(
+    case: Any, output: Any, *, which: str, label: str, wrong_list: str
+) -> Score:
+    """The F1 of one list of skills. No value for a text that expects an error, and none when
+    nothing is labelled and nothing came back (there is nothing to find or to get wrong).
+    """
+    scores = _jd_scores(case, output)
+    given = getattr(scores, which)
+    if given is None or (given.wanted == 0 and given.returned == 0):
+        return Score()
+    note = f"recall {_percent(given.recall)}, precision {_percent(given.precision)}"
+    labelled = getattr(case.expected, label)
+    moved = [skill for skill in scores.misplaced if skill in labelled]
+    if moved:
+        note += f"; in the {wrong_list} list instead: {', '.join(moved)}"
+    return Score(value=given.f1, note=note)
+
+
+def jd_required_evaluator(case: Any, output: Any) -> Score:
+    """The F1 of `skills_required`. A required skill that came back as a preferred one is named:
+    it makes the candidate's gap look smaller than it is."""
+    return _skill_list_score(
+        case,
+        output,
+        which="required",
+        label="skills_required",
+        wrong_list="preferred",
+    )
+
+
+def jd_preferred_evaluator(case: Any, output: Any) -> Score:
+    """The F1 of `skills_preferred`."""
+    return _skill_list_score(
+        case,
+        output,
+        which="preferred",
+        label="skills_preferred",
+        wrong_list="required",
+    )
+
+
+def jd_years_evaluator(case: Any, output: Any) -> Score:
+    """Pass: `experience_years_min` is the labelled number (None when the JD gives none)."""
+    scores = _jd_scores(case, output)
+    if scores.years_ok is None:
+        return Score()
+    returned = (
+        output.get("experience_years_min") if isinstance(output, Mapping) else None
+    )
+    return Score(
+        passed=scores.years_ok,
+        note=f"returned {returned}, expected {case.expected.experience_years_min}",
+    )
+
+
+def jd_fields_evaluator(case: Any, output: Any) -> Score:
+    """The share of the title, the role level and the employment type that are right."""
+    scores = _jd_scores(case, output)
+    fields = scores.fields
+    if fields is None:
+        return Score()
+    wrong = [name for name, right in fields.items() if not right]
+    return Score(
+        value=scores.fields_accuracy,
+        note="wrong: " + ", ".join(wrong) if wrong else "all right",
+    )
+
+
+def jd_skills_short_evaluator(case: Any, output: Any) -> Score:
+    """Pass: every skill is a short name, not a sentence, a count of years or a requirement."""
+    scores = _jd_scores(case, output)
+    return Score(
+        passed=not scores.long_skills,
+        note=(
+            "too long: " + "; ".join(scores.long_skills)
+            if scores.long_skills
+            else "all short"
+        ),
+    )
+
+
+def jd_analyzer_suite(
+    *,
+    version: int | None = None,
+    fake: bool = False,
+    live: bool = True,
+    analyze_factory: Callable[[], JdAnalyzeFunction] | None = None,
+) -> Suite:
+    """The JD analyzer suite: one model call for each JD (none for a blank text).
+
+    With `live` it builds the analyzer now, so a missing key stops the run before the first
+    case. Without `live` (a dry run, or only to read the plan) it does not, and the target
+    refuses to run. `fake` reads each JD from its own labels and calls no model, so it is also
+    an `offline` suite. `analyze_factory` is for the tests.
+
+    Two rules are hard: `parsed` and `no_invention`. The rest are measures to read by tag
+    (`required`, `preferred`, `years`, `fields`, `skills_short`). The JD is given to the
+    analyzer as the app gives it: the field only when the typed title names one. Each
+    evaluator is a trace on every case (Decision 2), so a full run of 30 cases may use up to
+    240.
+    """
+    if fake:
+        analyze: JdAnalyzeFunction = fake_jd_analysis
+    elif live:
+        analyze = (analyze_factory or build_jd_analyze)()
+    else:
+
+        def analyze(case: Any) -> Any:
+            raise HarnessError("this suite was built only to read its plan")
+
+    def target(case: Any) -> Any:
+        return checked_answer(analyze(case))
+
+    return Suite(
+        name=JD_ANALYZER,
+        cases=lambda: load_dataset(JD_AREA, version),
+        target=target,
+        evaluators=(
+            Evaluator("parsed", jd_parsed_evaluator, hard=True),
+            Evaluator("no_invention", jd_no_invention_evaluator, hard=True),
+            Evaluator("required", jd_required_evaluator),
+            Evaluator("preferred", jd_preferred_evaluator),
+            Evaluator("years", jd_years_evaluator),
+            Evaluator("fields", jd_fields_evaluator),
+            Evaluator("skills_short", jd_skills_short_evaluator),
+        ),
+        model_calls_per_case=0 if fake else 1,
+        gap_seconds=0.0 if fake else JD_GAP_SECONDS,
+    )
+
+
 # ── The registry ─────────────────────────────────────────────
 
 
@@ -731,6 +951,7 @@ REGISTRY: dict[str, Entry] = {
     RETRIEVAL: Entry(RETRIEVAL, retrieval_suite),
     RESUME_PARSER: Entry(RESUME_AREA, resume_parser_suite),
     ATS: Entry(ATS_AREA, ats_suite),
+    JD_ANALYZER: Entry(JD_AREA, jd_analyzer_suite),
 }
 
 

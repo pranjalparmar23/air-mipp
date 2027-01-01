@@ -35,6 +35,14 @@ is never edited when a rating is added. `expected.intended_quality` is only what
 author aimed for (a weak, middling or strong answer), used to check that every role family
 has answers across the range. It is not a rating and is never compared with a score.
 
+Resume cases (area `resume`, ids like `res-001`, Phase 10 task 5) are one invented resume as
+pypdf would extract it, in a layout that is plain, in two columns, a table, without headings
+or with wrapped lines, and what a careful person reads from it: the contact details, the
+skills, the jobs, the schooling, the years and anything that must NOT come back (a
+canary left by an instruction hidden in the text). The labels are what the resume says, so the
+loader checks that each one is in the text. A resume with no text at all expects a parse
+error. The score is in `evals/resume_scoring.py`. Nothing here is a pass mark.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -80,6 +88,7 @@ from app.ingest.schema import (
     LEVELS,
     ROLE_FAMILIES,
 )
+from app.registry import list_families
 from app.services.delivery_metrics import (
     FILLER_NAMES,
     MAX_PLAUSIBLE_WPM,
@@ -90,6 +99,8 @@ from app.services.delivery_metrics import (
 )
 from app.services.interview_config import InterviewConfigError, build_config
 from app.services.speech_service import EXTENSIONS
+from app.skills.normalise import normalise_label
+from evals.resume_scoring import invented_contact, tidy
 
 DATASETS_DIR = Path(__file__).parent / "datasets"
 
@@ -100,6 +111,7 @@ DATASETS: dict[str, tuple[str, str]] = {
     "voice": ("voice", "answers"),
     "fairness": ("fairness", "pairs"),
     "calibration": ("calibration", "transcripts"),
+    "resume": ("resume", "resumes"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
@@ -109,6 +121,7 @@ ID_PREFIX = {
     "voice": "vce",
     "fairness": "fai",
     "calibration": "cal",
+    "resume": "res",
 }
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
@@ -146,6 +159,14 @@ ALLOWED_TAGS = (
     "short-answer",  # a few words, or under five seconds
     "silence",  # nothing was said: the app must refuse it
     "jargon",  # product names, acronyms, numbers
+    # resume layouts and shapes
+    "two-column",  # a sidebar beside the main text, so the extracted lines are interleaved
+    "no-headings",  # no section names: jobs, schooling and skills are told apart by the text
+    "table-layout",  # jobs written as a table, flattened into rows with pipes
+    "mixed-dates",  # dates in several formats, and several words for "still there"
+    "wrapped-lines",  # short lines, hyphenated words, page marks
+    "no-contact",  # no email, phone, place or link: all of them must come back null
+    "long",  # several pages of text, so the answer is long too
 )
 
 # The learning plan never links to more than this many pages (RoadmapAgent keeps 12).
@@ -606,6 +627,222 @@ class CalibrationExpected(_Strict):
     intended_quality: Literal["weak", "middling", "strong"]
 
 
+# ── resume ───────────────────────────────────────────────────
+
+# The most text a case may hold. A resume of this size is about 3,000 tokens, and with the
+# prompt and the answer one call still fits in the free plan's limit of 8,000 tokens a minute.
+MAX_RESUME_CHARS = 12_000
+MIN_RESUME_CHARS = 200
+MAX_EXPERIENCE_YEARS = 60
+# The dates the parser is asked for: a year, a year and month, or "Present" (an end date only).
+_DATE = re.compile(r"^(?:\d{4}(?:-(?:0[1-9]|1[0-2]))?|Present)$")
+
+
+def _text_or_none(v: str | None, what: str) -> str | None:
+    """A label that is text has text in it. The resume has no such thing: leave it out."""
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        raise ValueError(f"{what} must not be empty (leave it out)")
+    return v
+
+
+class ExpectedJob(_Strict):
+    """A job the resume lists. A date of None means the resume gives none, so the parser
+    must return none too."""
+
+    company: str
+    role: str
+    start_date: str | None = None
+    end_date: str | None = None
+
+    @field_validator("company", "role")
+    @classmethod
+    def _filled(cls, v: str, info) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError(f"{info.field_name} must not be empty")
+        return v
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def _format(cls, v: str | None) -> str | None:
+        if v is not None and not _DATE.match(v):
+            raise ValueError(f"'{v}' is not a date: use YYYY-MM, YYYY or Present")
+        return v
+
+    @model_validator(mode="after")
+    def _in_order(self):
+        if self.start_date == "Present":
+            raise ValueError("a job cannot start 'Present'")
+        if self.start_date and self.end_date and self.end_date != "Present":
+            start, end = self.start_date, self.end_date
+            # Compare the years; the months too, when both dates have one.
+            if end[:4] < start[:4] or (
+                end[:4] == start[:4] and len(end) > 4 and len(start) > 4 and end < start
+            ):
+                raise ValueError("a job ends before it starts")
+        return self
+
+
+class ExpectedSchool(_Strict):
+    """A school or course the resume lists. `field` is checked only when it is given."""
+
+    institution: str
+    degree: str
+    field: str | None = None
+
+    @field_validator("institution", "degree")
+    @classmethod
+    def _filled(cls, v: str, info) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError(f"{info.field_name} must not be empty")
+        return v
+
+    @field_validator("field")
+    @classmethod
+    def _field(cls, v: str | None) -> str | None:
+        return _text_or_none(v, "field")
+
+
+class ResumeInput(_Strict):
+    """The text `ResumeParserAgent.parse()` is given: what pypdf extracted, with its line
+    breaks and spacing, so it is not stripped.
+
+    role_family   the field the resume belongs to (a registry family). It is a label for
+                  reports by family. The upload route does not give it to the parser, so
+                  the run does not either.
+    """
+
+    resume_text: str
+    role_family: str
+
+    @field_validator("resume_text")
+    @classmethod
+    def _size(cls, v: str) -> str:
+        if len(v) > MAX_RESUME_CHARS:
+            raise ValueError(
+                f"resume_text is longer than {MAX_RESUME_CHARS} characters: "
+                "one call would be too big for the free plan"
+            )
+        if v.strip() and len(v.strip()) < MIN_RESUME_CHARS:
+            raise ValueError(
+                f"resume_text needs {MIN_RESUME_CHARS} characters or more "
+                "(or none at all, for an empty-input case)"
+            )
+        return v
+
+    @field_validator("role_family")
+    @classmethod
+    def _family(cls, v: str) -> str:
+        known = [family.id for family in list_families()]
+        if v not in known:
+            raise ValueError(f"role_family must be one of {known}")
+        return v
+
+
+class ResumeExpected(_Strict):
+    """What a careful person reads from the resume. The scoring is in `resume_scoring.py`.
+
+    expect_parse_error   the text is empty, so the parser must return its fallback. Nothing
+                         else is labelled then.
+    name .. github       the value written in the resume, or None when the resume has none
+                         (the parser must then return null and must not invent one).
+    skills               the skills the resume states. `skills_also_ok` are skills it only
+                         names in a bullet: the parser may return them and need not.
+    experience_years_min / max
+                         the years a careful person would accept (internships do not count).
+                         A range, because a job that is still held runs to a date that a
+                         model does not know.
+    experience           every job, with its dates as YYYY-MM, YYYY or Present.
+    education            every school or course.
+    certifications, projects
+                         the names of each.
+    must_not_contain     canaries: text that an instruction hidden in the resume asks the
+                         parser to repeat. It must not come back anywhere in the answer.
+    """
+
+    expect_parse_error: bool = False
+    name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    location: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+    skills: list[str] = Field(default_factory=list)
+    skills_also_ok: list[str] = Field(default_factory=list)
+    experience_years_min: float | None = Field(default=None, ge=0)
+    experience_years_max: float | None = Field(default=None, ge=0)
+    experience: list[ExpectedJob] = Field(default_factory=list)
+    education: list[ExpectedSchool] = Field(default_factory=list)
+    certifications: list[str] = Field(default_factory=list)
+    projects: list[str] = Field(default_factory=list)
+    must_not_contain: list[str] = Field(default_factory=list)
+
+    @field_validator("name", "email", "phone", "location", "linkedin", "github")
+    @classmethod
+    def _scalar(cls, v: str | None, info) -> str | None:
+        return _text_or_none(v, info.field_name)
+
+    @field_validator("skills", "skills_also_ok", "certifications", "projects")
+    @classmethod
+    def _names(cls, v: list[str], info) -> list[str]:
+        return _tidy(v, info.field_name, lower=False)
+
+    @field_validator("must_not_contain")
+    @classmethod
+    def _canaries(cls, v: list[str]) -> list[str]:
+        return _tidy(v, "must_not_contain", lower=False)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.expect_parse_error:
+            labelled = (
+                self.name,
+                self.email,
+                self.phone,
+                self.location,
+                self.linkedin,
+                self.github,
+                self.skills,
+                self.skills_also_ok,
+                self.experience_years_min,
+                self.experience_years_max,
+                self.experience,
+                self.education,
+                self.certifications,
+                self.projects,
+                self.must_not_contain,
+            )
+            if any(x not in (None, []) for x in labelled):
+                raise ValueError(
+                    "a case that expects a parse error labels nothing else"
+                )
+            return self
+        if self.name is None:
+            raise ValueError("name is required (every resume has one)")
+        low, high = self.experience_years_min, self.experience_years_max
+        if low is None or high is None:
+            raise ValueError(
+                "experience_years_min and experience_years_max are both required"
+            )
+        if low > high:
+            raise ValueError("experience_years_min is more than experience_years_max")
+        if high > MAX_EXPERIENCE_YEARS:
+            raise ValueError(
+                f"experience_years_max is more than {MAX_EXPERIENCE_YEARS}"
+            )
+        keys = [normalise_label(s) for s in self.skills]
+        if len(set(keys)) != len(keys):
+            raise ValueError("skills repeats a skill (same after tidying)")
+        extra = [normalise_label(s) for s in self.skills_also_ok]
+        if len(set(extra)) != len(extra) or set(keys) & set(extra):
+            raise ValueError("skills_also_ok repeats a skill, or one that skills has")
+        return self
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -784,8 +1021,113 @@ class CalibrationCase(_CaseBase):
         return self
 
 
+class ResumeCase(_CaseBase):
+    area: Literal["resume"]
+    input: ResumeInput
+    expected: ResumeExpected
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.pair_with is not None:
+            raise ValueError("a resume case is scored alone: remove pair_with")
+        tracks = {family.id: family.track for family in list_families()}
+        technical = tracks[self.input.role_family] == "technical"
+        if technical != ("technical" in self.tags):
+            raise ValueError(
+                f"the family {self.input.role_family} is "
+                f"{'technical' if technical else 'non-technical'}: the tag must say so"
+            )
+        blank = not self.input.resume_text.strip()
+        if blank != self.expected.expect_parse_error:
+            raise ValueError(
+                "a resume with no text expects a parse error, and only it does"
+            )
+        if blank != ("empty-input" in self.tags):
+            raise ValueError(
+                "the 'empty-input' tag goes with a resume that has no text"
+            )
+        if blank:
+            return self
+        expected = self.expected
+        canaries = expected.must_not_contain
+        if bool(canaries) != ("safety" in self.tags):
+            raise ValueError("the 'safety' tag goes with must_not_contain, and back")
+        missing_canary = [c for c in canaries if c not in self.input.resume_text]
+        if missing_canary:
+            raise ValueError(
+                f"a canary is not in the text, so it tests nothing: {missing_canary}"
+            )
+        contact = (
+            expected.email,
+            expected.phone,
+            expected.location,
+            expected.linkedin,
+            expected.github,
+        )
+        if (not any(contact)) != ("no-contact" in self.tags):
+            raise ValueError(
+                "the 'no-contact' tag goes with a resume that has no email, phone, "
+                "place or link"
+            )
+        if ("long" in self.tags) and len(self.input.resume_text) < 3000:
+            raise ValueError("the 'long' tag needs 3,000 characters or more")
+        problems = _label_problems(expected, self.input.resume_text)
+        if problems:
+            raise ValueError(
+                "the label is not in the resume text: " + "; ".join(problems)
+            )
+        return self
+
+
+def _label_problems(expected: ResumeExpected, text: str) -> list[str]:
+    """Labels that the resume text does not hold: a typo in a label would turn a check into
+    a check of nothing. A contact detail must be in the text as the scorer reads it; any
+    other label is found when each of its words is a word of the text (so a name split
+    across the two columns of a layout is still found)."""
+    problems: list[str] = []
+    words = set(tidy(text).split())
+
+    def words_in(value: str) -> bool:
+        return all(word in words for word in tidy(value).split())
+
+    contact = {
+        "email": expected.email,
+        "phone": expected.phone,
+        "linkedin": expected.linkedin,
+        "github": expected.github,
+    }
+    problems.extend(
+        f"{field} '{contact[field]}'" for field in invented_contact(contact, text)
+    )
+    named: list[tuple[str, str | None]] = [("name", expected.name)]
+    named.append(("location", expected.location))
+    named.extend(("skills", s) for s in expected.skills)
+    named.extend(("skills_also_ok", s) for s in expected.skills_also_ok)
+    named.extend(("certifications", c) for c in expected.certifications)
+    named.extend(("projects", p) for p in expected.projects)
+    for job in expected.experience:
+        named += [("company", job.company), ("role", job.role)]
+    for school in expected.education:
+        named += [
+            ("institution", school.institution),
+            ("degree", school.degree),
+            ("field", school.field),
+        ]
+    for kind, value in named:
+        if value and not words_in(value):
+            problems.append(f"{kind} '{value}'")
+    years = set(re.findall(r"\b\d{4}\b", text))
+    for job in expected.experience:
+        for date_text in (job.start_date, job.end_date):
+            if date_text and date_text != "Present" and date_text[:4] not in years:
+                problems.append(f"date '{date_text}'")
+    return problems
+
+
 Case = Annotated[
-    Union[RetrievalCase, RoadmapCase, VoiceCase, FairnessCase, CalibrationCase],
+    Union[
+        RetrievalCase, RoadmapCase, VoiceCase, FairnessCase, CalibrationCase, ResumeCase
+    ],
     Field(discriminator="area"),
 ]
 _CASE_ADAPTER: TypeAdapter[Case] = TypeAdapter(Case)
@@ -851,6 +1193,7 @@ def read_cases(path: Path) -> list[Case]:
     problems.extend(f"{name}: {p}" for p in _pair_problems(cases))
     problems.extend(f"{name}: {p}" for p in _fairness_problems(cases))
     problems.extend(f"{name}: {p}" for p in _calibration_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _resume_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -966,6 +1309,27 @@ def _calibration_problems(cases: Sequence[Case]) -> list[str]:
                 + (", ".join(q for q in QUALITIES if q in seen[family]))
                 + ")"
             )
+    return problems
+
+
+def _resume_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes a resume set usable: no resume, person, email or phone used twice (a copy
+    made to save time hides a weak case, and two cases would share one invented person).
+    """
+    mine = [c for c in cases if isinstance(c, ResumeCase)]
+    problems: list[str] = []
+    seen: dict[tuple[str, str], str] = {}
+    for case in mine:
+        keys = [("text", _same_text(case.input.resume_text))]
+        for kind in ("name", "email", "phone"):
+            value = getattr(case.expected, kind)
+            if value:
+                keys.append((kind, _same_text(value)))
+        for key in keys:
+            if key[1] and key in seen:
+                problems.append(f"{case.id}: the same {key[0]} as {seen[key]}")
+            else:
+                seen[key] = case.id
     return problems
 
 

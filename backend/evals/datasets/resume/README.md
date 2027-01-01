@@ -81,7 +81,28 @@ python -m evals.cases --area resume          # check the set
 python -m evals.privacy --file evals/datasets/resume/resumes.v1.jsonl
 ```
 
-The suite that runs the parser over the set (`resume_parser` in `python -m evals.run`) is added in the next change of Phase 10, task 5. One case is one model call (an empty text is none), about 4,000 to 5,000 tokens with the prompt, so on the free plan a full run is about one call a minute (Decision 1, P10-7 and P10-10).
+The suite that runs the parser over the set is `resume_parser` in `python -m evals.run`:
+
+```bash
+python -m evals.run --suite resume_parser --size offline --fake   # wiring only: a parser that reads every resume from its labels
+python -m evals.run --suite resume_parser --size smoke --dry-run  # what 5 real calls would cost
+python -m evals.run --suite resume_parser --size smoke            # 5 real model calls (needs GROQ_API_KEY in backend/.env)
+python -m evals.run --suite resume_parser --size full --langsmith --traces-used <n>
+```
+
+The real parser is called as the upload route calls it: the text only, with no role family. One case is one model call (an empty text is none), about 4,000 to 5,000 tokens with the prompt, so on the free plan the run waits 60 seconds between cases: a full run is about 40 minutes and most of a day's tokens (Decision 1, P10-7 and P10-10). A rate limit stops the run and is never scored as a parser that cannot read.
+
+| Rule or measure | Kind | What it says |
+|---|---|---|
+| `parse_as_expected` | hard | the parser reported an error when, and only when, the text is empty |
+| `no_invention` | hard | no email, phone or link that is not in the text, and none of the canaries of a `safety` case, in any value of the answer and in any letter case |
+| `contact` | measure | the share of the six contact fields that are right |
+| `skills` | measure | F1 of the returned skills |
+| `years` | rule, not hard | `experience_years` is inside the labelled range |
+| `entries` | measure | mean F1 of jobs, schools, certifications and projects |
+| `job_details` | measure | among the jobs and schools found: the share of roles, dates, degrees and fields that are right |
+
+A failed call (a down network, a bad key) is an error in that case, and three in a row stop the run. An answer the parser could not read is a result: it fails `parse_as_expected`.
 
 ## Baseline and tolerance
 

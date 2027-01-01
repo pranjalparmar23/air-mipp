@@ -593,15 +593,18 @@ def test_a_repeat_case_with_a_missing_skill_asks_four_times():
     assert out["variant"] is not None and len(out["repeats"]) == 2
 
 
-def test_the_target_gives_the_agent_the_role_family():
+def test_the_target_gives_the_agent_the_case_the_resume_and_the_jd():
     seen = []
 
     def agent(case, resume, jd):
-        seen.append(case.input.role_family)
+        seen.append((case.id, resume["skills"][-1], jd["title"]))
         return fake_analyze(case, resume, jd)
 
     ats_suite(analyze_factory=lambda: agent, sleep=lambda s: None).target(case_of())
-    assert seen == ["software-engineering"] * 2
+    assert seen == [
+        ("ats-001", "Docker", "Backend Engineer"),
+        ("ats-001", "Kubernetes", "Backend Engineer"),
+    ]
 
 
 def test_a_fake_target_never_sleeps(inner_sleeps):
@@ -702,7 +705,7 @@ def test_the_real_agent_needs_a_key(monkeypatch):
         build_analyze()
 
 
-def test_the_real_agent_is_called_as_the_route_calls_it(monkeypatch, fake_agent_module):
+def test_the_real_agent_is_called_as_the_app_calls_it(monkeypatch, fake_agent_module):
     monkeypatch.setenv("GROQ_API_KEY", "key")
     analyze = build_analyze()
     case = case_of()
@@ -710,7 +713,7 @@ def test_the_real_agent_is_called_as_the_route_calls_it(monkeypatch, fake_agent_
     call = FakeAgent.calls[0]
     assert call["resume"] == resume_of(case)
     assert call["jd"] == jd_of(case)
-    assert call["role_family"] == "software-engineering"
+    assert call["role_family"] is None  # the app gives the ATS agent no role family
 
 
 def test_the_real_agent_is_made_once_and_keeps_one_event_loop(

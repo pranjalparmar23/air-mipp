@@ -462,8 +462,8 @@ ATS_GAP_SECONDS = 30.0
 # A case tagged `repeat` is asked this many more times, to see how much the score moves.
 ATS_REPEATS = 2
 
-# What `analyze(case, resume, jd)` is: the resume and the JD as dicts, and the case for the
-# role family (and, in the fake, the labels). The real one ignores the labels.
+# What `analyze(case, resume, jd)` is: the resume and the JD as dicts, and the case (only the
+# fake reads its labels; the real agent is given the resume and the JD and nothing else).
 AnalyzeFunction = Callable[[Any, dict[str, Any], dict[str, Any]], Any]
 
 
@@ -529,9 +529,9 @@ def fake_analyze(
 
 
 def build_analyze() -> AnalyzeFunction:
-    """The real agent, called as the route calls it: the parsed resume, the parsed JD and the
-    role family. Needs GROQ_API_KEY. The app is imported here, so the rest of this file stays
-    light."""
+    """The real agent, called as the app calls it (`CandidateGraph.run_ats_check`): the parsed
+    resume and the parsed JD, and no role family. Needs GROQ_API_KEY. The app is imported
+    here, so the rest of this file stays light."""
     if not os.getenv("GROQ_API_KEY", "").strip():
         raise RuntimeError("GROQ_API_KEY is not set (put it in backend/.env)")
     from app.agents.candidate.ats_agent import ATSAgent
@@ -542,9 +542,7 @@ def build_analyze() -> AnalyzeFunction:
     atexit.register(loop.close)
 
     def analyze(case: Any, resume: dict[str, Any], jd: dict[str, Any]) -> Any:
-        return loop.run_until_complete(
-            agent.analyze(resume, jd, role_family=case.input.role_family)
-        )
+        return loop.run_until_complete(agent.analyze(resume, jd))
 
     return analyze
 

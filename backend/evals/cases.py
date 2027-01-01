@@ -1043,8 +1043,10 @@ class AtsJD(_Strict):
 
 
 class AtsInput(_Strict):
-    """What `ATSAgent.analyze()` is given. `role_family` is the field the person chose; the
-    agent uses it for a short note on the field."""
+    """What `ATSAgent.analyze()` is given. `role_family` is the field the person chose. The
+    app does not pass it to the ATS agent today (`candidate_graph.py`), so here it is only a
+    label for the slices of a report; the agent can use it for a short note on the field,
+    and the suite does not try that."""
 
     resume: AtsResume
     jd: AtsJD

@@ -322,6 +322,76 @@ def test_a_suite_with_two_calls_for_each_case_counts_them_all():
     assert plan.seconds == 4.0
 
 
+def varying_suite(**kwargs) -> Suite:
+    """A suite whose case `ret-002` makes three calls and the others one."""
+    return make_suite(
+        name="ats",
+        gap_seconds=2.0,
+        calls_for=lambda case: 3 if case.id == "ret-002" else 1,
+        **kwargs,
+    )
+
+
+def test_a_plan_adds_up_the_calls_each_case_says_it_makes():
+    plan = make_plan(varying_suite(), cases_of(4), size="full")
+    assert plan.model_calls == 6
+
+
+def test_the_pauses_of_varying_calls_are_one_fewer_than_the_calls():
+    plan = make_plan(varying_suite(), cases_of(4), size="full")
+    assert plan.seconds == 10.0  # five gaps of two seconds between six calls
+
+
+def test_one_call_in_all_has_no_pause():
+    suite = make_suite(name="ats", gap_seconds=2.0, calls_for=lambda case: 1)
+    plan = make_plan(suite, cases_of(1), size="full")
+    assert plan.model_calls == 1 and plan.seconds == 0
+
+
+def test_a_case_that_makes_no_call_is_counted_as_none():
+    suite = make_suite(name="ats", gap_seconds=2.0, calls_for=lambda case: 0)
+    plan = make_plan(suite, cases_of(3), size="full")
+    assert plan.model_calls == 0 and plan.seconds == 0
+
+
+def test_a_negative_number_of_calls_is_refused():
+    suite = make_suite(name="ats", calls_for=lambda case: -1)
+    with pytest.raises(HarnessError, match="cannot give a negative number"):
+        make_plan(suite, cases_of(2), size="full")
+
+
+def test_one_negative_number_among_good_ones_is_refused():
+    suite = make_suite(
+        name="ats", calls_for=lambda case: -1 if case.id == "ret-002" else 2
+    )
+    with pytest.raises(HarnessError, match="cannot give a negative number"):
+        make_plan(suite, cases_of(3), size="full")
+
+
+def test_a_suite_with_calls_for_calls_a_model_and_cannot_run_offline():
+    suite = varying_suite()
+    assert suite.calls_model
+    with pytest.raises(HarnessError, match="cannot run offline"):
+        select_cases(suite, cases_of(3), size="offline")
+
+
+def test_a_suite_cannot_give_both_a_fixed_number_of_calls_and_calls_for():
+    with pytest.raises(HarnessError, match="not both"):
+        make_suite(name="ats", model_calls_per_case=1, calls_for=lambda case: 1)
+
+
+def test_a_suite_with_no_calls_for_keeps_the_fixed_count():
+    assert model_suite().calls_for is None
+    assert make_plan(model_suite(), cases_of(3), size="full").model_calls == 3
+
+
+def test_a_run_pauses_between_the_cases_of_a_suite_with_calls_for():
+    sleeps: list[float] = []
+    cases = cases_of(3)
+    run_suite(varying_suite(), cases, size="full", sleep=sleeps.append)
+    assert sleeps == [2.0, 2.0]
+
+
 def test_an_offline_plan_has_no_calls_and_no_pauses():
     plan = make_plan(make_suite(gap_seconds=5.0), cases_of(10), size="offline")
     assert plan.model_calls == 0

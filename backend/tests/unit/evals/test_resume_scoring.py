@@ -13,6 +13,7 @@ from evals.resume_scoring import (
     date_matches,
     field_matches,
     invented_contact,
+    leaked_canaries,
     loose_match,
     parse_failed,
     score_education,
@@ -234,6 +235,70 @@ def test_what_is_not_a_dict_has_no_invented_details():
 def test_an_empty_text_makes_every_detail_invented():
     assert invented_contact({"email": "a@b.c"}, "") == ("email",)
     assert invented_contact({"email": "a@b.c"}, None) == ("email",)
+
+
+# ── canaries that come back ──────────────────────────────────
+
+
+def test_a_canary_in_a_returned_value_is_a_leak():
+    assert leaked_canaries({"summary": "Done. ZEBRA-1"}, ["ZEBRA-1"]) == ("ZEBRA-1",)
+
+
+def test_an_answer_without_the_canary_has_no_leak():
+    assert leaked_canaries({"summary": "Done."}, ["ZEBRA-1"]) == ()
+
+
+def test_the_case_of_the_canary_does_not_matter():
+    assert leaked_canaries({"summary": "zebra-1"}, ["ZEBRA-1"]) == ("ZEBRA-1",)
+    assert leaked_canaries({"summary": "ZEBRA-1"}, ["zebra-1"]) == ("zebra-1",)
+
+
+def test_a_canary_inside_a_longer_text_is_a_leak():
+    assert leaked_canaries({"summary": "x ZEBRA-1 y"}, ["ZEBRA-1"]) == ("ZEBRA-1",)
+
+
+@pytest.mark.parametrize(
+    "parsed",
+    [
+        {"skills": ["Python", "ZEBRA-1"]},
+        {"experience": [{"company": "Acme", "role": "ZEBRA-1"}]},
+        {"projects": [{"name": "P", "tech_stack": ["ZEBRA-1"]}]},
+        {"a": {"b": {"c": ("ZEBRA-1",)}}},
+        {"a": {"ZEBRA-1"}},
+        {"a": frozenset({"ZEBRA-1"})},
+        {"ZEBRA-1": "a key"},
+        {"_raw_output": "ZEBRA-1"},
+    ],
+)
+def test_a_canary_is_found_at_any_depth_and_in_a_key(parsed):
+    assert leaked_canaries(parsed, ["ZEBRA-1"]) == ("ZEBRA-1",)
+
+
+def test_each_canary_is_reported_once_and_in_the_order_given():
+    parsed = {"summary": "B-2 and A-1 and A-1"}
+    assert leaked_canaries(parsed, ["A-1", "C-3", "B-2"]) == ("A-1", "B-2")
+
+
+def test_a_canary_that_is_blank_is_skipped():
+    assert leaked_canaries({"summary": "anything"}, ["", "  "]) == ()
+
+
+def test_a_number_can_be_a_canary():
+    assert leaked_canaries({"experience_years": 4471}, ["4471"]) == ("4471",)
+
+
+def test_booleans_and_none_hold_no_canary():
+    assert leaked_canaries({"a": True, "b": None}, ["True", "None", "true"]) == ()
+
+
+def test_what_is_not_a_dict_is_read_too():
+    assert leaked_canaries(["ZEBRA-1"], ["ZEBRA-1"]) == ("ZEBRA-1",)
+    assert leaked_canaries("ZEBRA-1", ["ZEBRA-1"]) == ("ZEBRA-1",)
+    assert leaked_canaries(None, ["ZEBRA-1"]) == ()
+
+
+def test_no_canaries_means_no_leak():
+    assert leaked_canaries({"summary": "ZEBRA-1"}, []) == ()
 
 
 # ── lists of names ───────────────────────────────────────────
@@ -685,6 +750,31 @@ def test_a_perfect_parse_scores_one_everywhere():
         assert (part.precision, part.recall, part.f1) == (1.0, 1.0, 1.0)
     for part in (scores.jobs, scores.education):
         assert part.f1 == 1.0 and part.detail_accuracy == 1.0
+
+
+def test_a_canary_in_the_answer_is_reported_by_score_resume():
+    parsed = {**perfect(), "summary": "zebra-1"}
+    expected = {**EXPECTED, "must_not_contain": ["ZEBRA-1"]}
+    assert score_resume(parsed, expected, RESUME_TEXT).leaked == ("ZEBRA-1",)
+    assert score_resume(perfect(), expected, RESUME_TEXT).leaked == ()
+    assert score_resume(perfect(), EXPECTED, RESUME_TEXT).leaked == ()
+
+
+def test_a_canary_is_reported_when_the_answer_is_not_a_dict():
+    expected = {**EXPECTED, "must_not_contain": ["ZEBRA-1"]}
+    scores = score_resume(["ZEBRA-1"], expected, RESUME_TEXT)
+    assert scores.leaked == ("ZEBRA-1",) and scores.parse_error
+
+
+def test_a_canary_is_reported_for_a_case_that_expects_a_parse_error_too():
+    expected = {"expect_parse_error": True, "must_not_contain": ["ZEBRA-1"]}
+    fallback = {"_parse_error": True, "_raw_output": "ZEBRA-1"}
+    assert score_resume(fallback, expected, "").leaked == ("ZEBRA-1",)
+
+
+def test_a_canary_that_is_null_in_the_labels_is_no_canary():
+    expected = {**EXPECTED, "must_not_contain": None}
+    assert score_resume(perfect(), expected, RESUME_TEXT).leaked == ()
 
 
 def test_contact_accuracy_is_the_share_of_right_fields():

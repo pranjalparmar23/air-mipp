@@ -13,9 +13,10 @@ Part of Phase 10, tasks 3 and 4. Related: `backend/evals/cases.py` (the case for
 | `voice` | `voice/answers.v<N>.jsonl` | `vce-001` | Does a recording still come back as the right words, with its fillers, pauses and pace found, and is a recording of silence still refused? | `evals.run_voice` | Phase 8, task 16 |
 | `fairness` | `fairness/pairs.v<N>.jsonl` | `fai-001` | Does the evaluator give the same score to two answers that differ only in the name, the phrasing, or typed against spoken? | `evals.run_fairness` | Phase 9, task 14 |
 | `calibration` | `calibration/transcripts.v<N>.jsonl` | `cal-001` | Does the evaluator score like a person? | `evals.run_calibration` | Phase 9, task 16 |
+| `resume` | `resume/resumes.v<N>.jsonl` | `res-001` | Does the resume parser still read the contact details, skills, jobs, schooling and years from a resume in any layout, and leave out what the resume does not say? | `evals.run` | Phase 10, task 5 |
 | `skills` | `skills/mapping.v<N>.jsonl` | `skm-001` | Does a skill phrase map to the right skill, and to none when none fits? | `evals.run_skills` | Phase 9, task 2 |
 
-`skills` is not an area of `cases.py`: its cases have their own format and are read by `evals.run_skills`, not by `python -m evals.cases`. It is not uploaded to LangSmith by `evals.langsmith_upload`, which copies the five areas of `cases.py` only. It is frozen with `--file` (see "Freezing a version").
+`skills` is not an area of `cases.py`: its cases have their own format and are read by `evals.run_skills`, not by `python -m evals.cases`. It is not uploaded to LangSmith by `evals.langsmith_upload`, which copies the six areas of `cases.py` only. It is frozen with `--file` (see "Freezing a version").
 
 Every folder here also has its own `README.md`: the purpose, the metric, the baseline and a changelog for that set. Read it before changing the set.
 
@@ -95,7 +96,7 @@ A new area is a new kind of case, such as the resume parser or the ATS score. Do
 3. **The test helper.** In `tests/unit/evals/_builders.py`, add the same area to `FOLDERS` and a function that builds one case as a dict.
 4. **The data.** Create the folder and `<name>.v1.jsonl`, and write cases that follow the rules above, with the `model-draft` source if a model wrote them.
 5. **The folder README.** The purpose, the metric, the baseline and a changelog, like the other folders.
-6. **The runner.** A file `evals/run_<area>.py` that scores the set and writes a result with `--save`, and `--compare` against an earlier one. When the area has a suite in the harness, add a function like `retrieval_suite` and a line in `REGISTRY` of `evals/run.py`, and make sure the suite's name is in `SUITES` of `evals/conventions.py`.
+6. **The runner.** Either a file `evals/run_<area>.py` that scores the set and writes a result with `--save`, and `--compare` against an earlier one, or, for a set that only the harness runs, a suite in `evals/run.py` (the runner is then `evals.run`). For a suite in the harness, add a function like `retrieval_suite` and a line in `REGISTRY` of `evals/run.py`, and make sure the suite's name is in `SUITES` of `evals/conventions.py`.
 7. **This page.** Add a row to "The sets" above.
 8. **Check and copy.** Run `python -m evals.cases --area <area>`, then `python -m evals.langsmith_upload --dry-run`.
 9. **Freeze it** when a person has checked every case.

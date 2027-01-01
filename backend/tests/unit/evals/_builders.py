@@ -21,6 +21,7 @@ FOLDERS = {
     "resume": ("resume", "resumes"),
     "ats": ("ats", "ats"),
     "jd": ("jd", "jd"),
+    "gap": ("gap", "gap"),
 }
 
 
@@ -433,6 +434,55 @@ def jd_dict(
 def jd_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
     """A valid set of `count` JDs with ids from `jda-<first>`."""
     return [jd_dict(f"jda-{first + n:03d}", **kwargs) for n in range(count)]
+
+
+def gap_dict(
+    case_id: str = "gap-001",
+    *,
+    skills: tuple[str, ...] | None = None,
+    certifications: tuple[str, ...] = (),
+    jd_skills: tuple[str, ...] | None = None,
+    family: str = "software-engineering",
+    expected: dict[str, Any] | None = None,
+    tags: tuple[str, ...] = ("technical", "clear"),
+    split: str = "dev",
+    source: str = "model-draft",
+) -> dict[str, Any]:
+    """One gap case. The candidate differs for each id (an extra skill of its own), so a set
+    of them has no repeated pair. The default skills and labels agree: the candidate has
+    Python and Docker, the JD asks for Python, Docker and Kafka."""
+    n = int(case_id.rsplit("-", 1)[1])
+    return {
+        "id": case_id,
+        "area": "gap",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "skills": (
+                list(skills) if skills is not None else ["Python", "Docker", f"Tool{n}"]
+            ),
+            "certifications": list(certifications),
+            "jd_skills": (
+                list(jd_skills)
+                if jd_skills is not None
+                else ["Python", "Docker", "Kafka"]
+            ),
+            "role_family": family,
+        },
+        "expected": (
+            {"matching": ["Python", "Docker"], "missing": ["Kafka"], "licences": []}
+            if expected is None
+            else expected
+        ),
+        "notes": "A short plain case: the labels are a split of the JD's skills.",
+        "source": source,
+        "added": "2027-01-01",
+    }
+
+
+def gap_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
+    """A valid set of `count` gap cases with ids from `gap-<first>`."""
+    return [gap_dict(f"gap-{first + n:03d}", **kwargs) for n in range(count)]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

@@ -19,6 +19,7 @@ FOLDERS = {
     "fairness": ("fairness", "pairs"),
     "calibration": ("calibration", "transcripts"),
     "resume": ("resume", "resumes"),
+    "ats": ("ats", "ats"),
 }
 
 
@@ -299,6 +300,81 @@ def resume_set(
 ) -> list[dict[str, Any]]:
     """A valid set of `count` resumes with ids from `res-<first>`."""
     return [resume_dict(f"res-{first + n:03d}", **kwargs) for n in range(count)]
+
+
+def ats_dict(
+    case_id: str = "ats-001",
+    *,
+    resume: dict[str, Any] | None = None,
+    jd: dict[str, Any] | None = None,
+    expected: dict[str, Any] | None = None,
+    family: str = "software-engineering",
+    tags: tuple[str, ...] = ("technical", "clear"),
+    split: str = "dev",
+    source: str = "model-draft",
+) -> dict[str, Any]:
+    """One ATS case. The employer is different for each id, so a set of them has no repeated
+    resume. The default resume, JD and labels agree (2 of 3 required skills, 4 years against
+    3, so 26.7 + 20 = 46.7 points and a rubric range of 51 to 87): change them together.
+    """
+    n = int(case_id.rsplit("-", 1)[1])
+    default_resume = {
+        "skills": ["Python", "FastAPI", "Docker"],
+        "experience_years": 4,
+        "experience": [
+            {
+                "role": "Backend Engineer",
+                "company": f"Brightloom Systems {n}",
+                "highlights": ["Built the billing service in Python and FastAPI"],
+            }
+        ],
+        "education": [
+            {
+                "institution": "Ridgemont University",
+                "degree": "Bachelor of Science",
+                "field": "Computer Science",
+            }
+        ],
+        "certifications": [],
+        "projects": [],
+    }
+    default_jd = {
+        "title": "Backend Engineer",
+        "role_level": "mid",
+        "experience_years_min": 3,
+        "skills_required": ["Python", "FastAPI", "Kubernetes"],
+        "skills_preferred": ["Redis"],
+        "responsibilities": ["Build and run the billing service"],
+        "qualifications": [],
+    }
+    return {
+        "id": case_id,
+        "area": "ats",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "resume": default_resume if resume is None else resume,
+            "jd": default_jd if jd is None else jd,
+            "role_family": family,
+        },
+        "expected": (
+            {
+                "matched_required": ["Python", "FastAPI"],
+                "score_min": 60,
+                "score_max": 80,
+            }
+            if expected is None
+            else expected
+        ),
+        "notes": "A short plain case: every label agrees with the resume and the JD.",
+        "source": source,
+        "added": "2027-01-01",
+    }
+
+
+def ats_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
+    """A valid set of `count` ATS cases with ids from `ats-<first>`."""
+    return [ats_dict(f"ats-{first + n:03d}", **kwargs) for n in range(count)]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

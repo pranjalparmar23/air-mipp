@@ -18,6 +18,7 @@ FOLDERS = {
     "voice": ("voice", "answers"),
     "fairness": ("fairness", "pairs"),
     "calibration": ("calibration", "transcripts"),
+    "resume": ("resume", "resumes"),
 }
 
 
@@ -225,6 +226,79 @@ def calibration_set(
         calibration_dict(f"cal-{first + n:03d}", quality=q, family=family, **kwargs)
         for n, q in enumerate(qualities)
     ]
+
+
+def resume_dict(
+    case_id: str = "res-001",
+    *,
+    text: str | None = None,
+    family: str = "software-engineering",
+    expected: dict[str, Any] | None = None,
+    tags: tuple[str, ...] = ("technical", "clear"),
+    split: str = "dev",
+    source: str = "model-draft",
+    **input_extra: Any,
+) -> dict[str, Any]:
+    """One resume case. The person (name, email, phone) is different for each id, so a set
+    of them has no repeated person. The default text and labels agree: change both."""
+    n = int(case_id.rsplit("-", 1)[1])
+    default_text = (
+        f"CASEY TESTER {n}\n"
+        f"casey.tester{n}@example.com | +1 415 555 01{n % 100:02d} | Austin, TX\n"
+        "SUMMARY\nBackend engineer with several years of experience.\n"
+        "EXPERIENCE\n"
+        "Backend Engineer - Brightloom Systems, Austin, TX (Mar 2019 - Aug 2023)\n"
+        "\u2022 Built and ran the billing service in Python and PostgreSQL\n"
+        "SKILLS\nPython, PostgreSQL, Docker\n"
+        "EDUCATION\n"
+        "Bachelor of Science in Computer Science, Ridgemont University (2015-2019)\n"
+    )
+    default_expected: dict[str, Any] = {
+        "name": f"Casey Tester {n}",
+        "email": f"casey.tester{n}@example.com",
+        "phone": f"+1 415 555 01{n % 100:02d}",
+        "location": "Austin, TX",
+        "skills": ["Python", "PostgreSQL", "Docker"],
+        "experience_years_min": 3,
+        "experience_years_max": 5,
+        "experience": [
+            {
+                "company": "Brightloom Systems",
+                "role": "Backend Engineer",
+                "start_date": "2019-03",
+                "end_date": "2023-08",
+            }
+        ],
+        "education": [
+            {
+                "institution": "Ridgemont University",
+                "degree": "Bachelor of Science",
+                "field": "Computer Science",
+            }
+        ],
+    }
+    return {
+        "id": case_id,
+        "area": "resume",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "resume_text": default_text if text is None else text,
+            "role_family": family,
+            **input_extra,
+        },
+        "expected": default_expected if expected is None else expected,
+        "notes": "A short plain resume: every label is in its text.",
+        "source": source,
+        "added": "2027-01-01",
+    }
+
+
+def resume_set(
+    count: int = 3, *, first: int = 1, **kwargs: Any
+) -> list[dict[str, Any]]:
+    """A valid set of `count` resumes with ids from `res-<first>`."""
+    return [resume_dict(f"res-{first + n:03d}", **kwargs) for n in range(count)]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

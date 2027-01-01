@@ -94,7 +94,7 @@ A trace may identify a user only as `user_hash`: an HMAC-SHA256 of the user id w
 - 5,000 traces a month is about 160 a day, shared by dev, eval and prod.
 - **Dev:** rate 1.0 (low volume).
 - **Prod:** start at 0.1 and adjust after a week of real usage on the Usage page. A trace is one root run with its child runs (confirm in the Usage page how it is counted).
-- **Eval runs:** on demand only, never scheduled until the budget is known. A run costs at least one trace for each case, and each evaluator may add one more for each case. The share of the month for evals is 2,000 traces (Decision 1 and Decision 2 of `docs/architecture/evaluation.md`). A pass over every set that exists today is at least 375 traces.
+- **Eval runs:** on demand only, never scheduled until the budget is known. A run costs at least one trace for each case, and each evaluator may add one more for each case. The share of the month for evals is 2,000 traces (Decision 1 and Decision 2 of `docs/architecture/evaluation.md`). A pass over every set that exists today is at least 395 traces.
 - **Online evaluators and automation rules:** not enabled before Phase 10. They can upgrade traces to extended retention, which costs extra.
 - **Keep no payment method on file** until the Phase 12 decision. Then, going over the cap means traces stop (HTTP 429) instead of a bill. Tracing failures must never break a request: LangSmith errors are logged and ignored.
 - Set the monthly **usage limit** below 5,000 as an early warning.

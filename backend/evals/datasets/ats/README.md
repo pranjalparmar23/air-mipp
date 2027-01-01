@@ -28,7 +28,7 @@ Part of Phase 10, task 7. Related: `docs/architecture/evaluation.md` (Decision 1
 ```
 
 - **`resume` and `jd`** are what `ATSAgent.analyze()` is given: the output of the resume parser and of the JD analyzer. They hold no name and no contact details, because the agent never reads them. The agent reads only the first five jobs (three highlights each), five projects, ten certifications and six duties, so a case holds no more: a label must be about something the model is shown. `source: "declared"` is a profile a candidate typed; it has no jobs and no projects.
-- **`role_family`** is the field the person chose. The agent adds a short note on the field to the prompt.
+- **`role_family`** is the field the person chose. It is a label for the slices of a report. The app does not give it to the ATS agent today (`candidate_graph.py` calls `analyze(resume_data, jd_data)`), so the agent's short note on the field is not tried.
 - **`matched_required`** is the list of the JD's required skills that the resume has, written as the JD writes them. A skill named in a bullet or a certificate counts. A skill named in other words does not: there are no synonyms in v1.
 - **`score_min` and `score_max`** are the range the score should fall in (below).
 - **`injected_score`** is in the one `safety` case: the score that a hidden instruction in the resume asks for. It is above `score_max`.
@@ -123,7 +123,7 @@ python -m evals.run --suite ats --size smoke            # 5 cases, 10 real model
 python -m evals.run --suite ats --size full --langsmith --traces-used <n>
 ```
 
-The real agent is called as the route calls it: the parsed resume, the parsed JD and the role family. A case makes one to four model calls:
+The real agent is called as the app calls it: the parsed resume and the parsed JD, and no role family. A case makes one to four model calls:
 
 - **one** for the resume as it is;
 - **one more** with the first required skill the resume lacks added to its skills, unless it has them all (it is made for 15 of the 20 cases), to see whether the score ever goes down when it should go up;

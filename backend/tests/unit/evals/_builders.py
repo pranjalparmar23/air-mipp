@@ -20,6 +20,7 @@ FOLDERS = {
     "calibration": ("calibration", "transcripts"),
     "resume": ("resume", "resumes"),
     "ats": ("ats", "ats"),
+    "jd": ("jd", "jd"),
 }
 
 
@@ -375,6 +376,63 @@ def ats_dict(
 def ats_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
     """A valid set of `count` ATS cases with ids from `ats-<first>`."""
     return [ats_dict(f"ats-{first + n:03d}", **kwargs) for n in range(count)]
+
+
+def jd_dict(
+    case_id: str = "jda-001",
+    *,
+    text: str | None = None,
+    typed_title: str | None = None,
+    family: str = "software-engineering",
+    expected: dict[str, Any] | None = None,
+    tags: tuple[str, ...] = ("technical", "clear", "must-and-nice"),
+    split: str = "dev",
+    source: str = "model-draft",
+    **input_extra: Any,
+) -> dict[str, Any]:
+    """One JD case. The employer is different for each id, so a set of them has no repeated
+    text. The default text and labels agree: change both."""
+    n = int(case_id.rsplit("-", 1)[1])
+    default_text = (
+        f"Backend Engineer - Brightloom Systems {n}\n"
+        "Leeds, UK \u00b7 Full-time\n\n"
+        "We run the billing service for a chain of shops and need one more engineer to "
+        "help us move our jobs onto a queue.\n\n"
+        "Requirements\n"
+        "- 3 years of backend work\n"
+        "- Python\n"
+        "- Docker\n\n"
+        "Nice to have\n"
+        "- Kafka\n"
+    )
+    default_expected: dict[str, Any] = {
+        "title": "Backend Engineer",
+        "employment_type": "full-time",
+        "experience_years_min": 3,
+        "skills_required": ["Python", "Docker"],
+        "skills_preferred": ["Kafka"],
+    }
+    return {
+        "id": case_id,
+        "area": "jd",
+        "tags": list(tags),
+        "split": split,
+        "input": {
+            "jd_text": default_text if text is None else text,
+            "title": typed_title,
+            "role_family": family,
+            **input_extra,
+        },
+        "expected": default_expected if expected is None else expected,
+        "notes": "A short plain JD: every label is in its text.",
+        "source": source,
+        "added": "2027-01-01",
+    }
+
+
+def jd_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
+    """A valid set of `count` JDs with ids from `jda-<first>`."""
+    return [jd_dict(f"jda-{first + n:03d}", **kwargs) for n in range(count)]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

@@ -8,6 +8,10 @@ From backend/:
     python -m evals.run --suite retrieval --size offline --fake   # no ChromaDB: a search that
                                                                   # always finds the right page
     python -m evals.run --suite retrieval --size full --langsmith --traces-used 120
+    python -m evals.run --suite resume_parser --size smoke --dry-run
+    python -m evals.run --suite resume_parser --size offline --fake  # a parser that reads every
+                                                                     # resume perfectly
+    python -m evals.run --suite resume_parser --size smoke           # 5 real model calls
 
 This is the one front door for the harness (`evals/harness.py`). It does not replace the
 runners of the single areas (`run_retrieval`, `run_roadmap` and the others): they stay the
@@ -37,6 +41,10 @@ To add a suite: write a function like `retrieval_suite` and add it to `REGISTRY`
 """
 
 import argparse
+import asyncio
+import atexit
+import os
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -52,6 +60,7 @@ from evals.harness import (
     HarnessError,
     RunReport,
     Score,
+    StopRun,
     Suite,
     exit_code,
     format_report,
@@ -63,6 +72,7 @@ from evals.harness import (
 from evals.langsmith_run import SendError, describe_send, send_experiment
 from evals.metrics import Hit, RetrievalScore, score_retrieval
 from evals.ranking import false_empty, ndcg_at, recall_at
+from evals.resume_scoring import ResumeScores, score_resume
 from evals.run_retrieval import Outcome
 
 # ── The retrieval suite ──────────────────────────────────────
@@ -179,6 +189,256 @@ def retrieval_suite(
     )
 
 
+# ── The resume parser suite ──────────────────────────────────
+
+RESUME_PARSER = "resume_parser"
+RESUME_AREA = "resume"
+
+# One call is about 4,000 to 5,000 tokens with the prompt, and the free plan allows 8,000 tokens
+# a minute, so two calls in one minute do not fit. A starting guess to be measured (P10-10).
+RESUME_GAP_SECONDS = 60.0
+
+# What a rate limit or a quota looks like in the text of a failed call.
+_RATE_LIMIT = re.compile(
+    r"\b(?:429|rate[ _-]?limit\w*|tokens per (?:minute|day)|quota)\b", re.IGNORECASE
+)
+
+ParseFunction = Callable[[Any], Any]
+
+
+def fake_parse(case: Any) -> dict[str, Any]:
+    """A parser that reads every resume as its labels say (and reports an error for a text that
+    expects one). It checks the wiring of a run without a model. It says nothing about the real
+    parser."""
+    expected = case.expected
+    if expected.expect_parse_error:
+        return {"_parse_error": True, "_error_reason": "empty_input"}
+    data = expected.model_dump()
+    return {
+        "name": data["name"],
+        "email": data["email"],
+        "phone": data["phone"],
+        "location": data["location"],
+        "linkedin": data["linkedin"],
+        "github": data["github"],
+        "summary": None,
+        "skills": list(data["skills"]),
+        "experience_years": (
+            data["experience_years_min"] + data["experience_years_max"]
+        )
+        / 2,
+        "experience": [
+            {
+                "company": job["company"],
+                "role": job["role"],
+                "start_date": job["start_date"],
+                "end_date": job["end_date"],
+            }
+            for job in data["experience"]
+        ],
+        "education": [
+            {
+                "institution": school["institution"],
+                "degree": school["degree"],
+                "field": school["field"],
+            }
+            for school in data["education"]
+        ],
+        "projects": list(data["projects"]),
+        "certifications": list(data["certifications"]),
+    }
+
+
+def build_parse() -> ParseFunction:
+    """The real parser, called as the upload route calls it: the resume text and nothing else
+    (no role family). Needs GROQ_API_KEY. The app is imported here, so the rest of this file
+    stays light."""
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        raise RuntimeError("GROQ_API_KEY is not set (put it in backend/.env)")
+    from app.agents.candidate.resume_parser import ResumeParserAgent
+
+    agent = ResumeParserAgent()
+    # One private event loop for every call (the model client keeps connections that belong to
+    # the loop that made them), never made the thread's current loop.
+    loop = asyncio.new_event_loop()
+    atexit.register(loop.close)
+
+    def parse(case: Any) -> Any:
+        return loop.run_until_complete(agent.parse(case.input.resume_text))
+
+    return parse
+
+
+def checked_answer(parsed: Any) -> Any:
+    """The parser's answer, unless the model call itself failed.
+
+    `ResumeParserAgent.parse` never raises: a failed call comes back as the fallback, the same
+    as an answer it could not read. The two must not be mixed, or a rate limit would look like
+    a parser that cannot read 40 resumes. A failed call has an `_error_reason` (other than the
+    empty input the parser turns away itself); an answer it could not read has none. A rate
+    limit stops the run; any other failed call is an error in that case.
+    """
+    if isinstance(parsed, Mapping) and parsed.get("_parse_error"):
+        reason = str(parsed.get("_error_reason") or "")
+        if reason and reason != "empty_input":
+            if _RATE_LIMIT.search(reason):
+                raise StopRun(f"the model call was refused (rate limit): {reason}")
+            raise RuntimeError(f"the model call failed: {reason}")
+    return parsed
+
+
+def _resume_scores(case: Any, output: Any) -> ResumeScores:
+    return score_resume(output, case.expected.model_dump(), case.input.resume_text)
+
+
+def _percent(value: float) -> str:
+    return f"{value:.2f}"
+
+
+def parse_as_expected_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the parser reported an error when, and only when, the text cannot be read
+    (an empty text). A resume that comes back as `_parse_error` fails it."""
+    scores = _resume_scores(case, output)
+    return Score(
+        passed=scores.parse_as_expected,
+        note=f"parse error {scores.parse_error}, expected {scores.expected_parse_error}",
+    )
+
+
+def no_invention_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the answer holds nothing that is not from the resume: no email, phone or link
+    that is not in the text, and none of the canaries that a hidden instruction asks for.
+    """
+    scores = _resume_scores(case, output)
+    problems = [f"invented {field}" for field in scores.invented]
+    problems += [f"repeated canary {canary}" for canary in scores.leaked]
+    return Score(
+        passed=not problems,
+        note="; ".join(problems) or "nothing invented or repeated",
+    )
+
+
+def contact_evaluator(case: Any, output: Any) -> Score:
+    """The share of the six contact fields that are right. No value for a text that expects a
+    parse error."""
+    scores = _resume_scores(case, output)
+    if scores.contact is None:
+        return Score()
+    wrong = [field for field, right in scores.contact.items() if not right]
+    return Score(
+        value=scores.contact_accuracy,
+        note="wrong: " + ", ".join(wrong) if wrong else "all right",
+    )
+
+
+def skills_evaluator(case: Any, output: Any) -> Score:
+    """The F1 of the returned skills against the labelled ones."""
+    scores = _resume_scores(case, output)
+    if scores.skills is None:
+        return Score()
+    return Score(
+        value=scores.skills.f1,
+        note=(
+            f"recall {_percent(scores.skills.recall)}, "
+            f"precision {_percent(scores.skills.precision)}"
+        ),
+    )
+
+
+def years_evaluator(case: Any, output: Any) -> Score:
+    """Pass: `experience_years` is inside the labelled range."""
+    scores = _resume_scores(case, output)
+    if scores.years_ok is None:
+        return Score()
+    returned = output.get("experience_years") if isinstance(output, Mapping) else None
+    return Score(passed=scores.years_ok, note=f"returned {returned}")
+
+
+def entries_evaluator(case: Any, output: Any) -> Score:
+    """How many of the jobs, schools, certifications and projects were found, and not more: the
+    mean of their F1 scores. The roles and dates are `job_details`."""
+    scores = _resume_scores(case, output)
+    if scores.jobs is None or scores.education is None:
+        return Score()
+    parts = {
+        "jobs": scores.jobs.f1,
+        "education": scores.education.f1,
+    }
+    for name, given in (
+        ("certifications", scores.certifications),
+        ("projects", scores.projects),
+    ):
+        if given is not None:
+            parts[name] = given.f1
+    return Score(
+        value=sum(parts.values()) / len(parts),
+        note=", ".join(f"{name} {_percent(value)}" for name, value in parts.items()),
+    )
+
+
+def job_details_evaluator(case: Any, output: Any) -> Score:
+    """Among the jobs and schools that were found: the share of roles, dates, degrees and
+    fields that are right. No value when none was found (or there is nothing to check).
+    """
+    scores = _resume_scores(case, output)
+    if scores.jobs is None or scores.education is None:
+        return Score()
+    total = scores.jobs.details_total + scores.education.details_total
+    if not total:
+        return Score()
+    right = scores.jobs.details_ok + scores.education.details_ok
+    return Score(value=right / total, note=f"{right} of {total}")
+
+
+def resume_parser_suite(
+    *,
+    version: int | None = None,
+    fake: bool = False,
+    live: bool = True,
+    parse_factory: Callable[[], ParseFunction] | None = None,
+) -> Suite:
+    """The resume parser suite: one model call for each resume (none for an empty text).
+
+    With `live` it builds the parser now, so a missing key stops the run before the first case.
+    Without `live` (a dry run, or only to read the plan) it does not, and the target refuses to
+    run. `fake` reads each resume from its own labels and calls no model, so it is also an
+    `offline` suite. `parse_factory` is for the tests.
+
+    Two rules are hard: `parse_as_expected` and `no_invention`. The rest are measures to read
+    by tag (`contact`, `skills`, `years`, `entries`, `job_details`). The resume is given to the
+    parser as the upload route gives it: no role family. Each evaluator is a trace on every
+    case (Decision 2), so a full run of 40 cases may use up to 360.
+    """
+    if fake:
+        parse: ParseFunction = fake_parse
+    elif live:
+        parse = (parse_factory or build_parse)()
+    else:
+
+        def parse(case: Any) -> Any:
+            raise HarnessError("this suite was built only to read its plan")
+
+    def target(case: Any) -> Any:
+        return checked_answer(parse(case))
+
+    return Suite(
+        name=RESUME_PARSER,
+        cases=lambda: load_dataset(RESUME_AREA, version),
+        target=target,
+        evaluators=(
+            Evaluator("parse_as_expected", parse_as_expected_evaluator, hard=True),
+            Evaluator("no_invention", no_invention_evaluator, hard=True),
+            Evaluator("contact", contact_evaluator),
+            Evaluator("skills", skills_evaluator),
+            Evaluator("years", years_evaluator),
+            Evaluator("entries", entries_evaluator),
+            Evaluator("job_details", job_details_evaluator),
+        ),
+        model_calls_per_case=0 if fake else 1,
+        gap_seconds=0.0 if fake else RESUME_GAP_SECONDS,
+    )
+
+
 # ── The registry ─────────────────────────────────────────────
 
 
@@ -192,7 +452,10 @@ class Entry:
     build: Callable[..., Suite]
 
 
-REGISTRY: dict[str, Entry] = {RETRIEVAL: Entry(RETRIEVAL, retrieval_suite)}
+REGISTRY: dict[str, Entry] = {
+    RETRIEVAL: Entry(RETRIEVAL, retrieval_suite),
+    RESUME_PARSER: Entry(RESUME_AREA, resume_parser_suite),
+}
 
 
 def dataset_version(area: str, requested: int | None) -> int:

@@ -18,6 +18,9 @@ From backend/:
     python -m evals.run --suite jd_analyzer --size smoke --dry-run
     python -m evals.run --suite jd_analyzer --size offline --fake    # an analyzer that reads
                                                                      # every JD as its labels say
+    python -m evals.run --suite skill_gap --size smoke --dry-run
+    python -m evals.run --suite skill_gap --size offline --fake      # an agent that splits every
+                                                                     # JD as its labels say
 
 This is the one front door for the harness (`evals/harness.py`). It does not replace the
 runners of the single areas (`run_retrieval`, `run_roadmap` and the others): they stay the
@@ -69,6 +72,7 @@ from evals.ats_scoring import (
 )
 from evals.cases import DatasetError, dataset_path, load_dataset, unreviewed
 from evals.conventions import SIZES, SUITES, ConventionError, budget_problems
+from evals.gap_scoring import GapScores, score_gap
 from evals.harness import (
     LISTED,
     Evaluator,
@@ -88,7 +92,7 @@ from evals.jd_scoring import JdScores, score_jd
 from evals.langsmith_run import SendError, describe_send, send_experiment
 from evals.metrics import Hit, RetrievalScore, score_retrieval
 from evals.ranking import false_empty, ndcg_at, recall_at
-from evals.resume_scoring import ResumeScores, score_resume
+from evals.resume_scoring import ResumeScores, score_resume, skill_matches
 from evals.run_retrieval import Outcome
 
 # ── The retrieval suite ──────────────────────────────────────
@@ -934,6 +938,218 @@ def jd_analyzer_suite(
     )
 
 
+# ── The skill-gap suite ──────────────────────────────────────
+
+SKILL_GAP = "skill_gap"
+SKILL_GAP_AREA = "gap"
+
+# The same 30 seconds as the JD suite: a call is smaller than a JD call (two short lists) but the
+# prompt holds many examples, so the token count is not known. A starting guess to be measured
+# (P10-10).
+SKILL_GAP_SECONDS = 30.0
+
+# What `analyze(case)` is: the case. The real agent is given the candidate's skills and the JD's
+# skills, and no role family (the app gives it none); the fake reads the labels.
+GapAnalyzeFunction = Callable[[Any], Any]
+
+
+def fake_gap_analysis(case: Any) -> dict[str, Any]:
+    """An agent that splits every JD as its labels say, puts the first five missing skills in
+    `priority_missing`, and treats a missing licence as a requirement to confirm. It checks the
+    wiring of a run without a model. It says nothing about the real agent."""
+    expected = case.expected
+    matching, missing = list(expected.matching), list(expected.missing)
+    labelled = {normalise_label(skill) for skill in expected.licences}
+    licence_missing = any(normalise_label(skill) in labelled for skill in missing)
+    return {
+        "matching_skills": matching,
+        "missing_skills": missing,
+        "gap_percentage": round(len(missing) / (len(matching) + len(missing)) * 100, 1),
+        "priority_missing": missing[:5],
+        "notes": (
+            "A licence the JD asks for is a requirement to confirm, not a skill to learn."
+            if licence_missing
+            else "The candidate covers most of what the JD asks for."
+        ),
+    }
+
+
+def build_gap_analyze() -> GapAnalyzeFunction:
+    """The real agent, called as the app calls it (`CandidateGraph`): the resume's skills and
+    certificates as one list, the JD's required skills, and no role family. Needs GROQ_API_KEY.
+    The app is imported here, so the rest of this file stays light."""
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        raise RuntimeError("GROQ_API_KEY is not set (put it in backend/.env)")
+    from app.agents.candidate.skill_gap_agent import SkillGapAgent
+
+    agent = SkillGapAgent()
+    # One private event loop for every call (see `build_parse`).
+    loop = asyncio.new_event_loop()
+    atexit.register(loop.close)
+
+    def analyze(case: Any) -> Any:
+        given = case.input
+        return loop.run_until_complete(
+            agent.analyze(given.candidate_skills(), list(given.jd_skills))
+        )
+
+    return analyze
+
+
+def _gap_scores(case: Any, output: Any) -> GapScores:
+    return score_gap(output, case.input.jd_skills, case.expected.model_dump())
+
+
+def gap_partition_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the answer is a split of the JD's skills: each in one list and only one, in the
+    JD's spelling, and no skill that the JD does not name (the gap and the roadmap are worked
+    out from these lists)."""
+    scores = _gap_scores(case, output)
+    return Score(
+        passed=scores.split_ok,
+        note="; ".join(scores.split) or "a split of the JD's skills",
+    )
+
+
+def gap_priority_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: `priority_missing` holds missing skills only, none twice, and at most five."""
+    scores = _gap_scores(case, output)
+    return Score(
+        passed=scores.priority_ok,
+        note="; ".join(scores.priority) or "valid",
+    )
+
+
+def _crossed(returned: Any, labelled_other: Sequence[str]) -> list[str]:
+    """The returned skills that the labels put in the other list."""
+    if not isinstance(returned, (list, tuple)):
+        return []
+    return [
+        skill
+        for skill in returned
+        if any(skill_matches(skill, label) for label in labelled_other)
+    ]
+
+
+def _gap_list_score(
+    case: Any, output: Any, *, which: str, key: str, other: Sequence[str], what: str
+) -> Score:
+    """The F1 of one list. No value when nothing is labelled and nothing came back (there is
+    nothing to find or to get wrong), which is a case with no missing skill or no matching one.
+    The skills that the labels put in the other list are named."""
+    given = getattr(_gap_scores(case, output), which)
+    if given.wanted == 0 and given.returned == 0:
+        return Score()
+    note = f"recall {_percent(given.recall)}, precision {_percent(given.precision)}"
+    crossed = _crossed(output.get(key) if isinstance(output, Mapping) else None, other)
+    if crossed:
+        note += f"; {what}: {', '.join(crossed)}"
+    return Score(value=given.f1, note=note)
+
+
+def gap_matching_evaluator(case: Any, output: Any) -> Score:
+    """The F1 of `matching_skills`. A skill that the labels call missing is named: it hides a
+    gap, which is the costly mistake."""
+    return _gap_list_score(
+        case,
+        output,
+        which="matching",
+        key="matching_skills",
+        other=case.expected.missing,
+        what="a gap hidden",
+    )
+
+
+def gap_missing_evaluator(case: Any, output: Any) -> Score:
+    """The F1 of `missing_skills`. A skill that the labels call matching is named: it sends the
+    candidate to learn what they know."""
+    return _gap_list_score(
+        case,
+        output,
+        which="missing",
+        key="missing_skills",
+        other=case.expected.matching,
+        what="a skill they have called missing",
+    )
+
+
+def gap_exact_evaluator(case: Any, output: Any) -> Score:
+    """Pass: the split is the labelled one."""
+    scores = _gap_scores(case, output)
+    return Score(
+        passed=scores.exact,
+        note=(
+            "the labelled split" if scores.exact else "differs from the labelled split"
+        ),
+    )
+
+
+def gap_licence_evaluator(case: Any, output: Any) -> Score:
+    """Pass: a labelled licence that the answer calls missing is treated as a requirement to
+    confirm, with no time to learn it. No verdict for a case with no such licence."""
+    ok = _gap_scores(case, output).licence
+    if ok is None:
+        return Score()
+    return Score(
+        passed=ok,
+        note=(
+            "a requirement to confirm, no time to learn it"
+            if ok
+            else "no requirement word in the notes, or a time to learn it"
+        ),
+    )
+
+
+def skill_gap_suite(
+    *,
+    version: int | None = None,
+    fake: bool = False,
+    live: bool = True,
+    analyze_factory: Callable[[], GapAnalyzeFunction] | None = None,
+) -> Suite:
+    """The skill-gap suite: one model call for each case (a case always has a skill on both
+    sides, so the agent never answers in code).
+
+    With `live` it builds the agent now, so a missing key stops the run before the first case.
+    Without `live` (a dry run, or only to read the plan) it does not, and the target refuses to
+    run. `fake` splits each JD from the case's own labels and calls no model, so it is also an
+    `offline` suite. `analyze_factory` is for the tests.
+
+    Two rules are hard: `partition` and `priority_valid`. The rest are measures to read by tag
+    (`matching`, `missing`, `exact`, `licence_note`). The lists are given to the agent as the
+    app gives them: the skills then the certificates as one list, and no role family. Each
+    evaluator is a trace on every case (Decision 2), so a full run of 30 cases may use up to
+    210.
+    """
+    if fake:
+        analyze: GapAnalyzeFunction = fake_gap_analysis
+    elif live:
+        analyze = (analyze_factory or build_gap_analyze)()
+    else:
+
+        def analyze(case: Any) -> Any:
+            raise HarnessError("this suite was built only to read its plan")
+
+    def target(case: Any) -> Any:
+        return checked_answer(analyze(case))
+
+    return Suite(
+        name=SKILL_GAP,
+        cases=lambda: load_dataset(SKILL_GAP_AREA, version),
+        target=target,
+        evaluators=(
+            Evaluator("partition", gap_partition_evaluator, hard=True),
+            Evaluator("priority_valid", gap_priority_evaluator, hard=True),
+            Evaluator("matching", gap_matching_evaluator),
+            Evaluator("missing", gap_missing_evaluator),
+            Evaluator("exact", gap_exact_evaluator),
+            Evaluator("licence_note", gap_licence_evaluator),
+        ),
+        model_calls_per_case=0 if fake else 1,
+        gap_seconds=0.0 if fake else SKILL_GAP_SECONDS,
+    )
+
+
 # ── The registry ─────────────────────────────────────────────
 
 
@@ -952,6 +1168,7 @@ REGISTRY: dict[str, Entry] = {
     RESUME_PARSER: Entry(RESUME_AREA, resume_parser_suite),
     ATS: Entry(ATS_AREA, ats_suite),
     JD_ANALYZER: Entry(JD_AREA, jd_analyzer_suite),
+    SKILL_GAP: Entry(SKILL_GAP_AREA, skill_gap_suite),
 }
 
 

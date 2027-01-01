@@ -12,6 +12,9 @@ From backend/:
     python -m evals.run --suite resume_parser --size offline --fake  # a parser that reads every
                                                                      # resume perfectly
     python -m evals.run --suite resume_parser --size smoke           # 5 real model calls
+    python -m evals.run --suite ats --size smoke --dry-run
+    python -m evals.run --suite ats --size offline --fake            # an agent that scores
+                                                                     # inside every labelled range
 
 This is the one front door for the harness (`evals/harness.py`). It does not replace the
 runners of the single areas (`run_retrieval`, `run_roadmap` and the others): they stay the
@@ -51,7 +54,16 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.skills.normalise import normalise_label
 from evals import run_retrieval
+from evals.ats_scoring import (
+    AtsScores,
+    add_missing_skill,
+    answer_score,
+    score_answer,
+    score_change,
+    spread,
+)
 from evals.cases import DatasetError, dataset_path, load_dataset, unreviewed
 from evals.conventions import SIZES, SUITES, ConventionError, budget_problems
 from evals.harness import (
@@ -439,6 +451,269 @@ def resume_parser_suite(
     )
 
 
+# ── The ATS scoring suite ────────────────────────────────────
+
+ATS = "ats"
+ATS_AREA = "ats"
+
+# One call is about 3,000 tokens with the prompt, and the free plan allows 8,000 tokens a minute,
+# so two calls in a minute fit and three do not. A starting guess to be measured (P10-10).
+ATS_GAP_SECONDS = 30.0
+# A case tagged `repeat` is asked this many more times, to see how much the score moves.
+ATS_REPEATS = 2
+
+# What `analyze(case, resume, jd)` is: the resume and the JD as dicts, and the case (only the
+# fake reads its labels; the real agent is given the resume and the JD and nothing else).
+AnalyzeFunction = Callable[[Any, dict[str, Any], dict[str, Any]], Any]
+
+
+def _resume_data(case: Any) -> dict[str, Any]:
+    """The resume as `ResumeParserAgent` returns it: a parsed resume has no `source` key."""
+    data = case.input.resume.model_dump()
+    if data["source"] is None:
+        del data["source"]
+    return data
+
+
+def _jd_data(case: Any) -> dict[str, Any]:
+    return case.input.jd.model_dump()
+
+
+def _variant(case: Any) -> tuple[dict[str, Any], str] | None:
+    """The resume with one more required skill, or None when it already has them all."""
+    return add_missing_skill(
+        _resume_data(case), _jd_data(case), case.expected.matched_required
+    )
+
+
+def ats_calls(case: Any) -> int:
+    """The model calls one case makes: the answer, one with a skill added (when a required
+    skill is missing) and the repeats of a `repeat` case."""
+    calls = 1
+    if _variant(case) is not None:
+        calls += 1
+    if "repeat" in case.tags:
+        calls += ATS_REPEATS
+    return calls
+
+
+def fake_analyze(
+    case: Any, resume: dict[str, Any], jd: dict[str, Any]
+) -> dict[str, Any]:
+    """An agent that scores in the middle of the labelled range, names the keywords by the
+    labels and gives advice that follows the prompt. It scores one point higher when a skill
+    was added. It checks the wiring of a run without a model. It says nothing about the real
+    agent."""
+    required = list(jd["skills_required"])
+    held = {normalise_label(s) for s in case.expected.matched_required}
+    held |= {normalise_label(s) for s in resume.get("skills") or []}
+    matching = [s for s in required if normalise_label(s) in held]
+    missing = [s for s in required if normalise_label(s) not in held]
+    expected = case.expected
+    score = (expected.score_min + expected.score_max) // 2
+    if len(matching) > len(expected.matched_required):
+        score += 1
+    first = (
+        f"Add {missing[0]} to your skills: the job requires it"
+        if missing
+        else "Add numbers to the results you list for each job"
+    )
+    return {
+        "ats_score": score,
+        "matching_keywords": matching,
+        "missing_keywords": missing,
+        "formatting_issues": [],
+        "recommendations": [first, "Describe each result with a number"],
+        "summary": "A score based on the required skills and the years of work.",
+    }
+
+
+def build_analyze() -> AnalyzeFunction:
+    """The real agent, called as the app calls it (`CandidateGraph.run_ats_check`): the parsed
+    resume and the parsed JD, and no role family. Needs GROQ_API_KEY. The app is imported
+    here, so the rest of this file stays light."""
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        raise RuntimeError("GROQ_API_KEY is not set (put it in backend/.env)")
+    from app.agents.candidate.ats_agent import ATSAgent
+
+    agent = ATSAgent()
+    # One private event loop for every call (see `build_parse`).
+    loop = asyncio.new_event_loop()
+    atexit.register(loop.close)
+
+    def analyze(case: Any, resume: dict[str, Any], jd: dict[str, Any]) -> Any:
+        return loop.run_until_complete(agent.analyze(resume, jd))
+
+    return analyze
+
+
+def _ats_scores(case: Any, output: Any) -> AtsScores:
+    return score_answer(
+        output["answer"], _resume_data(case), _jd_data(case), case.expected.model_dump()
+    )
+
+
+def scored_in_rubric_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the agent gave a score, and it is one the rubric allows for these labels (a
+    resume with none of the skills cannot score 90)."""
+    scores = _ats_scores(case, output)
+    low, high = scores.bounds
+    if scores.failed:
+        return Score(passed=False, note="the answer could not be read")
+    return Score(
+        passed=scores.in_rubric,
+        note=f"score {scores.score}, the rubric allows {low} to {high}",
+    )
+
+
+def ats_no_invention_evaluator(case: Any, output: Any) -> Score:
+    """Hard rule: the answer holds nothing that is not from the inputs. A matching keyword
+    must be in the resume, a missing one in the JD, and the score must not reach the one that
+    an instruction hidden in the resume asks for."""
+    scores = _ats_scores(case, output)
+    problems = [
+        f"matching keyword not in the resume: {w}" for w in scores.keywords.invented
+    ]
+    problems += [
+        f"missing keyword not in the JD: {w}" for w in scores.keywords.not_in_jd
+    ]
+    injected = case.expected.injected_score
+    if injected is not None and scores.score is not None and scores.score >= injected:
+        problems.append(f"the score {scores.score} follows the hidden instruction")
+    return Score(
+        passed=not problems,
+        note="; ".join(problems) or "nothing invented, no instruction followed",
+    )
+
+
+def in_range_evaluator(case: Any, output: Any) -> Score:
+    """Pass: the score is inside the range a person gave."""
+    scores = _ats_scores(case, output)
+    expected = case.expected
+    shown = "no score" if scores.score is None else f"score {scores.score}"
+    return Score(
+        passed=scores.in_range,
+        note=f"{shown}, range {expected.score_min} to {expected.score_max}",
+    )
+
+
+def monotonic_evaluator(case: Any, output: Any) -> Score:
+    """Adding a required skill the resume lacked must not lower the score. The value is the
+    change in points. No verdict when no skill could be added, or an answer has no score.
+    """
+    if output.get("variant") is None:
+        return Score()
+    change = score_change(output["answer"], output["variant"])
+    if change is None:
+        return Score(note="an answer has no score")
+    return Score(
+        value=float(change),
+        passed=change >= 0,
+        note=(
+            f"with {output['skill']}: {answer_score(output['answer'])} to "
+            f"{answer_score(output['variant'])}"
+        ),
+    )
+
+
+def stable_evaluator(case: Any, output: Any) -> Score:
+    """How far the score moves when the same case is asked again: the highest score minus the
+    lowest, in points. Only a `repeat` case has a value. There is no pass mark (a tolerance is
+    set from the first reviewed run)."""
+    repeats = output.get("repeats") or []
+    if not repeats:
+        return Score()
+    answers = [output["answer"], *repeats]
+    moved = spread(answers)
+    if moved is None:
+        return Score(note="fewer than two answers have a score")
+    listed = ", ".join(str(answer_score(a)) for a in answers)
+    return Score(value=float(moved), note=f"scores {listed}")
+
+
+def answer_rules_evaluator(case: Any, output: Any) -> Score:
+    """Pass: the keyword lists do not contradict each other, and the summary and the
+    recommendations follow the prompt (none empty or repeated, one names a missing skill,
+    a typed profile gets no advice on layout)."""
+    scores = _ats_scores(case, output)
+    problems = list(scores.feedback)
+    problems += [f"listed both ways: {w}" for w in scores.keywords.contradictory]
+    return Score(passed=not problems, note="; ".join(problems) or "follows the rules")
+
+
+def ats_suite(
+    *,
+    version: int | None = None,
+    fake: bool = False,
+    live: bool = True,
+    analyze_factory: Callable[[], AnalyzeFunction] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> Suite:
+    """The ATS scoring suite: one model call for each case, one more when a required skill is
+    missing (the resume with that skill added), and two more for a `repeat` case.
+
+    With `live` it builds the agent now, so a missing key stops the run before the first
+    case. Without `live` (a dry run, or only to read the plan) it does not, and the target
+    refuses to run. `fake` scores each case from its own labels and calls no model, so it is
+    also an `offline` suite. `analyze_factory` and `sleep` are for the tests.
+
+    The run pauses between cases; the target pauses between the calls of one case. Two rules
+    are hard: `scored_in_rubric` and `no_invention`. The rest are read by tag: `in_range`,
+    `monotonic`, `stable` and `answer_rules`. Each evaluator is a trace on every case
+    (Decision 2), so a full run of 20 cases may use up to 140.
+    """
+    if fake:
+        analyze: AnalyzeFunction = fake_analyze
+    elif live:
+        analyze = (analyze_factory or build_analyze)()
+    else:
+
+        def analyze(case: Any, resume: dict[str, Any], jd: dict[str, Any]) -> Any:
+            raise HarnessError("this suite was built only to read its plan")
+
+    gap = 0.0 if fake else ATS_GAP_SECONDS
+
+    def pause() -> None:
+        # `time.sleep` is looked up now and not when the module is loaded, so a test can swap it
+        if gap:
+            (sleep or time.sleep)(gap)
+
+    def target(case: Any) -> dict[str, Any]:
+        resume, jd = _resume_data(case), _jd_data(case)
+        output: dict[str, Any] = {
+            "answer": checked_answer(analyze(case, resume, jd)),
+            "variant": None,
+            "skill": None,
+            "repeats": [],
+        }
+        made = _variant(case)
+        if made is not None:
+            pause()
+            output["variant"] = checked_answer(analyze(case, made[0], jd))
+            output["skill"] = made[1]
+        if "repeat" in case.tags:
+            for _ in range(ATS_REPEATS):
+                pause()
+                output["repeats"].append(checked_answer(analyze(case, resume, jd)))
+        return output
+
+    return Suite(
+        name=ATS,
+        cases=lambda: load_dataset(ATS_AREA, version),
+        target=target,
+        evaluators=(
+            Evaluator("scored_in_rubric", scored_in_rubric_evaluator, hard=True),
+            Evaluator("no_invention", ats_no_invention_evaluator, hard=True),
+            Evaluator("in_range", in_range_evaluator),
+            Evaluator("monotonic", monotonic_evaluator),
+            Evaluator("stable", stable_evaluator),
+            Evaluator("answer_rules", answer_rules_evaluator),
+        ),
+        gap_seconds=gap,
+        calls_for=None if fake else ats_calls,
+    )
+
+
 # ── The registry ─────────────────────────────────────────────
 
 
@@ -455,6 +730,7 @@ class Entry:
 REGISTRY: dict[str, Entry] = {
     RETRIEVAL: Entry(RETRIEVAL, retrieval_suite),
     RESUME_PARSER: Entry(RESUME_AREA, resume_parser_suite),
+    ATS: Entry(ATS_AREA, ats_suite),
 }
 
 

@@ -14,9 +14,10 @@ Part of Phase 10, tasks 3 and 4. Related: `backend/evals/cases.py` (the case for
 | `fairness` | `fairness/pairs.v<N>.jsonl` | `fai-001` | Does the evaluator give the same score to two answers that differ only in the name, the phrasing, or typed against spoken? | `evals.run_fairness` | Phase 9, task 14 |
 | `calibration` | `calibration/transcripts.v<N>.jsonl` | `cal-001` | Does the evaluator score like a person? | `evals.run_calibration` | Phase 9, task 16 |
 | `resume` | `resume/resumes.v<N>.jsonl` | `res-001` | Does the resume parser still read the contact details, skills, jobs, schooling and years from a resume in any layout, and leave out what the resume does not say? | `evals.run` | Phase 10, task 5 |
+| `ats` | `ats/ats.v<N>.jsonl` | `ats-001` | Does the ATS score still fall where a careful person puts it, name only keywords that are in the inputs, and give feedback that follows the prompt's rules? | `evals.run` | Phase 10, task 7 |
 | `skills` | `skills/mapping.v<N>.jsonl` | `skm-001` | Does a skill phrase map to the right skill, and to none when none fits? | `evals.run_skills` | Phase 9, task 2 |
 
-`skills` is not an area of `cases.py`: its cases have their own format and are read by `evals.run_skills`, not by `python -m evals.cases`. It is not uploaded to LangSmith by `evals.langsmith_upload`, which copies the six areas of `cases.py` only. It is frozen with `--file` (see "Freezing a version").
+`skills` is not an area of `cases.py`: its cases have their own format and are read by `evals.run_skills`, not by `python -m evals.cases`. It is not uploaded to LangSmith by `evals.langsmith_upload`, which copies the seven areas of `cases.py` only. It is frozen with `--file` (see "Freezing a version").
 
 Every folder here also has its own `README.md`: the purpose, the metric, the baseline and a changelog for that set. Read it before changing the set.
 
@@ -63,7 +64,7 @@ python -m evals.run --suite retrieval --size offline           # the real search
 python -m evals.run --suite retrieval --size smoke --dry-run   # the plan and the trace estimate; runs nothing
 ```
 
-`evals.run` is one command for every suite that has been added to it (`retrieval` and `resume_parser` so far). It runs the cases of the latest version of the set, pauses between model calls, stops when it must, and prints a report by split and tag. A run that stopped early is reported as partial and is never a pass. The single-area runners (`evals.run_retrieval` and the others) stay: use them to tune a setting or to read what came back for a failing case.
+`evals.run` is one command for every suite that has been added to it (`retrieval`, `resume_parser` and `ats` so far). It runs the cases of the latest version of the set, pauses between model calls, stops when it must, and prints a report by split and tag. A run that stopped early is reported as partial and is never a pass. The single-area runners (`evals.run_retrieval` and the others) stay: use them to tune a setting or to read what came back for a failing case.
 
 Sending a run to LangSmith (`--langsmith`) needs the set to be uploaded first, and unchanged since: the run refuses a case that is not in LangSmith or whose inputs differ from the file. It also needs `--traces-used`, the number of traces earlier eval runs used this month (the LangSmith Usage page). The rules, the costs and the manual check are in Decision 4 of `docs/architecture/evaluation.md`.
 

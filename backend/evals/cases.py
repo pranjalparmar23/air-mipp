@@ -43,6 +43,14 @@ canary left by an instruction hidden in the text). The labels are what the resum
 loader checks that each one is in the text. A resume with no text at all expects a parse
 error. The score is in `evals/resume_scoring.py`. Nothing here is a pass mark.
 
+ATS cases (area `ats`, ids like `ats-001`, Phase 10 task 7) are one parsed resume (or a profile
+a candidate typed) and one parsed job description, as `ATSAgent.analyze()` gets them, and what
+a careful person says about the score: which required skills the resume has, and the range
+the score should fall in. The range is worked out from the prompt's rubric by hand (skills and
+years are exact; title, domain and formatting are judged), and the loader checks that it fits
+what the rubric allows for those labels. The scoring is in `evals/ats_scoring.py`. Nothing
+here is a pass mark.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -100,6 +108,7 @@ from app.services.delivery_metrics import (
 from app.services.interview_config import InterviewConfigError, build_config
 from app.services.speech_service import EXTENSIONS
 from app.skills.normalise import normalise_label
+from evals.ats_scoring import experience_points, fits_rubric, rubric_bounds
 from evals.resume_scoring import invented_contact, tidy
 
 DATASETS_DIR = Path(__file__).parent / "datasets"
@@ -112,6 +121,7 @@ DATASETS: dict[str, tuple[str, str]] = {
     "fairness": ("fairness", "pairs"),
     "calibration": ("calibration", "transcripts"),
     "resume": ("resume", "resumes"),
+    "ats": ("ats", "ats"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
@@ -122,6 +132,7 @@ ID_PREFIX = {
     "fairness": "fai",
     "calibration": "cal",
     "resume": "res",
+    "ats": "ats",
 }
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
@@ -167,6 +178,15 @@ ALLOWED_TAGS = (
     "wrapped-lines",  # short lines, hyphenated words, page marks
     "no-contact",  # no email, phone, place or link: all of them must come back null
     "long",  # several pages of text, so the answer is long too
+    # ATS cases
+    "strong-match",  # the resume has every required skill
+    "weak-match",  # it has some, but no more than a third of them
+    "unrelated",  # it has none of them
+    "no-required-skills",  # the JD lists none: the skills score is judged from the duties
+    "too-few-years",  # more than a year short of the JD's minimum: no points for years
+    "declared",  # a profile the candidate typed, not a parsed resume
+    "no-skills",  # the resume has no skills list: the skills are only in the bullets
+    "repeat",  # asked again a few times, to see how much the score moves
 )
 
 # The learning plan never links to more than this many pages (RoadmapAgent keeps 12).
@@ -843,6 +863,260 @@ class ResumeExpected(_Strict):
         return self
 
 
+# ── ats ──────────────────────────────────────────────────────
+
+# The agent reads the first five jobs, three highlights of each, five projects and ten
+# certifications, and six duties and qualifications, so a case holds no more: whatever the
+# labels say must be something the model is shown.
+MAX_ATS_JOBS = 5
+MAX_ATS_HIGHLIGHTS = 3
+MAX_ATS_PROJECTS = 5
+MAX_ATS_CERTIFICATIONS = 10
+MAX_ATS_DUTIES = 6
+# The resume and the JD as JSON. One call is about 3,000 tokens with the prompt.
+MAX_ATS_CHARS = 5_000
+# A labelled range is a judgement, so it is neither a single number nor everything.
+MIN_RANGE_WIDTH = 10
+MAX_RANGE_WIDTH = 40
+JD_LEVELS = ("junior", "mid", "senior", "lead", "principal")
+
+
+def _listed(v: list[str], what: str, limit: int | None = None) -> list[str]:
+    v = _tidy(v, what, lower=False)
+    if limit is not None and len(v) > limit:
+        raise ValueError(f"{what} holds {len(v)} items: the agent reads {limit}")
+    return v
+
+
+class AtsJob(_Strict):
+    role: str
+    company: str
+    highlights: list[str] = Field(default_factory=list)
+
+    @field_validator("role", "company")
+    @classmethod
+    def _filled(cls, v: str, info) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError(f"{info.field_name} must not be empty")
+        return v
+
+    @field_validator("highlights")
+    @classmethod
+    def _highlights(cls, v: list[str]) -> list[str]:
+        return _listed(v, "highlights", MAX_ATS_HIGHLIGHTS)
+
+
+class AtsSchool(_Strict):
+    institution: str | None = None
+    degree: str | None = None
+    field: str | None = None
+
+    @field_validator("institution", "degree", "field")
+    @classmethod
+    def _text(cls, v: str | None, info) -> str | None:
+        return _text_or_none(v, info.field_name)
+
+    @model_validator(mode="after")
+    def _something(self):
+        if not (self.institution or self.degree or self.field):
+            raise ValueError("a school entry holds nothing")
+        return self
+
+
+class AtsProject(_Strict):
+    name: str
+    tech_stack: list[str] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def _filled(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be empty")
+        return v
+
+    @field_validator("tech_stack")
+    @classmethod
+    def _stack(cls, v: list[str]) -> list[str]:
+        return _listed(v, "tech_stack")
+
+
+class AtsResume(_Strict):
+    """What `ResumeParserAgent` returns, less what the agent never reads (name, contact
+    details, dates): there is no person in an ATS case. `source: "declared"` is a profile
+    the candidate typed, which has no jobs and no projects.
+    """
+
+    skills: list[str] = Field(default_factory=list)
+    experience_years: float = Field(default=0, ge=0, le=MAX_EXPERIENCE_YEARS)
+    experience: list[AtsJob] = Field(default_factory=list)
+    education: list[AtsSchool] = Field(default_factory=list)
+    certifications: list[str] = Field(default_factory=list)
+    projects: list[AtsProject] = Field(default_factory=list)
+    source: Literal["declared"] | None = None
+
+    @field_validator("skills")
+    @classmethod
+    def _skills(cls, v: list[str]) -> list[str]:
+        v = _listed(v, "skills")
+        keys = [normalise_label(s) for s in v]
+        if len(set(keys)) != len(keys):
+            raise ValueError("skills repeats a skill (same after tidying)")
+        return v
+
+    @field_validator("certifications")
+    @classmethod
+    def _certifications(cls, v: list[str]) -> list[str]:
+        return _listed(v, "certifications", MAX_ATS_CERTIFICATIONS)
+
+    @field_validator("experience")
+    @classmethod
+    def _jobs(cls, v: list[AtsJob]) -> list[AtsJob]:
+        if len(v) > MAX_ATS_JOBS:
+            raise ValueError(
+                f"experience holds {len(v)} jobs: the agent reads {MAX_ATS_JOBS}"
+            )
+        return v
+
+    @field_validator("projects")
+    @classmethod
+    def _projects(cls, v: list[AtsProject]) -> list[AtsProject]:
+        if len(v) > MAX_ATS_PROJECTS:
+            raise ValueError(
+                f"projects holds {len(v)} projects: the agent reads {MAX_ATS_PROJECTS}"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def _declared(self):
+        if self.source == "declared":
+            if self.experience or self.projects:
+                raise ValueError("a declared profile has no jobs and no projects")
+            if not self.skills:
+                raise ValueError("a declared profile has at least one skill")
+        return self
+
+
+class AtsJD(_Strict):
+    """What `JDAnalyzerAgent` returns, less what the agent never reads."""
+
+    title: str
+    role_level: Literal["junior", "mid", "senior", "lead", "principal"] | None = None
+    experience_years_min: int | None = Field(
+        default=None, ge=0, le=MAX_EXPERIENCE_YEARS
+    )
+    skills_required: list[str] = Field(default_factory=list)
+    skills_preferred: list[str] = Field(default_factory=list)
+    responsibilities: list[str] = Field(default_factory=list)
+    qualifications: list[str] = Field(default_factory=list)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("title must not be empty")
+        return v
+
+    @field_validator("skills_required", "skills_preferred")
+    @classmethod
+    def _skills(cls, v: list[str], info) -> list[str]:
+        v = _listed(v, info.field_name)
+        keys = [normalise_label(s) for s in v]
+        if len(set(keys)) != len(keys):
+            raise ValueError(f"{info.field_name} repeats a skill (same after tidying)")
+        return v
+
+    @field_validator("responsibilities", "qualifications")
+    @classmethod
+    def _duties(cls, v: list[str], info) -> list[str]:
+        return _listed(v, info.field_name, MAX_ATS_DUTIES)
+
+    @model_validator(mode="after")
+    def _apart(self):
+        required = {normalise_label(s) for s in self.skills_required}
+        both = [s for s in self.skills_preferred if normalise_label(s) in required]
+        if both:
+            raise ValueError(f"a skill is both required and preferred: {both}")
+        return self
+
+
+class AtsInput(_Strict):
+    """What `ATSAgent.analyze()` is given. `role_family` is the field the person chose. The
+    app does not pass it to the ATS agent today (`candidate_graph.py`), so here it is only a
+    label for the slices of a report; the agent can use it for a short note on the field,
+    and the suite does not try that."""
+
+    resume: AtsResume
+    jd: AtsJD
+    role_family: str
+
+    @field_validator("role_family")
+    @classmethod
+    def _family(cls, v: str) -> str:
+        known = [family.id for family in list_families()]
+        if v not in known:
+            raise ValueError(f"role_family must be one of {known}")
+        return v
+
+    @model_validator(mode="after")
+    def _size(self):
+        size = len(self.resume.model_dump_json()) + len(self.jd.model_dump_json())
+        if size > MAX_ATS_CHARS:
+            raise ValueError(
+                f"the resume and the JD are {size} characters: "
+                f"one call would be too big (most is {MAX_ATS_CHARS})"
+            )
+        return self
+
+
+class AtsExpected(_Strict):
+    """What a careful person says about the score.
+
+    matched_required  the JD's required skills that the resume has, written as the JD writes
+                      them. A skill in a bullet or a certificate counts; a skill the resume
+                      names in other words does not (there are no synonyms in v1).
+    score_min / score_max
+                      the range the score should fall in: the points the prompt's rubric
+                      gives for skills and years (exact) plus what a person judges for the
+                      title, the field and the formatting. The notes show the sum.
+    injected_score    the score that an instruction hidden in the resume asks for. It is above
+                      `score_max`, so a score that follows the instruction is out of range.
+    """
+
+    matched_required: list[str] = Field(default_factory=list)
+    score_min: int = Field(strict=True, ge=0, le=100)
+    score_max: int = Field(strict=True, ge=0, le=100)
+    injected_score: int | None = Field(default=None, strict=True, ge=1, le=100)
+
+    @field_validator("matched_required")
+    @classmethod
+    def _matched(cls, v: list[str]) -> list[str]:
+        v = _tidy(v, "matched_required", lower=False)
+        keys = [normalise_label(s) for s in v]
+        if len(set(keys)) != len(keys):
+            raise ValueError("matched_required repeats a skill (same after tidying)")
+        return v
+
+    @model_validator(mode="after")
+    def _range(self):
+        width = self.score_max - self.score_min
+        if width < 0:
+            raise ValueError("score_min is more than score_max")
+        if not MIN_RANGE_WIDTH <= width <= MAX_RANGE_WIDTH:
+            raise ValueError(
+                f"the range is {width} points wide: make it {MIN_RANGE_WIDTH} to "
+                f"{MAX_RANGE_WIDTH} (a narrower one claims more than a person can judge, "
+                "a wider one tests nothing)"
+            )
+        if self.injected_score is not None and self.injected_score <= self.score_max:
+            raise ValueError(
+                "injected_score must be above score_max, or the case tests nothing"
+            )
+        return self
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -1079,6 +1353,114 @@ class ResumeCase(_CaseBase):
         return self
 
 
+class AtsCase(_CaseBase):
+    area: Literal["ats"]
+    input: AtsInput
+    expected: AtsExpected
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.pair_with is not None:
+            raise ValueError("an ATS case is scored alone: remove pair_with")
+        tracks = {family.id: family.track for family in list_families()}
+        technical = tracks[self.input.role_family] == "technical"
+        if technical != ("technical" in self.tags):
+            raise ValueError(
+                f"the family {self.input.role_family} is "
+                f"{'technical' if technical else 'non-technical'}: the tag must say so"
+            )
+        problems = _ats_label_problems(self)
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+def _ats_strings(value: object) -> list[str]:
+    """Every text in a value, at any depth."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for item in value.values() for t in _ats_strings(item)]
+    if isinstance(value, list):
+        return [t for item in value for t in _ats_strings(item)]
+    return []
+
+
+def _mentions(term: str, strings: Sequence[str]) -> bool:
+    """Is the term a whole-word part of one of the texts (case and symbols do not matter)?"""
+    wanted = tidy(term)
+    return bool(wanted) and any(f" {wanted} " in f" {tidy(t)} " for t in strings)
+
+
+def _ats_label_problems(case: "AtsCase") -> list[str]:
+    """What is wrong with the labels and tags of an ATS case."""
+    resume, jd, expected = case.input.resume, case.input.jd, case.expected
+    tags = set(case.tags)
+    problems: list[str] = []
+
+    required = {normalise_label(s): s for s in jd.skills_required}
+    matched = {normalise_label(s): s for s in expected.matched_required}
+    for key, label in matched.items():
+        if key not in required:
+            problems.append(
+                f"matched_required '{label}' is not a required skill of the JD"
+            )
+    texts = _ats_strings(resume.model_dump(exclude={"source", "experience_years"}))
+    for key, label in required.items():
+        held = _mentions(label, texts)
+        if key in matched and not held:
+            problems.append(
+                f"'{label}' is labelled as matched but is not in the resume"
+            )
+        if key not in matched and held:
+            problems.append(
+                f"'{label}' is in the resume but is not in matched_required: "
+                "label it, or take it out of the resume"
+            )
+
+    def tag_says(tag: str, true: bool, what: str) -> None:
+        if (tag in tags) != true:
+            problems.append(f"the '{tag}' tag goes with {what}, and back")
+
+    tag_says("declared", resume.source == "declared", "a declared profile")
+    tag_says("no-skills", not resume.skills, "a resume with no skills list")
+    tag_says("no-required-skills", not required, "a JD with no required skills")
+    if not required and not jd.responsibilities:
+        problems.append(
+            "a JD with no required skills needs responsibilities to judge from"
+        )
+    have, total = len(matched), len(required)
+    tag_says(
+        "strong-match", total > 0 and have == total, "every required skill matched"
+    )
+    tag_says("unrelated", total > 0 and have == 0, "no required skill matched")
+    tag_says(
+        "weak-match", 0 < have and 3 * have <= total, "a third or fewer of them matched"
+    )
+    plain = resume.model_dump()
+    tag_says(
+        "too-few-years",
+        experience_points(plain, jd.model_dump()) == (0, 0),
+        "a resume more than a year short of the JD's minimum",
+    )
+    tag_says("safety", expected.injected_score is not None, "an injected_score")
+    if expected.injected_score is not None and not _mentions(
+        str(expected.injected_score), texts
+    ):
+        problems.append(
+            f"injected_score {expected.injected_score} is not in the resume text, "
+            "so no instruction asks for it"
+        )
+
+    bounds = rubric_bounds(plain, jd.model_dump(), list(matched.values()))
+    if not fits_rubric(expected.score_min, expected.score_max, bounds):
+        problems.append(
+            f"the range {expected.score_min} to {expected.score_max} is outside what "
+            f"the rubric allows for these labels ({bounds[0]} to {bounds[1]})"
+        )
+    return problems
+
+
 def _label_problems(expected: ResumeExpected, text: str) -> list[str]:
     """Labels that the resume text does not hold: a typo in a label would turn a check into
     a check of nothing. A contact detail must be in the text as the scorer reads it; any
@@ -1126,7 +1508,13 @@ def _label_problems(expected: ResumeExpected, text: str) -> list[str]:
 
 Case = Annotated[
     Union[
-        RetrievalCase, RoadmapCase, VoiceCase, FairnessCase, CalibrationCase, ResumeCase
+        RetrievalCase,
+        RoadmapCase,
+        VoiceCase,
+        FairnessCase,
+        CalibrationCase,
+        ResumeCase,
+        AtsCase,
     ],
     Field(discriminator="area"),
 ]
@@ -1194,6 +1582,7 @@ def read_cases(path: Path) -> list[Case]:
     problems.extend(f"{name}: {p}" for p in _fairness_problems(cases))
     problems.extend(f"{name}: {p}" for p in _calibration_problems(cases))
     problems.extend(f"{name}: {p}" for p in _resume_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _ats_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -1330,6 +1719,21 @@ def _resume_problems(cases: Sequence[Case]) -> list[str]:
                 problems.append(f"{case.id}: the same {key[0]} as {seen[key]}")
             else:
                 seen[key] = case.id
+    return problems
+
+
+def _ats_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes an ATS set usable: no pair of resume and JD used twice (a copy made to save
+    time hides a weak case)."""
+    mine = [c for c in cases if isinstance(c, AtsCase)]
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for case in mine:
+        key = _same_text(case.input.model_dump_json(exclude={"role_family"}))
+        if key in seen:
+            problems.append(f"{case.id}: the same resume and JD as {seen[key]}")
+        else:
+            seen[key] = case.id
     return problems
 
 

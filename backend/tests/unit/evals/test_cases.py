@@ -117,7 +117,7 @@ def test_bad_outer_fields_are_reported_with_the_line(tmp_path, changes, message)
 
 
 def test_unknown_area_is_rejected(tmp_path):
-    text = problems_of(write(tmp_path / "a.jsonl", retrieval(area="ats")))
+    text = problems_of(write(tmp_path / "a.jsonl", retrieval(area="payroll")))
     assert "a.jsonl:1" in text
 
 
@@ -389,8 +389,8 @@ def test_no_file_at_all(datasets_dir):
 
 
 def test_an_unknown_area(datasets_dir):
-    with pytest.raises(DatasetError, match="unknown area 'ats'"):
-        dataset_path("ats")
+    with pytest.raises(DatasetError, match="unknown area 'payroll'"):
+        dataset_path("payroll")
 
 
 def test_load_dataset_rejects_cases_of_another_area(datasets_dir):
@@ -458,6 +458,7 @@ def test_shipped_dataset_is_valid_and_balanced(area):
     if area not in (
         "calibration",
         "resume",
+        "ats",
     ):  # these are rated or scored alone, never paired
         assert any(c.pair_with for c in loaded)  # at least one fairness pair
 

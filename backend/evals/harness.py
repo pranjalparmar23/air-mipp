@@ -86,6 +86,11 @@ class Suite:
     model may be called. `model_calls_per_case` is 0 for an offline suite. `gap_seconds` is
     the pause between two calls of a suite that calls a model. `smoke_cases` is the size of
     its smoke slice (a starting guess, P10-10).
+
+    `calls_for` is for a suite whose cases do not all cost the same number of calls (the ATS
+    suite asks again on some cases): it gives the calls one case makes, and the plan adds them
+    up. It replaces `model_calls_per_case`, and the target then pauses between its own calls,
+    because the run pauses only between cases.
     """
 
     name: str
@@ -95,6 +100,7 @@ class Suite:
     model_calls_per_case: int = 0
     gap_seconds: float = 0.0
     smoke_cases: int = 5
+    calls_for: Callable[[Any], int] | None = None
 
     def __post_init__(self) -> None:
         if self.name not in SUITES:
@@ -105,13 +111,15 @@ class Suite:
             raise HarnessError("gap_seconds cannot be negative")
         if self.smoke_cases < 1:
             raise HarnessError("smoke_cases must be at least 1")
+        if self.calls_for is not None and self.model_calls_per_case:
+            raise HarnessError("give model_calls_per_case or calls_for, not both")
         names = [evaluator.name for evaluator in self.evaluators]
         if not all(names) or len(set(names)) != len(names):
             raise HarnessError("evaluators need names, and no two may share one")
 
     @property
     def calls_model(self) -> bool:
-        return self.model_calls_per_case > 0
+        return self.model_calls_per_case > 0 or self.calls_for is not None
 
 
 # ── Choosing the cases ───────────────────────────────────────
@@ -202,8 +210,15 @@ def make_plan(
     """The size of a run: cases, model calls, the time the pauses take, and the traces it would
     cost if it were sent to LangSmith (one for each case, and one more for each evaluator).
     """
-    calls = len(selected) * suite.model_calls_per_case
-    pauses = max(len(selected) - 1, 0) if suite.calls_model else 0
+    if suite.calls_for is not None:
+        counts = [suite.calls_for(case) for case in selected]
+        if any(count < 0 for count in counts):
+            raise HarnessError("calls_for cannot give a negative number")
+        calls = sum(counts)
+        pauses = max(calls - 1, 0)  # one before every call but the first
+    else:
+        calls = len(selected) * suite.model_calls_per_case
+        pauses = max(len(selected) - 1, 0) if suite.calls_model else 0
     return Plan(
         suite=suite.name,
         size=size,

@@ -26,11 +26,12 @@ from evals.langsmith_upload import (
     version_of,
 )
 from tests.unit.evals._builders import (
+    ats_set,
     calibration_set,
-    resume_set,
     fairness_pair,
     retrieval_case,
     retrieval_dict,
+    resume_set,
     roadmap_dict,
     voice_dict,
     write_dataset,
@@ -532,6 +533,7 @@ def datasets(tmp_path, monkeypatch):
     write_dataset(tmp_path, monkeypatch, "fairness", fairness_pair())
     write_dataset(tmp_path, monkeypatch, "calibration", calibration_set())
     write_dataset(tmp_path, monkeypatch, "resume", resume_set())
+    write_dataset(tmp_path, monkeypatch, "ats", ats_set())
     return tmp_path
 
 
@@ -588,6 +590,7 @@ def test_a_run_with_a_key_uploads_every_area(datasets, capsys):
     assert "air-mipp-fairness-v1: 2 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-calibration-v1: 3 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-resume-v1: 3 created, 0 updated, 0 unchanged" in out
+    assert "air-mipp-ats-v1: 3 created, 0 updated, 0 unchanged" in out
     assert set(client.datasets) == {
         "air-mipp-retrieval-v1",
         "air-mipp-roadmap-v1",
@@ -595,6 +598,7 @@ def test_a_run_with_a_key_uploads_every_area(datasets, capsys):
         "air-mipp-fairness-v1",
         "air-mipp-calibration-v1",
         "air-mipp-resume-v1",
+        "air-mipp-ats-v1",
     }
 
 
@@ -749,7 +753,7 @@ def test_make_client_says_what_to_install_when_the_package_is_missing(monkeypatc
 
 def test_a_bad_argument_exits_two(datasets):
     with pytest.raises(SystemExit) as stopped:
-        run(["--area", "ats"], FakeClient())
+        run(["--area", "payroll"], FakeClient())
     assert stopped.value.code == 2
 
 
@@ -786,8 +790,9 @@ def test_check_after_an_upload_finds_everything_in_step(datasets, capsys):
     assert "air-mipp-roadmap-v1: in step with the file (1 examples)" in out
     assert "air-mipp-calibration-v1: in step with the file (3 examples)" in out
     assert "air-mipp-resume-v1: in step with the file (3 examples)" in out
-    assert "All 6 datasets are in step with the files." in out
-    assert [c[0] for c in reader.calls] == ["has_dataset"] * 6
+    assert "air-mipp-ats-v1: in step with the file (3 examples)" in out
+    assert "All 7 datasets are in step with the files." in out
+    assert [c[0] for c in reader.calls] == ["has_dataset"] * 7
 
 
 def test_check_before_any_upload_exits_one_and_creates_nothing(datasets, capsys):
@@ -799,7 +804,7 @@ def test_check_before_any_upload_exits_one_and_creates_nothing(datasets, capsys)
         "air-mipp-retrieval-v1: not in LangSmith yet (2 examples would be created)"
         in out
     )
-    assert "6 of 6 datasets differ from the files." in out
+    assert "7 of 7 datasets differ from the files." in out
     assert "It never deletes." in out
     assert client.datasets == {}
 
@@ -826,7 +831,7 @@ def test_check_reports_a_changed_file_and_leaves_langsmith_as_it_was(datasets, c
     )
     assert "  missing ret-003" in out and "  different ret-001" in out
     assert "air-mipp-roadmap-v1: in step with the file" in out
-    assert "1 of 6 datasets differ from the files." in out
+    assert "1 of 7 datasets differ from the files." in out
     stored = {e.metadata["case_id"]: e for e in client.only("air-mipp-retrieval-v1")}
     assert set(stored) == {"ret-001", "ret-002"}
     assert stored["ret-001"].outputs["relevant_keywords"] == ["dynamic programming"]

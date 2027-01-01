@@ -115,7 +115,13 @@ A model judge is not used: a judge counts only after it was compared with people
 ```bash
 python -m evals.cases --area jd          # check the set
 python -m evals.privacy --file evals/datasets/jd/jd.v1.jsonl
+python -m evals.run --suite jd_analyzer --size offline --fake   # the wiring, no model
+python -m evals.run --suite jd_analyzer --size smoke --dry-run  # what a real run costs
+python -m evals.run --suite jd_analyzer --size smoke            # 5 real model calls
+python -m evals.run --suite jd_analyzer --size full             # 30 real model calls
 ```
+
+The two real runs need `GROQ_API_KEY` in `backend/.env`. Each case is one call, 30 seconds apart: a smoke run takes about 2 minutes and a full run about 14.5. Two full runs should not share a day. The fake run answers every case from its own labels, so it proves the wiring and not the agent. A report is printed by split and tag; a case that breaks a hard rule makes the run exit with 1, and a case that only misses a measure is listed and changes nothing. Add `--langsmith --traces-used <number from the Usage page>` to send the run as an experiment (`docs/architecture/evaluation.md`, Decisions 2 and 4). What the rules are, and what they cannot say, is in Decision 8 of the same page.
 
 ## Changelog
 

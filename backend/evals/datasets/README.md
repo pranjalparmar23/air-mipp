@@ -66,7 +66,7 @@ python -m evals.run --suite retrieval --size offline           # the real search
 python -m evals.run --suite retrieval --size smoke --dry-run   # the plan and the trace estimate; runs nothing
 ```
 
-`evals.run` is one command for every suite that has been added to it (`retrieval`, `resume_parser` and `ats` so far). It runs the cases of the latest version of the set, pauses between model calls, stops when it must, and prints a report by split and tag. A run that stopped early is reported as partial and is never a pass. The single-area runners (`evals.run_retrieval` and the others) stay: use them to tune a setting or to read what came back for a failing case.
+`evals.run` is one command for every suite that has been added to it (`retrieval`, `resume_parser`, `ats`, `jd_analyzer` and `skill_gap` so far). It runs the cases of the latest version of the set, pauses between model calls, stops when it must, and prints a report by split and tag. A run that stopped early is reported as partial and is never a pass. The single-area runners (`evals.run_retrieval` and the others) stay: use them to tune a setting or to read what came back for a failing case.
 
 Sending a run to LangSmith (`--langsmith`) needs the set to be uploaded first, and unchanged since: the run refuses a case that is not in LangSmith or whose inputs differ from the file. It also needs `--traces-used`, the number of traces earlier eval runs used this month (the LangSmith Usage page). The rules, the costs and the manual check are in Decision 4 of `docs/architecture/evaluation.md`.
 

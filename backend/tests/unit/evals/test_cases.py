@@ -460,6 +460,7 @@ def test_shipped_dataset_is_valid_and_balanced(area):
         "resume",
         "ats",
         "jd",
+        "gap",
     ):  # these are rated or scored alone, never paired
         assert any(c.pair_with for c in loaded)  # at least one fairness pair
 

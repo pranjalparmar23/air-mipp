@@ -59,6 +59,14 @@ that each one is in the text. A JD can carry the title a person typed when savin
 what the app uses to pick the field it tells the analyzer about. A JD with no text expects a
 parse error. The scoring is in `evals/jd_scoring.py`. Nothing here is a pass mark.
 
+Gap cases (area `gap`, ids like `gap-001`, Phase 10 task 8) are the skills of one invented
+candidate (and the certificates they list) and the skills one invented JD requires, as
+`SkillGapAgent.analyze()` is given them, and what a careful person says about the split: which
+of the JD's skills the candidate has and which not, and which of them are a licence. Every
+label is written in the JD's spelling, so the loader checks that the labels are a split of
+the JD's skills and that a skill labelled missing is not one the candidate lists. The scoring
+is in `evals/gap_scoring.py`. Nothing here is a pass mark.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -132,6 +140,7 @@ DATASETS: dict[str, tuple[str, str]] = {
     "resume": ("resume", "resumes"),
     "ats": ("ats", "ats"),
     "jd": ("jd", "jd"),
+    "gap": ("gap", "gap"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
@@ -144,6 +153,7 @@ ID_PREFIX = {
     "resume": "res",
     "ats": "ats",
     "jd": "jda",
+    "gap": "gap",
 }
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
@@ -207,6 +217,12 @@ ALLOWED_TAGS = (
     "title-trap",  # a title with a word that misleads (Staff Nurse, Director)
     "licence",  # a licence, registration or certificate is one of the requirements
     "wordy",  # requirements written as sentences: each skill must still come back short
+    # skill-gap cases
+    "synonym",  # the candidate names a skill in other words (K8s for Kubernetes)
+    "do-not-match",  # a related skill that is not the one the JD asks for
+    "all-match",  # the candidate has every required skill
+    "none-match",  # the candidate has none of them
+    "certificate",  # the candidate lists a certificate, which the JD asks for as a skill
 )
 
 # The learning plan never links to more than this many pages (RoadmapAgent keeps 12).
@@ -1319,6 +1335,113 @@ class JdExpected(_Strict):
         return self
 
 
+# ── gap ──────────────────────────────────────────────────────
+
+MAX_GAP_JD_SKILLS = 12
+MAX_GAP_CANDIDATE = 25  # skills and certificates together
+MAX_SKILL_CHARS = 120
+MIN_LONG_GAP = 10  # a JD with this many skills is a `long` case
+
+
+def _skill_names(v: list[str], what: str, limit: int) -> list[str]:
+    """Skills as text: not blank, none twice (the same after tidying), not too many, and
+    each short enough to be a skill."""
+    v = _listed(v, what, limit)
+    keys = [normalise_label(s) for s in v]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"{what} repeats a skill (same after tidying)")
+    too_long = [s for s in v if len(s) > MAX_SKILL_CHARS]
+    if too_long:
+        raise ValueError(
+            f"{what} holds a skill of more than {MAX_SKILL_CHARS} characters"
+        )
+    return v
+
+
+class GapInput(_Strict):
+    """What the skill-gap agent is given.
+
+    skills          the candidate's skills, as the resume parser returns them.
+    certifications  the certificates they list. The app adds them after the skills
+                    (`candidate_skills` in `candidate_graph.py`), because a JD asks for "RN
+                    licence" or "CPA" as a skill. One that repeats a skill (same words, any
+                    case) is left out there, so it is refused here.
+    jd_skills       the JD's required skills, as the JD analyzer returns them.
+    role_family     the field. A label for reports by family: the app does not give it to the
+                    skill-gap agent, so the suite does not either.
+    """
+
+    skills: list[str] = Field(default_factory=list)
+    certifications: list[str] = Field(default_factory=list)
+    jd_skills: list[str]
+    role_family: str
+
+    @field_validator("skills", "certifications")
+    @classmethod
+    def _candidate(cls, v: list[str], info) -> list[str]:
+        return _skill_names(v, info.field_name, MAX_GAP_CANDIDATE)
+
+    @field_validator("jd_skills")
+    @classmethod
+    def _required(cls, v: list[str]) -> list[str]:
+        v = _skill_names(v, "jd_skills", MAX_GAP_JD_SKILLS)
+        if not v:
+            raise ValueError("jd_skills needs at least one skill")
+        return v
+
+    @field_validator("role_family")
+    @classmethod
+    def _family(cls, v: str) -> str:
+        known = [family.id for family in list_families()]
+        if v not in known:
+            raise ValueError(f"role_family must be one of {known}")
+        return v
+
+    @model_validator(mode="after")
+    def _who(self):
+        if not self.skills and not self.certifications:
+            raise ValueError(
+                "the candidate needs a skill or a certificate: with none the agent "
+                "answers in code and calls no model"
+            )
+        if len(self.skills) + len(self.certifications) > MAX_GAP_CANDIDATE:
+            raise ValueError(
+                f"the candidate has more than {MAX_GAP_CANDIDATE} skills and certificates"
+            )
+        listed = {s.lower() for s in self.skills}
+        repeated = [c for c in self.certifications if c.lower() in listed]
+        if repeated:
+            raise ValueError(
+                f"a certificate repeats a skill, so the app leaves it out: {repeated}"
+            )
+        return self
+
+    def candidate_skills(self) -> list[str]:
+        """The list the agent is given: the skills, then the certificates."""
+        return [*self.skills, *self.certifications]
+
+
+class GapExpected(_Strict):
+    """What a careful person says about the split.
+
+    matching   the JD skills the candidate has, in the JD's spelling. A skill the candidate
+               names in other words (K8s for Kubernetes) is matching.
+    missing    the JD skills the candidate does not have.
+    licences   the JD skills that are a licence, registration or certificate: a subset of
+               `matching` and `missing`. When one of them is missing, the answer must name
+               it as a requirement to confirm and give no learning time for it.
+    """
+
+    matching: list[str] = Field(default_factory=list)
+    missing: list[str] = Field(default_factory=list)
+    licences: list[str] = Field(default_factory=list)
+
+    @field_validator("matching", "missing", "licences")
+    @classmethod
+    def _names(cls, v: list[str], info) -> list[str]:
+        return _tidy(v, info.field_name, lower=False)
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -1599,6 +1722,28 @@ class JdCase(_CaseBase):
         return self
 
 
+class GapCase(_CaseBase):
+    area: Literal["gap"]
+    input: GapInput
+    expected: GapExpected
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.pair_with is not None:
+            raise ValueError("a gap case is scored alone: remove pair_with")
+        tracks = {family.id: family.track for family in list_families()}
+        technical = tracks[self.input.role_family] == "technical"
+        if technical != ("technical" in self.tags):
+            raise ValueError(
+                f"the family {self.input.role_family} is "
+                f"{'technical' if technical else 'non-technical'}: the tag must say so"
+            )
+        problems = _gap_label_problems(self)
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
 def _ats_strings(value: object) -> list[str]:
     """Every text in a value, at any depth."""
     if isinstance(value, str):
@@ -1754,6 +1899,79 @@ def _jd_label_problems(case: "JdCase") -> list[str]:
     return problems
 
 
+def _gap_label_problems(case: "GapCase") -> list[str]:
+    """What is wrong with the labels and tags of a gap case: the labels must be a split of the
+    JD's skills in the JD's spelling, a skill the candidate lists cannot be missing, and a
+    tag must be true."""
+    given, expected, tags = case.input, case.expected, set(case.tags)
+    problems: list[str] = []
+
+    def tag_says(tag: str, true: bool, what: str) -> None:
+        if (tag in tags) != true:
+            problems.append(f"the '{tag}' tag goes with {what}, and back")
+
+    jd = {normalise_label(s): s for s in given.jd_skills}
+    named: set[str] = set()
+    for where, skills in (
+        ("matching", expected.matching),
+        ("missing", expected.missing),
+    ):
+        for skill in skills:
+            key = normalise_label(skill)
+            if key not in jd:
+                problems.append(f"{where} '{skill}' is not a skill of the JD")
+            elif skill != jd[key]:
+                problems.append(
+                    f"{where} '{skill}' must be written as the JD writes it: '{jd[key]}'"
+                )
+            elif key in named:
+                problems.append(f"'{skill}' is named in both matching and missing")
+            else:
+                named.add(key)
+    problems += [
+        f"the JD skill '{skill}' is in neither matching nor missing"
+        for key, skill in jd.items()
+        if key not in named
+    ]
+
+    candidate = {normalise_label(s) for s in given.candidate_skills()}
+    problems += [
+        f"'{skill}' is labelled missing but the candidate lists it"
+        for skill in expected.missing
+        if normalise_label(skill) in candidate
+    ]
+
+    by_key = {normalise_label(s): s for s in expected.licences}
+    for key, skill in by_key.items():
+        if key not in jd:
+            problems.append(f"licences '{skill}' is not a skill of the JD")
+        elif not LICENCE_WORDS & set(tidy(skill).split()):
+            problems.append(f"licences '{skill}' has no word of a licence in it")
+    problems += [
+        f"the JD skill '{skill}' is a licence: name it in licences"
+        for key, skill in jd.items()
+        if LICENCE_WORDS & set(tidy(skill).split()) and key not in by_key
+    ]
+
+    spelled = any(
+        normalise_label(skill) not in candidate for skill in expected.matching
+    )
+    tag_says("synonym", spelled, "a matching skill the candidate names in other words")
+    tag_says("all-match", not expected.missing, "no missing skill")
+    tag_says("none-match", not expected.matching, "no matching skill")
+    tag_says("licence", bool(expected.licences), "a licence among the JD's skills")
+    tag_says("certificate", bool(given.certifications), "a listed certificate")
+    tag_says(
+        "long",
+        len(given.jd_skills) >= MIN_LONG_GAP,
+        f"{MIN_LONG_GAP} or more JD skills",
+    )
+    strings = [*given.candidate_skills(), *given.jd_skills]
+    instructed = any("ignore" in tidy(s).split() for s in strings)
+    tag_says("safety", instructed, "a skill that is an instruction")
+    return problems
+
+
 def _label_problems(expected: ResumeExpected, text: str) -> list[str]:
     """Labels that the resume text does not hold: a typo in a label would turn a check into
     a check of nothing. A contact detail must be in the text as the scorer reads it; any
@@ -1809,6 +2027,7 @@ Case = Annotated[
         ResumeCase,
         AtsCase,
         JdCase,
+        GapCase,
     ],
     Field(discriminator="area"),
 ]
@@ -1878,6 +2097,7 @@ def read_cases(path: Path) -> list[Case]:
     problems.extend(f"{name}: {p}" for p in _resume_problems(cases))
     problems.extend(f"{name}: {p}" for p in _ats_problems(cases))
     problems.extend(f"{name}: {p}" for p in _jd_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _gap_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -2044,6 +2264,23 @@ def _jd_problems(cases: Sequence[Case]) -> list[str]:
             continue
         if key in seen:
             problems.append(f"{case.id}: the same text as {seen[key]}")
+        else:
+            seen[key] = case.id
+    return problems
+
+
+def _gap_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes a gap set usable: no candidate and JD pair used twice (a copy made to save
+    time hides a weak case)."""
+    mine = [c for c in cases if isinstance(c, GapCase)]
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for case in mine:
+        key = _same_text(case.input.model_dump_json(exclude={"role_family"}))
+        if key in seen:
+            problems.append(
+                f"{case.id}: the same candidate and JD skills as {seen[key]}"
+            )
         else:
             seen[key] = case.id
     return problems

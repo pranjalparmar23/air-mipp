@@ -388,7 +388,7 @@ def test_the_real_registrations_agree() -> None:
 
 def test_the_case_union_is_read_correctly() -> None:
     assert sorted(union_areas()) == sorted(DATASETS)
-    assert len(union_areas()) == 5
+    assert len(union_areas()) == 6
 
 
 def test_every_real_id_prefix_makes_ids_the_case_check_accepts() -> None:
@@ -418,7 +418,7 @@ def test_every_runner_named_in_the_real_readme_exists() -> None:
     assert rows
     for key, cells in rows.items():
         module = runner_of(cells)
-        assert module.startswith("evals.run_"), key
+        assert module == "evals.run" or module.startswith("evals.run_"), key
         assert (EVALS_DIR / f"{module.removeprefix('evals.')}.py").is_file(), key
 
 

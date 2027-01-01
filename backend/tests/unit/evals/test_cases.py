@@ -455,7 +455,10 @@ def test_shipped_dataset_is_valid_and_balanced(area):
     counts = tag_counts(loaded)
     assert counts["technical"] > 0
     assert counts["non-technical"] > 0
-    if area != "calibration":  # a calibration answer is rated alone, never paired
+    if area not in (
+        "calibration",
+        "resume",
+    ):  # these are rated or scored alone, never paired
         assert any(c.pair_with for c in loaded)  # at least one fairness pair
 
 

@@ -388,7 +388,7 @@ def test_the_real_registrations_agree() -> None:
 
 def test_the_case_union_is_read_correctly() -> None:
     assert sorted(union_areas()) == sorted(DATASETS)
-    assert len(union_areas()) == 9
+    assert len(union_areas()) == 10
 
 
 def test_every_real_id_prefix_makes_ids_the_case_check_accepts() -> None:

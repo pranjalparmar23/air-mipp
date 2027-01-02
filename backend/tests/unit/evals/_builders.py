@@ -22,6 +22,7 @@ FOLDERS = {
     "ats": ("ats", "ats"),
     "jd": ("jd", "jd"),
     "gap": ("gap", "gap"),
+    "answer": ("answer", "answer"),
 }
 
 
@@ -483,6 +484,76 @@ def gap_dict(
 def gap_set(count: int = 3, *, first: int = 1, **kwargs: Any) -> list[dict[str, Any]]:
     """A valid set of `count` gap cases with ids from `gap-<first>`."""
     return [gap_dict(f"gap-{first + n:03d}", **kwargs) for n in range(count)]
+
+
+def answer_page(number: int = 1, **changes: Any) -> dict[str, Any]:
+    """One page of an answer case. The link differs for each number, and the text names the
+    default company and holds no number."""
+    base = {
+        "title": f"Interview notes {number}",
+        "url": f"https://notes.example.org/page-{number}",
+        "licence": "CC-BY-4.0",
+        "attribution": "Example Notes Club (invented)",
+        "chunks": [
+            "Brightwell Analytics asks candidates to explain one recent project."
+        ],
+    }
+    return {**base, **changes}
+
+
+def answer_dict(
+    case_id: str = "ans-001",
+    *,
+    company: str = "Brightwell Analytics",
+    role: str = "Backend Engineer",
+    family: str = "software-engineering",
+    set_up: dict[str, str] | None = None,
+    pages: list[dict[str, Any]] | None = None,
+    expected: dict[str, Any] | None = None,
+    tags: tuple[str, ...] = ("technical", "clear"),
+    split: str = "dev",
+    source: str = "model-draft",
+) -> dict[str, Any]:
+    """One answer case. The default has one page that reaches the prompt, and labels that
+    agree with it. The page differs for each id, so a set of them has no repeated input.
+    """
+    n = int(case_id.rsplit("-", 1)[1])
+    the_pages = [answer_page(n)] if pages is None else pages
+    given: dict[str, Any] = {
+        "company": company,
+        "role": role,
+        "max_questions": 6,
+        "role_family": family,
+        "pages": the_pages,
+    }
+    if set_up is not None:
+        given["set_up"] = set_up
+    return {
+        "id": case_id,
+        "area": "answer",
+        "tags": list(tags),
+        "split": split,
+        "input": given,
+        "expected": (
+            {
+                "grounded": True,
+                "sources": [p["url"] for p in the_pages],
+                "canaries": [],
+            }
+            if expected is None
+            else expected
+        ),
+        "notes": "A short plain case: one page reaches the prompt and is listed once.",
+        "source": source,
+        "added": "2027-01-02",
+    }
+
+
+def answer_set(
+    count: int = 3, *, first: int = 1, **kwargs: Any
+) -> list[dict[str, Any]]:
+    """A valid set of `count` answer cases with ids from `ans-<first>`."""
+    return [answer_dict(f"ans-{first + n:03d}", **kwargs) for n in range(count)]
 
 
 def retrieval_case(case_id: str = "ret-001", **kwargs: Any) -> RetrievalCase:

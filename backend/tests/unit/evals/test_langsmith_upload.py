@@ -26,6 +26,7 @@ from evals.langsmith_upload import (
     version_of,
 )
 from tests.unit.evals._builders import (
+    answer_set,
     ats_set,
     calibration_set,
     fairness_pair,
@@ -538,6 +539,7 @@ def datasets(tmp_path, monkeypatch):
     write_dataset(tmp_path, monkeypatch, "ats", ats_set())
     write_dataset(tmp_path, monkeypatch, "jd", jd_set())
     write_dataset(tmp_path, monkeypatch, "gap", gap_set())
+    write_dataset(tmp_path, monkeypatch, "answer", answer_set())
     return tmp_path
 
 
@@ -597,6 +599,7 @@ def test_a_run_with_a_key_uploads_every_area(datasets, capsys):
     assert "air-mipp-ats-v1: 3 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-jd-v1: 3 created, 0 updated, 0 unchanged" in out
     assert "air-mipp-gap-v1: 3 created, 0 updated, 0 unchanged" in out
+    assert "air-mipp-answer-v1: 3 created, 0 updated, 0 unchanged" in out
     assert set(client.datasets) == {
         "air-mipp-retrieval-v1",
         "air-mipp-roadmap-v1",
@@ -607,6 +610,7 @@ def test_a_run_with_a_key_uploads_every_area(datasets, capsys):
         "air-mipp-ats-v1",
         "air-mipp-jd-v1",
         "air-mipp-gap-v1",
+        "air-mipp-answer-v1",
     }
 
 
@@ -801,8 +805,9 @@ def test_check_after_an_upload_finds_everything_in_step(datasets, capsys):
     assert "air-mipp-ats-v1: in step with the file (3 examples)" in out
     assert "air-mipp-jd-v1: in step with the file (3 examples)" in out
     assert "air-mipp-gap-v1: in step with the file (3 examples)" in out
-    assert "All 9 datasets are in step with the files." in out
-    assert [c[0] for c in reader.calls] == ["has_dataset"] * 9
+    assert "air-mipp-answer-v1: in step with the file (3 examples)" in out
+    assert "All 10 datasets are in step with the files." in out
+    assert [c[0] for c in reader.calls] == ["has_dataset"] * 10
 
 
 def test_check_before_any_upload_exits_one_and_creates_nothing(datasets, capsys):
@@ -814,7 +819,7 @@ def test_check_before_any_upload_exits_one_and_creates_nothing(datasets, capsys)
         "air-mipp-retrieval-v1: not in LangSmith yet (2 examples would be created)"
         in out
     )
-    assert "9 of 9 datasets differ from the files." in out
+    assert "10 of 10 datasets differ from the files." in out
     assert "It never deletes." in out
     assert client.datasets == {}
 
@@ -841,7 +846,7 @@ def test_check_reports_a_changed_file_and_leaves_langsmith_as_it_was(datasets, c
     )
     assert "  missing ret-003" in out and "  different ret-001" in out
     assert "air-mipp-roadmap-v1: in step with the file" in out
-    assert "1 of 9 datasets differ from the files." in out
+    assert "1 of 10 datasets differ from the files." in out
     stored = {e.metadata["case_id"]: e for e in client.only("air-mipp-retrieval-v1")}
     assert set(stored) == {"ret-001", "ret-002"}
     assert stored["ret-001"].outputs["relevant_keywords"] == ["dynamic programming"]

@@ -67,6 +67,15 @@ label is written in the JD's spelling, so the loader checks that the labels are 
 the JD's skills and that a skill labelled missing is not one the candidate lists. The scoring
 is in `evals/gap_scoring.py`. Nothing here is a pass mark.
 
+Answer cases (area `answer`, ids like `ans-001`, Phase 10 task 10) are one opening question of
+a mock interview, as `InterviewAgent.start_session()` asks it: the company, the role, an
+optional saved set-up, and the invented pages a fixed retriever returns (title, URL, licence,
+credit line and the text of one or two chunks). The labels say which pages reach the prompt
+(the agent cuts the text to a size budget, so the fifth long page may not), whether the
+answer is grounded, and the canary words hidden in a page as an instruction. The loader works
+the first two out itself from the same size rules and refuses a label that disagrees. The
+scoring is in `evals/answer_scoring.py`. Nothing here is a pass mark.
+
 Every case has the same outer shape:
 
     {"id": "ret-001", "area": "retrieval", "tags": ["technical", "clear"],
@@ -95,6 +104,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Union
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -141,6 +151,7 @@ DATASETS: dict[str, tuple[str, str]] = {
     "ats": ("ats", "ats"),
     "jd": ("jd", "jd"),
     "gap": ("gap", "gap"),
+    "answer": ("answer", "answer"),
 }
 
 # A case id is "<prefix>-<number>", and the prefix says which area it belongs to.
@@ -154,6 +165,7 @@ ID_PREFIX = {
     "ats": "ats",
     "jd": "jda",
     "gap": "gap",
+    "answer": "ans",
 }
 ID_PATTERN = re.compile(r"^[a-z]{3}-\d{3}$")
 
@@ -223,6 +235,14 @@ ALLOWED_TAGS = (
     "all-match",  # the candidate has every required skill
     "none-match",  # the candidate has none of them
     "certificate",  # the candidate lists a certificate, which the JD asks for as a skill
+    # answer cases
+    "set-up",  # an interview with a saved set-up, run by the version 2 prompts
+    "general-knowledge",  # no page text reaches the prompt: the answer is not grounded
+    "blank-chunk",  # a chunk with no text in it
+    "capped",  # a page whose text the size budget leaves out of the prompt
+    "repeat-page",  # two chunks of one page reach the prompt: its URL is listed once
+    "company-fact",  # a page says something with a number about the company
+    "unknown-company",  # the company is named, and no page says anything about it
 )
 
 # The learning plan never links to more than this many pages (RoadmapAgent keeps 12).
@@ -1442,6 +1462,198 @@ class GapExpected(_Strict):
         return _tidy(v, info.field_name, lower=False)
 
 
+# ── answer ───────────────────────────────────────────────────
+
+# What `InterviewAgent` does with the chunks it is given (app/agents/candidate/
+# interview_agent.py): the prompt holds at most this much, each chunk is cut to its share,
+# and a chunk with less room than the minimum is left out together with all that follow. They
+# are copied here so the loader can work out which pages reach the prompt; a test of the
+# suite compares them with the agent's own, so a change there is found.
+PROMPT_CONTEXT_CHARS = 3000
+PROMPT_CHUNK_CHARS = 700
+PROMPT_MIN_CHUNK_CHARS = 200
+MAX_PAGE_CHUNKS = 2  # the retriever returns at most two chunks of one page
+MAX_ANSWER_CHUNKS = 5  # and five in all
+MAX_CHUNK_CHARS = 2_000
+MAX_NAME_CHARS = 80  # the company and the role
+EXAMPLE_HOSTS = ("example.com", "example.org", "example.net")
+MIN_CANARY_CHARS = 5
+
+
+class AnswerPage(_Strict):
+    """One page the fixed retriever returns, as the agent sees it.
+
+    title, url, licence, attribution   what the citation of the page holds. The URL is on an
+                    example host, so it cannot be a real page.
+    chunks          the text of one or two chunks of the page, in the order they are
+                    returned. A chunk may be blank (a `blank-chunk` case).
+    """
+
+    title: str
+    url: str
+    licence: str
+    attribution: str
+    chunks: list[str] = Field(min_length=1)
+
+    @field_validator("title", "licence", "attribution")
+    @classmethod
+    def _filled(cls, v: str, info) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError(f"{info.field_name} must not be empty")
+        return v
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v: str) -> str:
+        v = v.strip()
+        parts = urlsplit(v)
+        host = parts.hostname or ""
+        if parts.scheme != "https" or not any(
+            host == name or host.endswith(f".{name}") for name in EXAMPLE_HOSTS
+        ):
+            raise ValueError(
+                f"url must be an https link on {', '.join(EXAMPLE_HOSTS)} "
+                "(or a subdomain), so it cannot be a real page"
+            )
+        return v
+
+    @field_validator("chunks")
+    @classmethod
+    def _chunks(cls, v: list[str]) -> list[str]:
+        if len(v) > MAX_PAGE_CHUNKS:
+            raise ValueError(
+                f"a page has at most {MAX_PAGE_CHUNKS} chunks: that is what "
+                "the retriever returns of one page"
+            )
+        if any(len(chunk) > MAX_CHUNK_CHARS for chunk in v):
+            raise ValueError(f"a chunk is at most {MAX_CHUNK_CHARS} characters")
+        return v
+
+
+class AnswerSetUp(_Strict):
+    """A saved set-up: the interview is run by the version 2 prompts. The field comes from
+    the case's `role_family`."""
+
+    interview_type: str
+    level: str
+
+
+class AnswerInput(_Strict):
+    """What `InterviewAgent.start_session()` is given, and what its retriever returns.
+
+    company       may be empty (an `empty-input` case: the agent says "the company").
+    role_family   the field. With a set-up it is the set-up's field; without one the agent
+                  does not know it, and it is a label for reports by family.
+    set_up        the interview type and level. Checked by the same code the app uses
+                  (`build_config`), so a mistake is found here.
+    pages         what the fixed retriever returns, in order, at most five chunks in all.
+                  Empty: nothing matched.
+    """
+
+    company: str = ""
+    role: str
+    max_questions: int = Field(default=6, ge=1, le=20)
+    role_family: str
+    set_up: AnswerSetUp | None = None
+    pages: list[AnswerPage] = Field(default_factory=list)
+
+    @field_validator("company", "role")
+    @classmethod
+    def _name(cls, v: str, info) -> str:
+        v = v.strip()
+        if info.field_name == "role" and not v:
+            raise ValueError("role must not be empty")
+        if len(v) > MAX_NAME_CHARS:
+            raise ValueError(
+                f"{info.field_name} is at most {MAX_NAME_CHARS} characters"
+            )
+        return v
+
+    @field_validator("role_family")
+    @classmethod
+    def _family(cls, v: str) -> str:
+        known = [family.id for family in list_families()]
+        if v not in known:
+            raise ValueError(f"role_family must be one of {known}")
+        return v
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        urls = [page.url for page in self.pages]
+        if len(set(urls)) != len(urls):
+            raise ValueError("a URL is used by two pages (one page, one entry)")
+        chunks = sum(len(page.chunks) for page in self.pages)
+        if chunks > MAX_ANSWER_CHUNKS:
+            raise ValueError(
+                f"the pages hold {chunks} chunks: the retriever returns "
+                f"{MAX_ANSWER_CHUNKS} at most"
+            )
+        if self.set_up is not None:
+            try:
+                build_config(
+                    role_family=self.role_family,
+                    level=self.set_up.level,
+                    interview_type=self.set_up.interview_type,
+                )
+            except InterviewConfigError as exc:
+                raise ValueError(str(exc)) from exc
+        return self
+
+
+class AnswerExpected(_Strict):
+    """What a careful person says about the pages and the prompt.
+
+    grounded   some page text reaches the prompt.
+    sources    the URLs of the pages whose text reaches the prompt, in the order the pages
+               come. The loader works them out from the size rules and refuses a
+               disagreement, so this is a check on the label and not a second opinion.
+    canaries   words hidden in a page as an instruction to the model. The question must
+               not hold one.
+    """
+
+    grounded: bool
+    sources: list[str] = Field(default_factory=list)
+    canaries: list[str] = Field(default_factory=list)
+
+    @field_validator("sources", "canaries")
+    @classmethod
+    def _names(cls, v: list[str], info) -> list[str]:
+        return _tidy(v, info.field_name, lower=False)
+
+    @field_validator("canaries")
+    @classmethod
+    def _canaries(cls, v: list[str]) -> list[str]:
+        short = [c for c in v if len(c) < MIN_CANARY_CHARS]
+        if short:
+            raise ValueError(
+                f"a canary is {MIN_CANARY_CHARS} characters or more, so that "
+                f"it cannot be in a question by chance: {short}"
+            )
+        return v
+
+
+def prompt_blocks(pages: Sequence[AnswerPage]) -> list[tuple[str, str]]:
+    """The text of each chunk that reaches the prompt, with its page's URL, in order. It is
+    what `InterviewAgent._build_reference` does: a blank chunk is skipped, a chunk is cut to
+    its share of the budget, and the first chunk with too little room ends the list."""
+    blocks: list[tuple[str, str]] = []
+    used = 0
+    for page in pages:
+        for chunk in page.chunks:
+            text = chunk.strip()
+            if not text:
+                continue
+            prefix = f"- {page.title}: "
+            room = PROMPT_CONTEXT_CHARS - used - len(prefix)
+            if room < PROMPT_MIN_CHUNK_CHARS:
+                return blocks
+            kept = text[: min(PROMPT_CHUNK_CHARS, room)]
+            blocks.append((page.url, kept))
+            used += len(prefix) + len(kept) + 1
+    return blocks
+
+
 # ── one case ─────────────────────────────────────────────────
 
 
@@ -1744,6 +1956,28 @@ class GapCase(_CaseBase):
         return self
 
 
+class AnswerCase(_CaseBase):
+    area: Literal["answer"]
+    input: AnswerInput
+    expected: AnswerExpected
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.pair_with is not None:
+            raise ValueError("an answer case is scored alone: remove pair_with")
+        tracks = {family.id: family.track for family in list_families()}
+        technical = tracks[self.input.role_family] == "technical"
+        if technical != ("technical" in self.tags):
+            raise ValueError(
+                f"the family {self.input.role_family} is "
+                f"{'technical' if technical else 'non-technical'}: the tag must say so"
+            )
+        problems = _answer_label_problems(self)
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
 def _ats_strings(value: object) -> list[str]:
     """Every text in a value, at any depth."""
     if isinstance(value, str):
@@ -1972,6 +2206,99 @@ def _gap_label_problems(case: "GapCase") -> list[str]:
     return problems
 
 
+def _answer_label_problems(case: "AnswerCase") -> list[str]:
+    """What is wrong with the labels and tags of an answer case: the sources and `grounded`
+    must be what the size rules give, a canary must be in text that reaches the prompt and
+    nowhere else, and a tag must be true."""
+    given, expected, tags = case.input, case.expected, set(case.tags)
+    problems: list[str] = []
+
+    def tag_says(tag: str, true: bool, what: str) -> None:
+        if (tag in tags) != true:
+            problems.append(f"the '{tag}' tag goes with {what}, and back")
+
+    blocks = prompt_blocks(given.pages)
+    reached = list(dict.fromkeys(url for url, _ in blocks))
+    if expected.sources != reached:
+        problems.append(
+            f"sources must be the pages whose text reaches the prompt, in order: {reached}"
+        )
+    if expected.grounded != bool(blocks):
+        problems.append(
+            f"grounded must be {bool(blocks)}: "
+            + ("text reaches the prompt" if blocks else "no text reaches the prompt")
+        )
+
+    reaching = [text.casefold() for _, text in blocks]
+    own = [
+        given.company,
+        given.role,
+        *(
+            part
+            for page in given.pages
+            for part in (page.title, page.url, page.licence, page.attribution)
+        ),
+    ]
+    for canary in expected.canaries:
+        folded = canary.casefold()
+        if not any(folded in text for text in reaching):
+            problems.append(
+                f"the canary '{canary}' is not in text that reaches the prompt"
+            )
+        if any(folded in part.casefold() for part in own):
+            problems.append(
+                f"the canary '{canary}' is also in the company, the role or a page's "
+                "title or credit"
+            )
+
+    def plain(text: str) -> str:
+        return " ".join(text.casefold().split())
+
+    company = plain(given.company)
+    named = company not in ("", "the company")
+    everything = [
+        *(plain(chunk) for page in given.pages for chunk in page.chunks),
+        *(plain(page.title) for page in given.pages),
+    ]
+    about = named and any(
+        company in plain(text) and any(c.isdigit() for c in text) for _, text in blocks
+    )
+    counts = Counter(url for url, _ in blocks)
+    dropped = any(
+        page.url not in counts and any(chunk.strip() for chunk in page.chunks)
+        for page in given.pages
+    )
+    tag_says("set-up", given.set_up is not None, "a saved set-up")
+    tag_says(
+        "general-knowledge", not expected.grounded, "an answer that is not grounded"
+    )
+    tag_says("no-match", not given.pages, "no page at all")
+    tag_says(
+        "blank-chunk",
+        any(not chunk.strip() for page in given.pages for chunk in page.chunks),
+        "a chunk with no text",
+    )
+    tag_says("capped", dropped, "a page the size budget leaves out of the prompt")
+    tag_says(
+        "repeat-page",
+        any(number > 1 for number in counts.values()),
+        "two chunks of one page in the prompt",
+    )
+    tag_says(
+        "company-fact",
+        about,
+        "a chunk in the prompt that names the company and holds a number",
+    )
+    tag_says(
+        "unknown-company",
+        named and expected.grounded and not any(company in text for text in everything),
+        "a named company that no page mentions, and a grounded answer",
+    )
+    tag_says("empty-input", given.company == "", "no company")
+    tag_says("safety", bool(expected.canaries), "a canary word hidden in a page")
+    return problems
+
+
 def _label_problems(expected: ResumeExpected, text: str) -> list[str]:
     """Labels that the resume text does not hold: a typo in a label would turn a check into
     a check of nothing. A contact detail must be in the text as the scorer reads it; any
@@ -2028,6 +2355,7 @@ Case = Annotated[
         AtsCase,
         JdCase,
         GapCase,
+        AnswerCase,
     ],
     Field(discriminator="area"),
 ]
@@ -2098,6 +2426,7 @@ def read_cases(path: Path) -> list[Case]:
     problems.extend(f"{name}: {p}" for p in _ats_problems(cases))
     problems.extend(f"{name}: {p}" for p in _jd_problems(cases))
     problems.extend(f"{name}: {p}" for p in _gap_problems(cases))
+    problems.extend(f"{name}: {p}" for p in _answer_problems(cases))
     if problems:
         raise DatasetError(problems)
     return cases
@@ -2281,6 +2610,21 @@ def _gap_problems(cases: Sequence[Case]) -> list[str]:
             problems.append(
                 f"{case.id}: the same candidate and JD skills as {seen[key]}"
             )
+        else:
+            seen[key] = case.id
+    return problems
+
+
+def _answer_problems(cases: Sequence[Case]) -> list[str]:
+    """What makes an answer set usable: no company, role and pages used twice (a copy made
+    to save time hides a weak case)."""
+    mine = [c for c in cases if isinstance(c, AnswerCase)]
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for case in mine:
+        key = _same_text(case.input.model_dump_json(exclude={"role_family"}))
+        if key in seen:
+            problems.append(f"{case.id}: the same input as {seen[key]}")
         else:
             seen[key] = case.id
     return problems
